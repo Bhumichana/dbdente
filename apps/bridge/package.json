@@ -1,0 +1,23 @@
+{
+  "name": "@dbdente/bridge",
+  "version": "1.0.0",
+  "description": "DBDenté Local Bridge — รับภาพจากเครื่อง X-ray ในคลินิกแล้วส่งขึ้นระบบ",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx src/main.ts run",
+    "pair": "tsx src/main.ts pair",
+    "typecheck": "tsc --noEmit",
+    "build:exe": "node scripts/build-exe.mjs"
+  },
+  "dependencies": {
+    "dcmjs-dimse": "^0.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "esbuild": "^0.28.2",
+    "postject": "^1.0.0-alpha.6",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

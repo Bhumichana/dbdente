@@ -304,12 +304,22 @@ export function seedOperations(db: Db, opts: { clinicId: string; today: string; 
 
   // ---------- Local Bridge ----------
   db.bridges = [
-    { id: "br1", clinicId, name: "ห้อง X-ray 1", device: "Vatech EzSensor (ฟิล์มในปาก)", tokenHash: sha256("demo-bridge-1"), lastSeenAt: new Date().toISOString(), version: "0.3.1", queue: 0 },
-    { id: "br2", clinicId, name: "ห้อง Panoramic", device: "Carestream CS 8100", tokenHash: sha256("demo-bridge-2"), lastSeenAt: new Date(Date.now() - 3 * 3600_000).toISOString(), version: "0.3.0", queue: 2 },
+    {
+      id: "br1", clinicId, name: "ห้อง X-ray 1", device: "Vatech EzSensor (ฟิล์มในปาก)", tokenHash: sha256("demo-bridge-1"), pairedAt: new Date(Date.now() - 30 * 864e5).toISOString(),
+      hostname: "XRAY-PC1", lastSeenAt: new Date().toISOString(), version: "1.0.0", queue: 0,
+      config: { watchFolders: [{ path: "C:\\EzDent-i\\Export", modality: "IO" }], dicom: { enabled: false, aeTitle: "DBDENTE", port: 11112 } },
+      inputs: [{ kind: "folder", target: "C:\\EzDent-i\\Export", ok: true, lastFileAt: new Date(Date.now() - 8 * 60_000).toISOString() }],
+    },
+    {
+      id: "br2", clinicId, name: "ห้อง Panoramic", device: "Carestream CS 8100", tokenHash: sha256("demo-bridge-2"), pairedAt: new Date(Date.now() - 30 * 864e5).toISOString(),
+      hostname: "PANO-PC", lastSeenAt: new Date(Date.now() - 3 * 3600_000).toISOString(), version: "1.0.0", queue: 2,
+      config: { watchFolders: [], dicom: { enabled: true, aeTitle: "DBDENTE", port: 11112 } },
+      inputs: [{ kind: "dicom", target: "DBDENTE @ port 11112", ok: true }],
+    },
   ];
   const file = (k: string, f: Partial<Db["bridgeFiles"][number]> & Pick<Db["bridgeFiles"][number], "bridgeId" | "fileName" | "modality" | "status">, minsAgo: number) => {
     const t = new Date(Date.now() - minsAgo * 60_000).toISOString();
-    db.bridgeFiles.push({ id: id(`bf:${k}`), clinicId, receivedAt: t, updatedAt: t, attempts: f.status === "unmatched" ? 0 : 1, ...f });
+    db.bridgeFiles.push({ id: id(`bf:${k}`), clinicId, receivedAt: t, updatedAt: t, attempts: f.status === "unmatched" ? 0 : 1, source: f.bridgeId === "br2" ? "dicom" : "folder", ...f });
   };
   file("s1", { bridgeId: "br1", fileName: "IO_20261127_0912.dcm", modality: "IO", status: "sent", patientId: "p4" }, 300);
   file("s2", { bridgeId: "br1", fileName: "IO_20261127_0915.dcm", modality: "IO", status: "sent", patientId: "p4" }, 297);

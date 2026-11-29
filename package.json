@@ -3,7 +3,7 @@
   "private": true,
   "description": "DBDenté — Dental clinic management + integrated Web DICOM (Phase 0 demo)",
   "scripts": {
-    "setup": "npm install && npm --prefix apps/api install && npm --prefix apps/web install && npm run db:up && npm --prefix apps/api run seed",
+    "setup": "npm install && npm --prefix apps/api install && npm --prefix apps/web install && npm --prefix apps/bridge install && npm run db:up && npm --prefix apps/api run seed",
     "seed": "npm --prefix apps/api run seed",
     "dev": "concurrently -k -n api,web -c cyan,magenta \"npm --prefix apps/api run dev\" \"npm --prefix apps/web run dev\"",
     "db:up": "docker compose -f infra/postgres-dev/docker-compose.yml up -d --wait"

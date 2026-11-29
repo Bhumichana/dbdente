@@ -383,10 +383,18 @@ export const bridges = pgTable("bridges", {
   clinicId: clinicId(),
   name: text("name").notNull(),
   device: text("device").notNull(),
-  tokenHash: text("token_hash").notNull(),
+  tokenHash: text("token_hash").unique(),
+  pairingCodeHash: text("pairing_code_hash"),
+  pairingExpiresAt: isoTs("pairing_expires_at"),
+  pairedAt: isoTs("paired_at"),
+  hostname: text("hostname"),
   lastSeenAt: isoTs("last_seen_at"),
   version: text("version"),
   queue: integer("queue"),
+  config: jsonb("config").$type<D.BridgeConfig>(),
+  inputs: jsonb("inputs").$type<D.BridgeInputStatus[]>(),
+  lastError: text("last_error"),
+  active: boolean("active"),
 }, (t) => [index().on(t.clinicId)]);
 
 export const bridgeFiles = pgTable("bridge_files", {
@@ -404,7 +412,13 @@ export const bridgeFiles = pgTable("bridge_files", {
   attempts: integer("attempts").notNull(),
   matchedBy: text("matched_by"),
   updatedAt: isoTs("updated_at").notNull(),
-}, (t) => [index().on(t.clinicId, t.status)]);
+  kind: text("kind").$type<D.BridgeFile["kind"]>(),
+  source: text("source").$type<D.BridgeFile["source"]>(),
+  sha256: text("sha256"),
+  sizeBytes: bigint("size_bytes", { mode: "number" }),
+  sopInstanceUid: text("sop_instance_uid"),
+  nextAttemptAt: isoTs("next_attempt_at"),
+}, (t) => [index().on(t.clinicId, t.status), index().on(t.clinicId, t.sha256)]);
 
 /** Audit log (PDPA): เพิ่มได้อย่างเดียว — migration ใส่ trigger กันแก้/ลบแถว */
 export const auditLog = pgTable("audit_log", {

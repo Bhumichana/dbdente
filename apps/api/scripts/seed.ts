@@ -7,6 +7,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import dcmjs from "dcmjs";
+import jpegJs from "jpeg-js";
 import { config } from "../src/config.js";
 import {
   dicomPatientId,
@@ -518,6 +519,47 @@ for (const f of images.readOnly ? [] : films) {
   fs.mkdirSync(path.join(config.dataDir, "samples"), { recursive: true });
   fs.writeFileSync(path.join(config.dataDir, "samples", `${f.key}.dcm`), buf);
   console.log(`  ✓ ${f.key}  ${f.image.w}x${f.image.h}  ${(buf.byteLength / 1024 / 1024).toFixed(1)} MB`);
+}
+
+// ---------- ไฟล์ตัวอย่างที่ Local Bridge ส่งมา (รอจับคู่ / ส่งไม่สำเร็จ) ให้ลองจับคู่และส่งซ้ำได้จริง ----------
+fs.rmSync(path.join(config.dataDir, "bridge-staging"), { recursive: true, force: true });
+{
+  const base = toDicom(films[2]); // PA 11 สังเคราะห์
+  /** ไฟล์ DICOM ใหม่ (UID ใหม่ ข้อมูลคนไข้ตามที่เครื่อง X-ray ใส่มา) */
+  const fromDevice = (key: string, patientId: string, name: string) => {
+    const ab = base.buffer.slice(base.byteOffset, base.byteOffset + base.byteLength);
+    const d = dcmjs.data.DicomMessage.readFile(ab);
+    const sop = uid(`bridge:${key}:sop`);
+    d.meta["00020003"] = { vr: "UI", Value: [sop] };
+    d.dict["00080018"] = { vr: "UI", Value: [sop] };
+    d.dict["0020000D"] = { vr: "UI", Value: [uid(`bridge:${key}:study`)] };
+    d.dict["0020000E"] = { vr: "UI", Value: [uid(`bridge:${key}:series`)] };
+    d.dict["00100020"] = { vr: "LO", Value: [patientId] };
+    d.dict["00100010"] = { vr: "PN", Value: [{ Alphabetic: name }] };
+    delete d.dict["00100030"];
+    return Buffer.from(d.write());
+  };
+  const film = films[2].image;
+  const rgba = Buffer.alloc(film.w * film.h * 4);
+  for (let i = 0; i < film.w * film.h; i++) {
+    const v = Math.min(255, film.data[i] >> 4);
+    rgba.writeUInt32BE(((v << 24) | (v << 16) | (v << 8) | 255) >>> 0, i * 4);
+  }
+  const staged: Record<string, Buffer> = {
+    "IMG_0458.jpg": Buffer.from(jpegJs.encode({ data: rgba, width: film.w, height: film.h }, 85).data),
+    "PX_20261127_0950.dcm": fromDevice("u2", "129", "NAPA^J"),
+    "IO_20261127_1102.dcm": fromDevice("u3", "", "KAMON^S"),
+    "PX_20261127_1015.dcm": fromDevice("f1", dicomPatientId(clinic, db.patients.find((p) => p.id === "p5")!), "p5"),
+  };
+  for (const f of db.bridgeFiles) {
+    const buf = staged[f.fileName];
+    if (!buf) continue;
+    fs.mkdirSync(path.join(config.dataDir, "bridge-staging", f.clinicId), { recursive: true });
+    fs.writeFileSync(path.join(config.dataDir, "bridge-staging", f.clinicId, f.id), buf);
+    f.sha256 = crypto.createHash("sha256").update(buf).digest("hex");
+    f.sizeBytes = buf.length;
+    f.kind = f.fileName.endsWith(".jpg") ? "image" : "dicom";
+  }
 }
 
 await replaceDb(db);

@@ -154,6 +154,8 @@ export interface AuditEntry {
     | "LAB_CASE"
     | "STOCK_MOVE"
     | "BRIDGE_MATCH"
+    | "BRIDGE_PAIR"
+    | "BRIDGE_CONFIG"
     | "BRIDGE_RETRY"
     | "SETTINGS";
   patientId?: string;
@@ -451,17 +453,50 @@ export interface StockMove {
   at: string;
 }
 
-/** Local Bridge: โปรแกรมเล็กที่ติดตั้งในคลินิก รับไฟล์จากเครื่อง X-ray แล้วส่งเข้า PACS */
+/** ช่องทางรับภาพของ Local Bridge (ตั้งจากหน้าเว็บ เครื่องดึงไปใช้ตอน heartbeat) */
+export interface BridgeConfig {
+  /** โฟลเดอร์ที่โปรแกรมเครื่อง X-ray export ไฟล์ออกมา (DICOM / JPG / PNG / TIFF) */
+  watchFolders: { path: string; modality: string }[];
+  /** รับ DICOM ทางเครือข่าย (C-STORE) จากเครื่อง Panoramic / CBCT */
+  dicom: { enabled: boolean; aeTitle: string; port: number };
+}
+
+/** สถานะที่เครื่องรายงานมา */
+export interface BridgeInputStatus {
+  kind: "folder" | "dicom";
+  target: string;
+  ok: boolean;
+  error?: string;
+  lastFileAt?: string;
+}
+
+/** Local Bridge: โปรแกรมที่ติดตั้งในคลินิก รับไฟล์จากเครื่อง X-ray แล้วส่งให้ API (API ส่งเข้า PACS) */
 export interface Bridge {
   id: string;
   clinicId: string;
   name: string;
   device: string;
-  tokenHash: string;
+  /** SHA-256 ของ token ประจำเครื่อง (ว่าง = ยังไม่ได้จับคู่เครื่อง) */
+  tokenHash?: string;
+  /** รหัสจับคู่ 6 หลัก (SHA-256) ใช้ครั้งเดียว อายุ 15 นาที */
+  pairingCodeHash?: string;
+  pairingExpiresAt?: string;
+  pairedAt?: string;
+  hostname?: string;
   lastSeenAt?: string;
   version?: string;
   queue?: number;
+  config?: BridgeConfig;
+  inputs?: BridgeInputStatus[];
+  lastError?: string;
+  /** false = ปิดใช้งาน (เครื่องเลิกใช้) — token ใช้ไม่ได้ */
+  active?: boolean;
 }
+
+/**
+ * unmatched = รอเจ้าหน้าที่จับคู่คนไข้ · matched = จับคู่แล้ว กำลังส่ง · retry = ส่งไม่สำเร็จชั่วคราว รอส่งซ้ำอัตโนมัติ
+ * sent = อยู่ใน PACS แล้ว · failed = ส่งไม่ได้ (ต้องให้คนดู)
+ */
 export type BridgeFileStatus = "unmatched" | "matched" | "retry" | "sent" | "failed";
 export interface BridgeFile {
   id: string;
@@ -478,6 +513,15 @@ export interface BridgeFile {
   attempts: number;
   matchedBy?: string;
   updatedAt: string;
+  /** dicom = ไฟล์ DICOM · image = JPG/PNG/TIFF ที่ต้องแปลง */
+  kind?: "dicom" | "image";
+  /** folder = จากโฟลเดอร์ · dicom = รับทาง C-STORE */
+  source?: "folder" | "dicom";
+  sha256?: string;
+  sizeBytes?: number;
+  /** หลังส่งเข้า PACS */
+  sopInstanceUid?: string;
+  nextAttemptAt?: string;
 }
 
 export interface Db {

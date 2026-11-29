@@ -418,6 +418,17 @@ export interface StockMove {
   at: string;
 }
 
+export interface BridgeConfig {
+  watchFolders: { path: string; modality: string }[];
+  dicom: { enabled: boolean; aeTitle: string; port: number };
+}
+export interface BridgeInput {
+  kind: "folder" | "dicom";
+  target: string;
+  ok: boolean;
+  error?: string;
+  lastFileAt?: string;
+}
 export interface Bridge {
   id: string;
   name: string;
@@ -427,14 +438,32 @@ export interface Bridge {
   queue?: number;
   online: boolean;
   sentToday: number;
+  paired: boolean;
+  pairingPending: boolean;
+  pairingExpiresAt?: string;
+  pairedAt?: string;
+  hostname?: string;
+  config: BridgeConfig;
+  inputs?: BridgeInput[];
+  lastError?: string;
+  active?: boolean;
 }
 export type BridgeFileStatus = "unmatched" | "matched" | "retry" | "sent" | "failed";
 export const BRIDGE_FILE: Record<BridgeFileStatus, { label: string; tone: "warning" | "navy" | "success" | "danger" }> = {
-  unmatched: { label: "รอจับคู่ HN", tone: "warning" },
-  matched: { label: "จับคู่แล้ว รอส่ง", tone: "navy" },
-  retry: { label: "รอส่งซ้ำ", tone: "navy" },
-  sent: { label: "ส่งเข้า PACS แล้ว", tone: "success" },
+  unmatched: { label: "รอจับคู่คนไข้", tone: "warning" },
+  matched: { label: "กำลังส่ง", tone: "navy" },
+  retry: { label: "รอส่งซ้ำอัตโนมัติ", tone: "navy" },
+  sent: { label: "อยู่ใน PACS แล้ว", tone: "success" },
   failed: { label: "ส่งไม่สำเร็จ", tone: "danger" },
+};
+/** ชนิดภาพ (DICOM Modality) ของแต่ละโฟลเดอร์ */
+export const BRIDGE_MODALITY: Record<string, string> = {
+  IO: "ฟิล์มในปาก (IO)",
+  PX: "พานอรามิก (PX)",
+  DX: "เซฟ / ดิจิทัล (DX)",
+  CR: "CR",
+  XC: "กล้องถ่ายภาพ (XC)",
+  OT: "อื่น ๆ (OT)",
 };
 export interface BridgeFile {
   id: string;
@@ -449,6 +478,11 @@ export interface BridgeFile {
   error?: string;
   attempts: number;
   updatedAt: string;
+  kind?: "dicom" | "image";
+  source?: "folder" | "dicom";
+  sizeBytes?: number;
+  sopInstanceUid?: string;
+  nextAttemptAt?: string;
 }
 
 export interface ReportSummary {
