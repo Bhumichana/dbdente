@@ -11,7 +11,7 @@
 import { config } from "../src/config.js";
 import { parseMeta } from "../src/imaging/dicom.js";
 import { Dcm4cheeSource } from "../src/imaging/dcm4cheeSource.js";
-import { getDb, save } from "../src/store.js";
+import { closeStore, getDb, initStore, save } from "../src/store.js";
 
 const arg = (name: string) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -94,10 +94,12 @@ const [thumb, tms] = await timed(() => src.thumbnail(first));
 ok(thumb ? `${thumb.contentType} ${(thumb.body.byteLength / 1024).toFixed(0)} KB ใน ${tms} ms` : "สร้างไม่ได้ (ไฟล์บีบอัดและ /rendered ใช้ไม่ได้)");
 
 if (link) {
+  await initStore();
   const p = getDb().patients.find((x) => x.id === link);
   if (!p) fail("--link", `ไม่พบคนไข้เดโม ${link} (มี: ${getDb().patients.map((x) => x.id).join(", ")})`);
   p!.pacsPatientId = patientId;
-  save();
+  await save();
+  await closeStore();
   console.log(`7) ผูกคนไข้เดโม ${p!.id} (${p!.hn}) → PatientID ${patientId} แล้ว — รีสตาร์ท API แล้วเปิดคนไข้รายนี้ในเว็บ`);
 }
 

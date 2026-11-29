@@ -40,17 +40,17 @@ const jobsFor = (b: Bridge) => {
 
 /** ต้องลงทะเบียนก่อน middleware JWT ของ /api */
 export function registerBridgeDeviceRoutes(app: Express) {
-  app.post("/api/bridge/device/heartbeat", requireBridge, (req: DeviceRequest, res) => {
+  app.post("/api/bridge/device/heartbeat", requireBridge, async (req: DeviceRequest, res) => {
     const b = req.bridge!;
     b.lastSeenAt = new Date().toISOString();
     b.version = String(req.body?.version ?? b.version ?? "").slice(0, 20) || undefined;
     b.queue = Math.max(0, Math.min(10000, Number(req.body?.queue) || 0));
-    save();
+    await save();
     res.json({ jobs: jobsFor(b) });
   });
 
   /** รายงานไฟล์ใหม่ที่รับจากเครื่อง X-ray (ส่งเข้า PACS เองได้ → sent, อ่าน HN ไม่ได้ → unmatched) */
-  app.post("/api/bridge/device/files", requireBridge, (req: DeviceRequest, res) => {
+  app.post("/api/bridge/device/files", requireBridge, async (req: DeviceRequest, res) => {
     const b = req.bridge!;
     const status = req.body?.status as BridgeFile["status"];
     if (!["unmatched", "sent", "failed"].includes(status)) return bad(res, 400, "bad status");
@@ -69,19 +69,19 @@ export function registerBridgeDeviceRoutes(app: Express) {
       updatedAt: now,
     };
     getDb().bridgeFiles.push(f);
-    save();
+    await save();
     res.status(201).json({ id: f.id });
   });
 
   /** ผลการส่งงาน (หลังจับคู่/ส่งซ้ำ) */
-  app.post("/api/bridge/device/files/:id/result", requireBridge, (req: DeviceRequest, res) => {
+  app.post("/api/bridge/device/files/:id/result", requireBridge, async (req: DeviceRequest, res) => {
     const f = getDb().bridgeFiles.find((x) => x.id === req.params.id && x.bridgeId === req.bridge!.id);
     if (!f) return bad(res, 404, "not found");
     f.attempts += 1;
     f.status = req.body?.ok ? "sent" : "failed";
     f.error = req.body?.ok ? undefined : String(req.body?.error ?? "unknown error").slice(0, 300);
     f.updatedAt = new Date().toISOString();
-    save();
+    await save();
     res.json({ ok: true });
   });
 }
@@ -111,24 +111,24 @@ export function registerBridgeRoutes(app: Express) {
   const find = (req: AuthedRequest) => getDb().bridgeFiles.find((f) => f.id === req.params.id && f.clinicId === req.user!.clinicId);
 
   /** จับคู่ไฟล์ที่อ่าน HN ไม่ได้กับคนไข้ → Bridge ส่งเข้า PACS ในรอบ heartbeat ถัดไป */
-  app.post("/api/bridge/files/:id/match", requireRole(...ROLES), (req: AuthedRequest, res) => {
+  app.post("/api/bridge/files/:id/match", requireRole(...ROLES), async (req: AuthedRequest, res) => {
     const f = find(req);
     if (!f) return bad(res, 404, "ไม่พบไฟล์");
     if (f.status !== "unmatched") return bad(res, 409, "ไฟล์นี้จับคู่แล้ว");
     const p = getDb().patients.find((x) => x.id === req.body?.patientId && x.clinicId === f.clinicId);
     if (!p) return bad(res, 400, "เลือกคนไข้");
     Object.assign(f, { patientId: p.id, status: "matched", matchedBy: req.user!.id, updatedAt: new Date().toISOString() });
-    save();
+    await save();
     audit({ ...ctx(req), action: "BRIDGE_MATCH", patientId: p.id, target: f.id });
     res.json(f);
   });
 
-  app.post("/api/bridge/files/:id/retry", requireRole(...ROLES), (req: AuthedRequest, res) => {
+  app.post("/api/bridge/files/:id/retry", requireRole(...ROLES), async (req: AuthedRequest, res) => {
     const f = find(req);
     if (!f) return bad(res, 404, "ไม่พบไฟล์");
     if (f.status !== "failed") return bad(res, 409, "ส่งซ้ำได้เฉพาะไฟล์ที่ส่งไม่สำเร็จ");
     Object.assign(f, { status: "retry", updatedAt: new Date().toISOString() });
-    save();
+    await save();
     audit({ ...ctx(req), action: "BRIDGE_RETRY", target: f.id });
     res.json(f);
   });

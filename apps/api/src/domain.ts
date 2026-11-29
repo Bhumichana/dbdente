@@ -1,4 +1,4 @@
-// โมเดลข้อมูลของเดโม (ระยะ 0 เก็บเป็นไฟล์ JSON — ระยะ 1 จะย้ายไป PostgreSQL/Prisma)
+// โมเดลข้อมูล — เก็บใน PostgreSQL (ตารางอยู่ที่ src/db/schema.ts ชื่อฟิลด์ตรงกับที่นี่)
 
 export type Role = "owner" | "dentist" | "receptionist" | "assistant";
 

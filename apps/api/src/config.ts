@@ -11,6 +11,8 @@ export const config = {
   jwtSecret: process.env.JWT_SECRET ?? "dev-secret",
   webOrigin: (process.env.WEB_ORIGIN ?? "http://localhost:3000").split(","),
   dataDir: path.join(root, "data"),
+  /** ค่าเริ่มต้น = PostgreSQL สำหรับพัฒนาใน infra/postgres-dev */
+  databaseUrl: process.env.DATABASE_URL || "postgres://dbdente:dbdente@localhost:5434/dbdente",
   imageSource: (process.env.IMAGE_SOURCE ?? "local") as "local" | "dcm4chee",
   dcm4chee: {
     rsUrl,

@@ -27,7 +27,7 @@ import { createImageSource, PacsUnavailableError, ReadOnlyError } from "./imagin
 import { assignPatient, parseMeta } from "./imaging/dicom.js";
 import { ByteLru } from "./imaging/lru.js";
 import { attachRealtime } from "./realtime.js";
-import { audit, getDb, readAudit, save } from "./store.js";
+import { audit, closeStore, getDb, initStore, readAudit, save, StoreError } from "./store.js";
 
 const images = createImageSource();
 const fileCache = new ByteLru(256 * 1024 * 1024);
@@ -136,7 +136,7 @@ app.get("/api/patients/:patientId/chart", requireRole(...CLINICAL), (req: Authed
 app.put(
   "/api/patients/:patientId/chart/:tooth",
   requireRole("owner", "dentist"),
-  (req: AuthedRequest, res) => {
+  async (req: AuthedRequest, res) => {
     const p = patientOf(req);
     const tooth = Number(req.params.tooth);
     if (!p) return void res.status(404).json({ error: "ไม่พบคนไข้" });
@@ -165,7 +165,7 @@ app.put(
         updatedBy: req.user!.id,
       };
     }
-    save();
+    await save();
     audit({ ...ctx(req), action: "UPDATE_CHART", patientId: p.id, target: String(tooth) });
     res.json(db.charts[p.id][tooth] ?? null);
   },
@@ -205,7 +205,7 @@ app.get("/api/patients/:patientId/notes", requireRole(...CLINICAL), (req: Authed
   res.json(list.map(noteView));
 });
 
-app.post("/api/patients/:patientId/notes", requireRole("owner", "dentist"), (req: AuthedRequest, res) => {
+app.post("/api/patients/:patientId/notes", requireRole("owner", "dentist"), async (req: AuthedRequest, res) => {
   const p = patientOf(req);
   if (!p) return void res.status(404).json({ error: "ไม่พบคนไข้" });
   const now = new Date().toISOString();
@@ -225,30 +225,30 @@ app.post("/api/patients/:patientId/notes", requireRole("owner", "dentist"), (req
   };
   applyNoteBody(n, req.body ?? {});
   getDb().notes.push(n);
-  save();
+  await save();
   audit({ ...ctx(req), action: "CREATE_NOTE", patientId: p.id, target: n.id });
   res.status(201).json(noteView(n));
 });
 
-app.put("/api/patients/:patientId/notes/:noteId", requireRole("owner", "dentist"), (req: AuthedRequest, res) => {
+app.put("/api/patients/:patientId/notes/:noteId", requireRole("owner", "dentist"), async (req: AuthedRequest, res) => {
   const p = patientOf(req);
   if (!p) return void res.status(404).json({ error: "ไม่พบคนไข้" });
   const n = noteOf(req, res, p);
   if (!n) return;
   applyNoteBody(n, req.body ?? {});
-  save();
+  await save();
   audit({ ...ctx(req), action: "UPDATE_NOTE", patientId: p.id, target: n.id });
   res.json(noteView(n));
 });
 
-app.post("/api/patients/:patientId/notes/:noteId/sign", requireRole("owner", "dentist"), (req: AuthedRequest, res) => {
+app.post("/api/patients/:patientId/notes/:noteId/sign", requireRole("owner", "dentist"), async (req: AuthedRequest, res) => {
   const p = patientOf(req);
   if (!p) return void res.status(404).json({ error: "ไม่พบคนไข้" });
   const n = noteOf(req, res, p);
   if (!n) return;
   if (!n.assessment.trim() && !n.plan.trim()) return void res.status(400).json({ error: "ต้องมี Assessment หรือ Plan ก่อนลงนาม" });
   n.signedAt = new Date().toISOString();
-  save();
+  await save();
   audit({ ...ctx(req), action: "SIGN_NOTE", patientId: p.id, target: n.id });
   res.json(noteView(n));
 });
@@ -320,7 +320,7 @@ app.put(
     const filmType = FILM_TYPES.includes(req.body?.filmType) ? (req.body.filmType as FilmType) : guessFilmType(found.meta);
     const link = { sopInstanceUid: found.meta.sopInstanceUid, patientId: found.p.id, filmType, teeth };
     getDb().imageLinks[link.sopInstanceUid] = link;
-    save();
+    await save();
     audit({ ...ctx(req), action: "LINK_IMAGE", patientId: found.p.id, target: `${link.sopInstanceUid}:${teeth.join(",")}` });
     res.json(link);
   }),
@@ -360,7 +360,7 @@ app.post(
       .filter(isValidTooth);
     const filmType = FILM_TYPES.includes(req.body?.filmType) ? (req.body.filmType as FilmType) : guessFilmType(meta);
     getDb().imageLinks[meta.sopInstanceUid] = { sopInstanceUid: meta.sopInstanceUid, patientId: p.id, filmType, teeth };
-    save();
+    await save();
     audit({ ...ctx(req), action: "UPLOAD_IMAGE", patientId: p.id, target: meta.sopInstanceUid });
     res.status(201).json({ ...meta, filmType, teeth });
   }),
@@ -379,10 +379,11 @@ registerBridgeRoutes(app);
 registerReportRoutes(app);
 
 // ---------- audit ----------
-app.get("/api/audit", requireRole("owner"), (req: AuthedRequest, res) => {
+app.get("/api/audit", requireRole("owner"), async (req: AuthedRequest, res) => {
+  const entries = await readAudit(req.user!.clinicId);
   const { users, patients } = getDb();
   res.json(
-    readAudit(req.user!.clinicId).map((e) => ({
+    entries.map((e) => ({
       ...e,
       userName: users.find((u) => u.id === e.userId)?.name,
       patientName: patients.find((p) => p.id === e.patientId)?.fullName,
@@ -397,11 +398,23 @@ app.use((err: Error, req: AuthedRequest, res: Response, _next: NextFunction) => 
     console.warn(`[pacs] unavailable: ${req.method} ${req.path} (${cause?.cause?.code ?? cause?.name ?? "error"})`);
     return void res.status(503).json({ error: err.message, code: "PACS_UNAVAILABLE" });
   }
+  if (err instanceof StoreError) {
+    return void res.status(503).json({ error: err.message, code: "DB_UNAVAILABLE" });
+  }
   console.error(err);
   res.status(502).json({ error: err.message });
 });
 
+await initStore();
 const server = app.listen(config.port, () => {
   console.log(`DBDenté API http://localhost:${config.port}  (image source: ${images.name})`);
 });
 attachRealtime(server, corsOrigin);
+
+// ปิดระบบ: รอบันทึกที่ค้างให้เสร็จก่อน
+for (const sig of ["SIGINT", "SIGTERM"] as const) {
+  process.once(sig, () => {
+    server.close();
+    closeStore().finally(() => process.exit(0));
+  });
+}

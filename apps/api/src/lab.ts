@@ -126,13 +126,13 @@ export function registerLabRoutes(app: Express) {
     );
   });
 
-  app.post("/api/lab-cases", requireRole(...ROLES), (req: AuthedRequest, res) => {
+  app.post("/api/lab-cases", requireRole(...ROLES), async (req: AuthedRequest, res) => {
     const r = parse(req);
     if ("error" in r) return bad(res, 400, r.error);
     const now = new Date().toISOString();
     const c = { id: crypto.randomUUID(), clinicId: req.user!.clinicId, status: "sent", createdBy: req.user!.id, createdAt: now, updatedAt: now, ...r.ok } as LabCase;
     getDb().labCases.push(c);
-    save();
+    await save();
     audit({ ...ctx(req), action: "LAB_CASE", patientId: c.patientId, target: `${c.id}:create` });
     res.status(201).json(view(c));
   });
@@ -142,19 +142,19 @@ export function registerLabRoutes(app: Express) {
     return getDb().labCases.find((c) => c.id === req.params.id && c.clinicId === u.clinicId && (u.role !== "dentist" || c.dentistId === u.id));
   };
 
-  app.put("/api/lab-cases/:id", requireRole(...ROLES), (req: AuthedRequest, res) => {
+  app.put("/api/lab-cases/:id", requireRole(...ROLES), async (req: AuthedRequest, res) => {
     const c = find(req);
     if (!c) return bad(res, 404, "ไม่พบงานแล็บ");
     if (c.status === "fitted" || c.status === "cancelled") return bad(res, 409, "งานนี้ปิดแล้ว แก้ไขไม่ได้");
     const r = parse(req, c);
     if ("error" in r) return bad(res, 400, r.error);
     Object.assign(c, r.ok, { updatedAt: new Date().toISOString() });
-    save();
+    await save();
     audit({ ...ctx(req), action: "LAB_CASE", patientId: c.patientId, target: `${c.id}:update` });
     res.json(view(c));
   });
 
-  app.post("/api/lab-cases/:id/status", requireRole(...ROLES), (req: AuthedRequest, res) => {
+  app.post("/api/lab-cases/:id/status", requireRole(...ROLES), async (req: AuthedRequest, res) => {
     const c = find(req);
     if (!c) return bad(res, 404, "ไม่พบงานแล็บ");
     const to = req.body?.status as LabStatus;
@@ -170,7 +170,7 @@ export function registerLabRoutes(app: Express) {
     }
     c.status = to;
     c.updatedAt = new Date().toISOString();
-    save();
+    await save();
     audit({ ...ctx(req), action: "LAB_CASE", patientId: c.patientId, target: `${c.id}:${to}` });
     res.json(view(c));
   });

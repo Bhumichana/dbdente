@@ -272,21 +272,21 @@ export function registerBillingRoutes(app: Express) {
     res.json(detail(inv));
   });
 
-  app.put("/api/invoices/:id", requireRole(...FRONT), (req: AuthedRequest, res) => {
+  app.put("/api/invoices/:id", requireRole(...FRONT), async (req: AuthedRequest, res) => {
     const inv = find(req);
     if (!inv) return bad(res, 404, "ไม่พบบิล");
     if (inv.status !== "draft") return bad(res, 409, "บิลนี้ชำระแล้ว แก้ไขไม่ได้");
     const r = parseItems(req.body?.items, inv.clinicId);
     if ("error" in r) return bad(res, 400, r.error);
     Object.assign(inv, { items: r.ok, total: invoiceTotal(r.ok), updatedAt: new Date().toISOString() });
-    save();
+    await save();
     audit({ ...ctx(req), action: "UPDATE_INVOICE", patientId: inv.patientId, target: inv.id });
     notify(inv.clinicId, { type: "billing:changed" });
     res.json(detail(inv));
   });
 
   /** รับชำระ: บันทึกรายการ (ถ้าส่งมา) + ช่องทางชำระ → ออกเลขใบเสร็จ → ปิด visit */
-  app.post("/api/invoices/:id/pay", requireRole(...FRONT), (req: AuthedRequest, res) => {
+  app.post("/api/invoices/:id/pay", requireRole(...FRONT), async (req: AuthedRequest, res) => {
     const inv = find(req);
     if (!inv) return bad(res, 404, "ไม่พบบิล");
     if (inv.status !== "draft") return bad(res, 409, "บิลนี้ชำระแล้ว");
@@ -316,7 +316,7 @@ export function registerBillingRoutes(app: Express) {
     if (a && a.status === "awaiting_payment") Object.assign(a, { status: "done", updatedAt: now.toISOString() });
     if (inv.kind !== "deposit") deductForInvoice(inv, req.user!.id);
     if (inv.planId) completePlanIfDone(inv.planId);
-    save();
+    await save();
     audit({ ...ctx(req), action: "PAYMENT", patientId: inv.patientId, target: `${inv.receiptNo}:${total}` });
     notify(inv.clinicId, { type: "billing:changed" });
     notify(inv.clinicId, { type: "queue:changed" });
@@ -324,7 +324,7 @@ export function registerBillingRoutes(app: Express) {
   });
 
   /** ยกเลิกใบเสร็จ (เจ้าของเท่านั้น ก่อนปิดยอด) → เปิดบิลร่างใบใหม่ให้ออกแทน */
-  app.post("/api/invoices/:id/void", requireRole("owner"), (req: AuthedRequest, res) => {
+  app.post("/api/invoices/:id/void", requireRole("owner"), async (req: AuthedRequest, res) => {
     const inv = find(req);
     if (!inv) return bad(res, 404, "ไม่พบบิล");
     if (inv.status !== "paid") return bad(res, 409, "ยกเลิกได้เฉพาะใบเสร็จที่ชำระแล้ว");
@@ -355,7 +355,7 @@ export function registerBillingRoutes(app: Express) {
       updatedAt: now,
     };
     db.invoices.push(replacement);
-    save();
+    await save();
     audit({ ...ctx(req), action: "VOID_RECEIPT", patientId: inv.patientId, target: `${inv.receiptNo}:${reason}` });
     notify(inv.clinicId, { type: "billing:changed" });
     res.json({ voided: detail(inv), replacement: detail(replacement) });
@@ -378,7 +378,7 @@ export function registerBillingRoutes(app: Express) {
     });
   });
 
-  app.post("/api/billing/close", requireRole(...FRONT), (req: AuthedRequest, res) => {
+  app.post("/api/billing/close", requireRole(...FRONT), async (req: AuthedRequest, res) => {
     const clinicId = req.user!.clinicId;
     const float = Number(req.body?.float ?? 0);
     const cashCounted = Number(req.body?.cashCounted);
@@ -400,7 +400,7 @@ export function registerBillingRoutes(app: Express) {
     if (c.diff !== 0 && !c.note) return bad(res, 400, "ยอดเงินสดไม่ตรง ระบุหมายเหตุก่อนปิดยอด");
     for (const i of list) i.closeId = c.id;
     getDb().closes.push(c);
-    save();
+    await save();
     audit({ ...ctx(req), action: "DAY_CLOSE", target: `${c.id}:${c.total}:${c.diff}` });
     notify(clinicId, { type: "billing:changed" });
     res.status(201).json({ ...c, closedByName: userName(c.closedBy) });

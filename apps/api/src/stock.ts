@@ -128,7 +128,7 @@ export function registerStockRoutes(app: Express) {
     return Number.isFinite(n) && n > 0 && n <= 100000 ? round2(n) : null;
   };
 
-  app.post("/api/stock/:id/in", requireRole(...ROLES), (req: AuthedRequest, res) => {
+  app.post("/api/stock/:id/in", requireRole(...ROLES), async (req: AuthedRequest, res) => {
     const it = find(req);
     if (!it) return bad(res, 404, "ไม่พบรายการ");
     const qty = qtyOf(req.body?.qty);
@@ -140,12 +140,12 @@ export function registerStockRoutes(app: Express) {
     if (same) same.qty = round2(same.qty + qty);
     else it.lots.push({ id: crypto.randomUUID(), lot, expiry: expiry || undefined, qty });
     move({ clinicId: it.clinicId, itemId: it.id, type: "in", qty, lot, reason: String(req.body?.reason ?? "").trim().slice(0, 200) || "รับเข้า", by: req.user!.id });
-    save();
+    await save();
     audit({ ...ctx(req), action: "STOCK_MOVE", target: `${it.code}:+${qty}` });
     res.json(itemView(it));
   });
 
-  app.post("/api/stock/:id/out", requireRole(...ROLES), (req: AuthedRequest, res) => {
+  app.post("/api/stock/:id/out", requireRole(...ROLES), async (req: AuthedRequest, res) => {
     const it = find(req);
     if (!it) return bad(res, 404, "ไม่พบรายการ");
     const qty = qtyOf(req.body?.qty);
@@ -157,13 +157,13 @@ export function registerStockRoutes(app: Express) {
     if (qty > usable) return bad(res, 409, `ของที่ยังไม่หมดอายุเหลือ ${usable} ${it.unit} ไม่พอเบิก`);
     const { used } = takeFefo(it, qty);
     move({ clinicId: it.clinicId, itemId: it.id, type: "out", qty: -qty, lot: used.map((u) => u.lot).join(", "), reason, by: req.user!.id });
-    save();
+    await save();
     audit({ ...ctx(req), action: "STOCK_MOVE", target: `${it.code}:-${qty}` });
     res.json(itemView(it));
   });
 
   /** ปรับยอดตามการนับจริง (รวมถึงทิ้งล็อตหมดอายุ = นับได้ 0) */
-  app.post("/api/stock/:id/adjust", requireRole(...ROLES), (req: AuthedRequest, res) => {
+  app.post("/api/stock/:id/adjust", requireRole(...ROLES), async (req: AuthedRequest, res) => {
     const it = find(req);
     if (!it) return bad(res, 404, "ไม่พบรายการ");
     const lot = it.lots.find((l) => l.id === req.body?.lotId);
@@ -176,18 +176,18 @@ export function registerStockRoutes(app: Express) {
     lot.qty = round2(counted);
     it.lots = it.lots.filter((l) => l.qty > 0);
     move({ clinicId: it.clinicId, itemId: it.id, type: "adjust", qty: diff, lot: lot.lot, reason, by: req.user!.id });
-    save();
+    await save();
     audit({ ...ctx(req), action: "STOCK_MOVE", target: `${it.code}:adjust:${diff}` });
     res.json(itemView(it));
   });
 
-  app.put("/api/stock/:id", requireRole("owner"), (req: AuthedRequest, res) => {
+  app.put("/api/stock/:id", requireRole("owner"), async (req: AuthedRequest, res) => {
     const it = find(req);
     if (!it) return bad(res, 404, "ไม่พบรายการ");
     const rp = Number(req.body?.reorderPoint);
     if (!Number.isFinite(rp) || rp < 0 || rp > 100000) return bad(res, 400, "จุดสั่งซื้อไม่ถูกต้อง");
     it.reorderPoint = round2(rp);
-    save();
+    await save();
     res.json(itemView(it));
   });
 }

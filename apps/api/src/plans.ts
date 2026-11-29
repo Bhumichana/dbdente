@@ -126,7 +126,7 @@ export function registerPlanRoutes(app: Express) {
   });
 
   /** รับมัดจำ → บิลร่างชนิด deposit แล้วไปรับชำระที่หน้าการเงิน */
-  app.post("/api/patients/:patientId/deposits", requireRole(...FRONT), (req: AuthedRequest, res) => {
+  app.post("/api/patients/:patientId/deposits", requireRole(...FRONT), async (req: AuthedRequest, res) => {
     const p = getDb().patients.find((x) => x.id === req.params.patientId && x.clinicId === req.user!.clinicId);
     if (!p) return bad(res, 404, "ไม่พบคนไข้");
     const amount = Number(req.body?.amount);
@@ -137,7 +137,7 @@ export function registerPlanRoutes(app: Express) {
       kind: "deposit",
       items: [{ id: crypto.randomUUID(), name: note ? `รับมัดจำ — ${note}` : "รับมัดจำ", teeth: [], qty: 1, unitPrice: amount, discount: 0 }],
     });
-    save();
+    await save();
     notify(inv.clinicId, { type: "billing:changed" });
     res.status(201).json({ invoiceId: inv.id });
   });
@@ -152,7 +152,7 @@ export function registerPlanRoutes(app: Express) {
     );
   });
 
-  app.post("/api/plans", requireRole(...FRONT), (req: AuthedRequest, res) => {
+  app.post("/api/plans", requireRole(...FRONT), async (req: AuthedRequest, res) => {
     const db = getDb();
     const clinicId = req.user!.clinicId;
     const b = (req.body ?? {}) as Record<string, unknown>;
@@ -190,25 +190,25 @@ export function registerPlanRoutes(app: Express) {
     };
     db.plans.push(plan);
     const down = downPayment > 0 ? billRow(req, plan, 0) : undefined;
-    save();
+    await save();
     audit({ ...ctx(req), action: "CREATE_PLAN", patientId: p.id, target: `${plan.id}:${total}:${count}` });
     notify(clinicId, { type: "billing:changed" });
     res.status(201).json({ plan: planView(plan), invoiceId: down && "invoiceId" in down ? down.invoiceId : undefined });
   });
 
   /** ออกบิลงวด (ถ้ามีบิลอยู่แล้วคืนบิลเดิม) */
-  app.post("/api/plans/:id/bill", requireRole(...FRONT), (req: AuthedRequest, res) => {
+  app.post("/api/plans/:id/bill", requireRole(...FRONT), async (req: AuthedRequest, res) => {
     const plan = getDb().plans.find((p) => p.id === req.params.id && p.clinicId === req.user!.clinicId);
     if (!plan) return bad(res, 404, "ไม่พบแผน");
     if (plan.status !== "active") return bad(res, 409, "แผนนี้ปิดแล้ว");
     const r = billRow(req, plan, Number(req.body?.no));
     if ("error" in r) return bad(res, 400, r.error!);
-    save();
+    await save();
     notify(plan.clinicId, { type: "billing:changed" });
     res.json(r);
   });
 
-  app.post("/api/plans/:id/cancel", requireRole("owner"), (req: AuthedRequest, res) => {
+  app.post("/api/plans/:id/cancel", requireRole("owner"), async (req: AuthedRequest, res) => {
     const db = getDb();
     const plan = db.plans.find((p) => p.id === req.params.id && p.clinicId === req.user!.clinicId);
     if (!plan) return bad(res, 404, "ไม่พบแผน");
@@ -219,7 +219,7 @@ export function registerPlanRoutes(app: Express) {
     plan.note = [plan.note, `ยกเลิก: ${reason}`].filter(Boolean).join(" · ");
     // บิลงวดที่ยังไม่ชำระ → ลบทิ้ง (เป็นแค่ร่าง ยังไม่มีเลขใบเสร็จ)
     db.invoices = db.invoices.filter((i) => !(i.planId === plan.id && i.status === "draft"));
-    save();
+    await save();
     audit({ ...ctx(req), action: "CANCEL_PLAN", patientId: plan.patientId, target: `${plan.id}:${reason}` });
     notify(plan.clinicId, { type: "billing:changed" });
     res.json(planView(plan));

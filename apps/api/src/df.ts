@@ -155,7 +155,7 @@ export function registerDfRoutes(app: Express) {
     res.json({ categories: categories(clinicId), rules: dentistsOf(clinicId).map((d) => ({ ...ruleOf(clinicId, d.id), name: d.name })) });
   });
 
-  app.put("/api/df/rules/:dentistId", requireRole("owner"), (req: AuthedRequest, res) => {
+  app.put("/api/df/rules/:dentistId", requireRole("owner"), async (req: AuthedRequest, res) => {
     const clinicId = req.user!.clinicId;
     const d = dentistsOf(clinicId).find((u) => u.id === req.params.dentistId);
     if (!d) return bad(res, 404, "ไม่พบทันตแพทย์");
@@ -164,7 +164,7 @@ export function registerDfRoutes(app: Express) {
     const db = getDb();
     const rule: DfRule = { clinicId, dentistId: d.id, ...r.ok, updatedAt: new Date().toISOString(), updatedBy: req.user!.id };
     db.dfRules = [...db.dfRules.filter((x) => !(x.clinicId === clinicId && x.dentistId === d.id)), rule];
-    save();
+    await save();
     audit({ ...ctx(req), action: "DF_RULE", target: `${d.id}:${r.ok.defaultPercent}` });
     res.json({ ...rule, name: d.name });
   });

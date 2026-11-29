@@ -13,10 +13,18 @@ apps/
 
 ## เริ่มใช้งาน
 
+ต้องมี Docker (ใช้รัน PostgreSQL สำหรับพัฒนา ที่ `localhost:5434`)
+
 ```bash
-npm run setup     # ติดตั้ง dependency ทั้งหมด + สร้างข้อมูลเดโม
+npm run setup     # ติดตั้ง dependency ทั้งหมด + เปิด PostgreSQL + สร้างข้อมูลเดโม
 npm run dev       # API :4000 + Web :3000
 ```
+
+**ฐานข้อมูล:** PostgreSQL (Drizzle ORM) · ตารางอยู่ที่ `apps/api/src/db/schema.ts` · API รัน migration เองตอนเริ่ม
+- เปิด/ปิด DB: `npm run db:up` / `docker compose -f infra/postgres-dev/docker-compose.yml stop`
+- แก้ schema แล้วสร้าง migration: `npm run db:generate` (ใน `apps/api`)
+- ย้ายข้อมูลเก่าจากไฟล์ JSON (ระยะ 0): `npm run db:import-json` (ใน `apps/api`) — ล้าง DB แล้วนำเข้า `data/db.json` + `data/audit.log` แล้วตรวจว่าตรงกันทุกฟิลด์
+- Audit log แก้/ลบไม่ได้ (มี trigger ใน DB)
 
 เปิด http://localhost:3000 แล้วเลือกผู้ใช้ตามบทบาท (เดโมไม่มีรหัสผ่าน) เจ้าของคลินิกเข้ามาที่ **Dashboard** บทบาทอื่นเข้ามาที่ **คิววันนี้**
 
@@ -127,7 +135,7 @@ DCM4CHEE_RS_URL=http://<host>:8080/dcm4chee-arc/aets/<AET>/rs
 
 ## สิ่งที่ตั้งใจยังไม่ทำในระยะ 0
 
-- **ข้อมูล:** เก็บเป็น JSON file (`apps/api/data/db.json`) ระยะ 1 จะย้ายไป PostgreSQL + Prisma
+- **ข้อมูล:** เก็บใน PostgreSQL แล้ว แต่ API ยังโหลดข้อมูลทั้งหมดขึ้นหน่วยความจำตอนเริ่ม (ขั้นที่ 1) และรันได้ทีละ 1 instance · ขั้นที่ 2 จะให้แต่ละโมดูล query DB ตรง ก่อนขยายเป็นหลายร้อยคลินิก
 - **Login:** ยังเป็นการเลือกผู้ใช้ ยังไม่มีรหัสผ่าน / MFA
 - **การวัดบนฟิล์ม:** ยังไม่บันทึกลงฐานข้อมูล (Dicom_Annotations)
 - **อัปโหลด:** รับเฉพาะไฟล์ `.dcm` (JPG/TIFF → DICOM Secondary Capture จะทำใน Local Bridge)

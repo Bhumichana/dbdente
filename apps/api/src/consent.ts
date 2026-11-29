@@ -63,7 +63,7 @@ export function registerConsentRoutes(app: Express) {
     );
   });
 
-  app.post("/api/patients/:patientId/consents", requireRole("owner", "dentist", "receptionist", "assistant"), (req: AuthedRequest, res) => {
+  app.post("/api/patients/:patientId/consents", requireRole("owner", "dentist", "receptionist", "assistant"), async (req: AuthedRequest, res) => {
     const db = getDb();
     const p = patientOf(req);
     if (!p) return bad(res, 404, "ไม่พบคนไข้");
@@ -98,7 +98,7 @@ export function registerConsentRoutes(app: Express) {
       createdAt: new Date().toISOString(),
     };
     db.consents.push(c);
-    save();
+    await save();
     audit({ ...ctx(req), action: "CREATE_CONSENT", patientId: p.id, target: c.id });
     notify(p.clinicId, { type: "consent:changed", patientId: p.id });
     res.status(201).json(view(c));
@@ -122,19 +122,19 @@ export function registerConsentRoutes(app: Express) {
     res.json({ ok: true });
   });
 
-  app.post("/api/consents/:id/cancel", requireRole("owner", "dentist", "receptionist", "assistant"), (req: AuthedRequest, res) => {
+  app.post("/api/consents/:id/cancel", requireRole("owner", "dentist", "receptionist", "assistant"), async (req: AuthedRequest, res) => {
     const c = find(req);
     if (!c) return bad(res, 404, "ไม่พบเอกสาร");
     if (c.status !== "pending") return bad(res, 409, "ยกเลิกได้เฉพาะเอกสารที่ยังไม่เซ็น");
     c.status = "cancelled";
-    save();
+    await save();
     audit({ ...ctx(req), action: "CANCEL_CONSENT", patientId: c.patientId, target: c.id });
     notify(c.clinicId, { type: "consent:changed", patientId: c.patientId });
     res.json(view(c));
   });
 
   /** คนไข้เซ็นบนแท็บเล็ต */
-  app.post("/api/consents/:id/sign", (req: AuthedRequest, res) => {
+  app.post("/api/consents/:id/sign", async (req: AuthedRequest, res) => {
     const c = find(req);
     if (!c) return bad(res, 404, "ไม่พบเอกสาร");
     if (c.status !== "pending") return bad(res, 409, c.status === "signed" ? "เอกสารนี้เซ็นแล้ว" : "เอกสารนี้ถูกยกเลิกแล้ว");
@@ -152,7 +152,7 @@ export function registerConsentRoutes(app: Express) {
 
     Object.assign(c, { accepted, signature, signerName, signerRelation: relation, signedAt: new Date().toISOString(), status: "signed" });
     c.hash = consentHash(c);
-    save();
+    await save();
     audit({ ...ctx(req), action: "SIGN_CONSENT", patientId: c.patientId, target: `${c.id}:${c.hash.slice(0, 12)}` });
     notify(c.clinicId, { type: "consent:changed", patientId: c.patientId });
     res.json({ ok: true, signedAt: c.signedAt });

@@ -23,12 +23,11 @@ import { draftItems, invoiceTotal } from "../src/billing.js";
 import { sha256 } from "../src/consent.js";
 import { seedOperations } from "./seed-ops.js";
 import { createImageSource } from "../src/imaging/index.js";
-import { replaceDb } from "../src/store.js";
+import { closeStore, initStore, replaceDb } from "../src/store.js";
 import { bitewingRight, pa11, pa36, panoramic } from "./synth.js";
 
-// ---------- reset ----------
-fs.rmSync(path.join(config.dataDir, "db.json"), { force: true });
-fs.rmSync(path.join(config.dataDir, "audit.log"), { force: true });
+// ---------- reset ---------- (ข้อมูลใน PostgreSQL ถูกล้างทั้งหมดตอน replaceDb ท้ายไฟล์)
+await initStore();
 if (config.imageSource === "local") fs.rmSync(path.join(config.dataDir, "dicom"), { recursive: true, force: true });
 
 // UID แบบคงที่ (2.25.<uuid เป็นเลขฐาน 10>) — seed ซ้ำได้ UID เดิม
@@ -507,5 +506,6 @@ for (const f of images.readOnly ? [] : films) {
   console.log(`  ✓ ${f.key}  ${f.image.w}x${f.image.h}  ${(buf.byteLength / 1024 / 1024).toFixed(1)} MB`);
 }
 
-replaceDb(db);
-console.log("เสร็จแล้ว: data/db.json, ไฟล์ตัวอย่างสำหรับทดสอบอัปโหลดอยู่ที่ data/samples/");
+await replaceDb(db);
+await closeStore();
+console.log("เสร็จแล้ว: บันทึกลง PostgreSQL, ไฟล์ตัวอย่างสำหรับทดสอบอัปโหลดอยู่ที่ data/samples/");

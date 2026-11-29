@@ -123,7 +123,7 @@ export function registerSettingsRoutes(app: Express) {
   });
 
   // ----- ข้อมูลคลินิก (หัวใบเสร็จ) -----
-  app.put("/api/settings/clinic", owner, (req: AuthedRequest, res) => {
+  app.put("/api/settings/clinic", owner, async (req: AuthedRequest, res) => {
     const clinic = getDb().clinics.find((c) => c.id === req.user!.clinicId)!;
     const b = (req.body ?? {}) as Record<string, unknown>;
     const name = str(b.name, 120);
@@ -133,36 +133,36 @@ export function registerSettingsRoutes(app: Express) {
     const phone = String(b.phone ?? "").replace(/[\s-]/g, "");
     if (phone && !/^0\d{8,9}$/.test(phone)) return bad(res, 400, "เบอร์โทรต้องเป็นตัวเลข 9–10 หลัก ขึ้นต้นด้วย 0", "phone");
     Object.assign(clinic, { name, address: opt(b.address, 300), taxId: taxId || undefined, phone: phone || undefined });
-    save();
+    await save();
     audit({ ...ctx(req), action: "SETTINGS", target: "clinic" });
     const { kioskPinHash, ...info } = clinic;
     res.json({ ...info, hasKioskPin: Boolean(kioskPinHash) });
   });
 
-  app.put("/api/settings/kiosk-pin", owner, (req: AuthedRequest, res) => {
+  app.put("/api/settings/kiosk-pin", owner, async (req: AuthedRequest, res) => {
     const pin = String(req.body?.pin ?? "");
     if (!/^\d{4,8}$/.test(pin)) return bad(res, 400, "PIN ต้องเป็นตัวเลข 4–8 หลัก", "pin");
     if (/^(\d)\1+$/.test(pin) || "0123456789".includes(pin) || "9876543210".includes(pin))
       return bad(res, 400, "PIN เดาง่ายเกินไป (เลขซ้ำ/เรียงกัน)", "pin");
     getDb().clinics.find((c) => c.id === req.user!.clinicId)!.kioskPinHash = sha256(pin);
-    save();
+    await save();
     audit({ ...ctx(req), action: "SETTINGS", target: "kiosk-pin" });
     res.json({ ok: true });
   });
 
   // ----- หัตถการและราคา -----
-  app.post("/api/settings/procedures", owner, (req: AuthedRequest, res) => {
+  app.post("/api/settings/procedures", owner, async (req: AuthedRequest, res) => {
     const cid = req.user!.clinicId;
     const r = parseProcedure(req.body ?? {}, cid);
     if ("error" in r) return bad(res, 400, r.error, r.field);
     const p: ProcedureItem = { id: newId("proc-"), clinicId: cid, ...r.ok };
     getDb().procedures.push(p);
-    save();
+    await save();
     audit({ ...ctx(req), action: "SETTINGS", target: `procedure:${p.code}:create` });
     res.status(201).json(p);
   });
 
-  app.put("/api/settings/procedures/:id", owner, (req: AuthedRequest, res) => {
+  app.put("/api/settings/procedures/:id", owner, async (req: AuthedRequest, res) => {
     const cid = req.user!.clinicId;
     const p = getDb().procedures.find((x) => x.id === req.params.id && x.clinicId === cid);
     if (!p) return bad(res, 404, "ไม่พบหัตถการ");
@@ -171,24 +171,24 @@ export function registerSettingsRoutes(app: Express) {
     const priceChange = r.ok.price !== p.price ? `:price ${p.price}→${r.ok.price}` : "";
     // เขียนทับทุกฟิลด์ (ฟิลด์ที่เป็น undefined = ล้างค่า) — บิลเก่าเก็บชื่อ/ราคาไว้ในตัวเองแล้ว ไม่กระทบ
     Object.assign(p, { keywords: [], materialCost: undefined, materials: undefined, active: undefined }, r.ok);
-    save();
+    await save();
     audit({ ...ctx(req), action: "SETTINGS", target: `procedure:${p.code}${priceChange}` });
     res.json(p);
   });
 
   // ----- วัสดุ (รายการในสต็อก — รับเข้า/เบิกทำที่หน้าสต็อก) -----
-  app.post("/api/settings/materials", owner, (req: AuthedRequest, res) => {
+  app.post("/api/settings/materials", owner, async (req: AuthedRequest, res) => {
     const cid = req.user!.clinicId;
     const r = parseMaterial(req.body ?? {}, cid);
     if ("error" in r) return bad(res, 400, r.error, r.field);
     const it: StockItem = { id: newId("stk-"), clinicId: cid, ...r.ok, lots: [] };
     getDb().stockItems.push(it);
-    save();
+    await save();
     audit({ ...ctx(req), action: "SETTINGS", target: `material:${it.code}:create` });
     res.status(201).json({ ...it, onHand: 0 });
   });
 
-  app.put("/api/settings/materials/:id", owner, (req: AuthedRequest, res) => {
+  app.put("/api/settings/materials/:id", owner, async (req: AuthedRequest, res) => {
     const cid = req.user!.clinicId;
     const db = getDb();
     const it = db.stockItems.find((x) => x.id === req.params.id && x.clinicId === cid);
@@ -200,50 +200,50 @@ export function registerSettingsRoutes(app: Express) {
       if (usedBy.length) return bad(res, 409, `ยังผูกกับหัตถการ: ${usedBy.map((p) => p.name).join(", ")} — เอาออกจากหัตถการก่อน`);
     }
     Object.assign(it, { active: undefined }, r.ok);
-    save();
+    await save();
     audit({ ...ctx(req), action: "SETTINGS", target: `material:${it.code}` });
     res.json({ ...it, lots: undefined, onHand: round2(it.lots.reduce((n, l) => n + l.qty, 0)) });
   });
 
   // ----- แล็บ -----
-  app.post("/api/settings/labs", owner, (req: AuthedRequest, res) => {
+  app.post("/api/settings/labs", owner, async (req: AuthedRequest, res) => {
     const r = parseLab(req.body ?? {});
     if ("error" in r) return bad(res, 400, r.error, r.field);
     const lab: Lab = { id: newId("lab-"), clinicId: req.user!.clinicId, ...r.ok };
     getDb().labs.push(lab);
-    save();
+    await save();
     audit({ ...ctx(req), action: "SETTINGS", target: `lab:${lab.id}:create` });
     res.status(201).json({ ...lab, openCases: 0 });
   });
 
-  app.put("/api/settings/labs/:id", owner, (req: AuthedRequest, res) => {
+  app.put("/api/settings/labs/:id", owner, async (req: AuthedRequest, res) => {
     const db = getDb();
     const lab = db.labs.find((x) => x.id === req.params.id && x.clinicId === req.user!.clinicId);
     if (!lab) return bad(res, 404, "ไม่พบแล็บ");
     const r = parseLab(req.body ?? {});
     if ("error" in r) return bad(res, 400, r.error, r.field);
     Object.assign(lab, { phone: undefined, active: undefined }, r.ok);
-    save();
+    await save();
     audit({ ...ctx(req), action: "SETTINGS", target: `lab:${lab.id}` });
     // งานที่ค้างอยู่กับแล็บที่ปิดใช้งาน ยังติดตามต่อได้ในหน้างานแล็บ แค่ส่งงานใหม่ไม่ได้
     res.json({ ...lab, openCases: db.labCases.filter((c) => c.labId === lab.id && ["sent", "received", "remake"].includes(c.status)).length });
   });
 
   // ----- เก้าอี้ทำฟัน -----
-  app.post("/api/settings/chairs", owner, (req: AuthedRequest, res) => {
+  app.post("/api/settings/chairs", owner, async (req: AuthedRequest, res) => {
     const name = str(req.body?.name, 40);
     if (!name) return bad(res, 400, "กรอกชื่อเก้าอี้", "name");
     const cid = req.user!.clinicId;
     if (getDb().chairs.some((c) => c.clinicId === cid && c.name === name)) return bad(res, 409, `มี “${name}” แล้ว`, "name");
     const chair: Chair = { id: newId("chair-"), clinicId: cid, name, status: "available", updatedAt: new Date().toISOString() };
     getDb().chairs.push(chair);
-    save();
+    await save();
     audit({ ...ctx(req), action: "SETTINGS", target: `chair:${chair.id}:create` });
     notify(cid, { type: "queue:changed" });
     res.status(201).json({ ...chair, upcoming: 0 });
   });
 
-  app.put("/api/settings/chairs/:id", owner, (req: AuthedRequest, res) => {
+  app.put("/api/settings/chairs/:id", owner, async (req: AuthedRequest, res) => {
     const db = getDb();
     const cid = req.user!.clinicId;
     const chair = db.chairs.find((c) => c.id === req.params.id && c.clinicId === cid);
@@ -262,7 +262,7 @@ export function registerSettingsRoutes(app: Express) {
     chair.name = name;
     chair.active = active ? undefined : false;
     chair.updatedAt = new Date().toISOString();
-    save();
+    await save();
     audit({ ...ctx(req), action: "SETTINGS", target: `chair:${chair.id}${active ? "" : ":disable"}` });
     notify(cid, { type: "queue:changed" });
     res.json({ ...chair, upcoming: upcoming.length });
@@ -276,17 +276,17 @@ export function registerSettingsRoutes(app: Express) {
     return { ok: { name, role: b.role as Role, active: b.active === false ? false : undefined } };
   };
 
-  app.post("/api/settings/users", owner, (req: AuthedRequest, res) => {
+  app.post("/api/settings/users", owner, async (req: AuthedRequest, res) => {
     const r = parseUser(req.body ?? {});
     if ("error" in r) return bad(res, 400, r.error, r.field);
     const u: User = { id: newId("u-"), clinicId: req.user!.clinicId, ...r.ok };
     getDb().users.push(u);
-    save();
+    await save();
     audit({ ...ctx(req), action: "SETTINGS", target: `user:${u.id}:create:${u.role}` });
     res.status(201).json(u);
   });
 
-  app.put("/api/settings/users/:id", owner, (req: AuthedRequest, res) => {
+  app.put("/api/settings/users/:id", owner, async (req: AuthedRequest, res) => {
     const cid = req.user!.clinicId;
     const u = getDb().users.find((x) => x.id === req.params.id && x.clinicId === cid);
     if (!u) return bad(res, 404, "ไม่พบผู้ใช้");
@@ -297,7 +297,7 @@ export function registerSettingsRoutes(app: Express) {
     if (wouldLeaveNoOwner(cid, u.id, r.ok)) return bad(res, 409, "ต้องมีเจ้าของคลินิกที่ใช้งานได้อย่างน้อย 1 คน");
     const changes = [u.role !== r.ok.role && `role ${u.role}→${r.ok.role}`, isActive(u) !== isActive(r.ok) && (isActive(r.ok) ? "enable" : "disable")].filter(Boolean);
     Object.assign(u, { active: undefined }, r.ok);
-    save();
+    await save();
     audit({ ...ctx(req), action: "SETTINGS", target: `user:${u.id}${changes.length ? `:${changes.join(",")}` : ""}` });
     res.json(u);
   });

@@ -1,0 +1,25 @@
+# PostgreSQL สำหรับพัฒนา/ทดสอบในเครื่อง (รหัสผ่านเดโม — ห้ามใช้กับข้อมูลคนไข้จริง)
+#   docker compose up -d        → postgres://dbdente:dbdente@localhost:5434/dbdente
+#   docker compose down -v      → ลบทิ้งทั้งหมดรวมข้อมูล
+name: dbdente-postgres
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: dbdente
+      POSTGRES_USER: dbdente
+      POSTGRES_PASSWORD: dbdente
+      TZ: Asia/Bangkok
+    ports:
+      - "127.0.0.1:5434:5432" # เปิดเฉพาะ localhost (ไม่ใช้ 5432/5433 เพราะเครื่องมีโปรเจกต์อื่นใช้อยู่)
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dbdente -d dbdente"]
+      interval: 3s
+      retries: 20
+    restart: unless-stopped
+
+volumes:
+  pg-data:

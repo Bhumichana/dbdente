@@ -176,7 +176,7 @@ export function registerClinicRoutes(app: Express) {
     res.json(getDb().chairs.filter((c) => c.clinicId === req.user!.clinicId && c.active !== false));
   });
 
-  app.put("/api/chairs/:id", requireRole("owner", "receptionist", "assistant"), (req: AuthedRequest, res) => {
+  app.put("/api/chairs/:id", requireRole("owner", "receptionist", "assistant"), async (req: AuthedRequest, res) => {
     const chair = getDb().chairs.find((c) => c.id === req.params.id && c.clinicId === req.user!.clinicId);
     if (!chair) return bad(res, 404, "ไม่พบเก้าอี้");
     const status = req.body?.status as ChairStatus;
@@ -184,14 +184,14 @@ export function registerClinicRoutes(app: Express) {
     const occupied = getDb().appointments.some((a) => a.chairId === chair.id && a.status === "in_room");
     if (occupied && status !== "in_use") return bad(res, 409, `${chair.name} มีคนไข้อยู่ในห้อง`);
     setChair(chair, status);
-    save();
+    await save();
     audit({ ...ctx(req), action: "CHAIR_STATUS", target: `${chair.id}:${status}` });
     notify(chair.clinicId, { type: "queue:changed" });
     res.json(chair);
   });
 
   // ----- patients -----
-  app.post("/api/patients", requireRole("owner", "receptionist"), (req: AuthedRequest, res) => {
+  app.post("/api/patients", requireRole("owner", "receptionist"), async (req: AuthedRequest, res) => {
     const r = parsePatient(req.body ?? {});
     if ("error" in r) return bad(res, 400, r.error, { field: r.field });
     const db = getDb();
@@ -204,12 +204,12 @@ export function registerClinicRoutes(app: Express) {
     if (dup) return bad(res, 409, `มีคนไข้นี้ในระบบแล้ว (${dup.hn} ${dup.fullName})`, { existingId: dup.id });
     const p: Patient = { id: `p${crypto.randomUUID().slice(0, 8)}`, clinicId, hn: nextHn(clinicId), ...r.ok, createdAt: new Date().toISOString() };
     db.patients.push(p);
-    save();
+    await save();
     audit({ ...ctx(req), action: "CREATE_PATIENT", patientId: p.id });
     res.status(201).json(p);
   });
 
-  app.put("/api/patients/:patientId", requireRole("owner", "receptionist"), (req: AuthedRequest, res) => {
+  app.put("/api/patients/:patientId", requireRole("owner", "receptionist"), async (req: AuthedRequest, res) => {
     const db = getDb();
     const p = db.patients.find((x) => x.id === req.params.patientId && x.clinicId === req.user!.clinicId);
     if (!p) return bad(res, 404, "ไม่พบคนไข้");
@@ -218,7 +218,7 @@ export function registerClinicRoutes(app: Express) {
     const dup = r.ok.citizenId && db.patients.find((x) => x.id !== p.id && x.clinicId === p.clinicId && x.citizenId === r.ok.citizenId);
     if (dup) return bad(res, 409, `เลขบัตรนี้เป็นของ ${dup.hn} ${dup.fullName}`, { existingId: dup.id });
     Object.assign(p, r.ok);
-    save();
+    await save();
     audit({ ...ctx(req), action: "UPDATE_PATIENT", patientId: p.id });
     res.json(p);
   });
@@ -267,7 +267,7 @@ export function registerClinicRoutes(app: Express) {
     );
   });
 
-  app.post("/api/appointments", requireRole("owner", "receptionist"), (req: AuthedRequest, res) => {
+  app.post("/api/appointments", requireRole("owner", "receptionist"), async (req: AuthedRequest, res) => {
     const r = parseAppointment(req);
     if ("error" in r) return bad(res, 400, r.error!);
     const now = new Date().toISOString();
@@ -283,13 +283,13 @@ export function registerClinicRoutes(app: Express) {
     const c = conflict(a);
     if (c) return bad(res, 409, c);
     getDb().appointments.push(a);
-    save();
+    await save();
     audit({ ...ctx(req), action: "CREATE_APPOINTMENT", patientId: a.patientId, target: a.id });
     notify(a.clinicId, { type: "queue:changed" });
     res.status(201).json(view(a));
   });
 
-  app.put("/api/appointments/:id", requireRole("owner", "receptionist"), (req: AuthedRequest, res) => {
+  app.put("/api/appointments/:id", requireRole("owner", "receptionist"), async (req: AuthedRequest, res) => {
     const a = getDb().appointments.find((x) => x.id === req.params.id && x.clinicId === req.user!.clinicId);
     if (!a) return bad(res, 404, "ไม่พบนัด");
     if (!["booked", "arrived"].includes(a.status)) return bad(res, 409, "นัดนี้เริ่มรักษาแล้ว แก้ไขไม่ได้");
@@ -300,13 +300,13 @@ export function registerClinicRoutes(app: Express) {
     const c = conflict(next);
     if (c) return bad(res, 409, c);
     Object.assign(a, r.ok, { updatedAt: new Date().toISOString() });
-    save();
+    await save();
     audit({ ...ctx(req), action: "UPDATE_APPOINTMENT", patientId: a.patientId, target: a.id });
     notify(a.clinicId, { type: "queue:changed" });
     res.json(view(a));
   });
 
-  app.post("/api/appointments/:id/status", (req: AuthedRequest, res) => {
+  app.post("/api/appointments/:id/status", async (req: AuthedRequest, res) => {
     const db = getDb();
     const a = db.appointments.find((x) => x.id === req.params.id && x.clinicId === req.user!.clinicId);
     if (!a) return bad(res, 404, "ไม่พบนัด");
@@ -338,7 +338,7 @@ export function registerClinicRoutes(app: Express) {
     }
     a.status = to;
     a.updatedAt = now;
-    save();
+    await save();
     audit({ ...ctx(req), action: "QUEUE_STATUS", patientId: a.patientId, target: `${a.id}:${to}` });
     notify(a.clinicId, { type: "queue:changed" });
     if (to === "awaiting_payment") notify(a.clinicId, { type: "billing:changed" });
@@ -354,7 +354,7 @@ export function registerClinicRoutes(app: Express) {
     res.json({ ok: true });
   });
 
-  app.post("/api/queue/walk-in", requireRole("owner", "receptionist"), (req: AuthedRequest, res) => {
+  app.post("/api/queue/walk-in", requireRole("owner", "receptionist"), async (req: AuthedRequest, res) => {
     const n = nowLocal();
     const start = `${n.slice(0, 14)}${String(Math.floor(Number(n.slice(14, 16)) / 5) * 5).padStart(2, "0")}`;
     req.body = { durationMin: 30, ...req.body, start, chairId: req.body?.chairId || undefined };
@@ -374,7 +374,7 @@ export function registerClinicRoutes(app: Express) {
       updatedAt: now,
     };
     getDb().appointments.push(a);
-    save();
+    await save();
     audit({ ...ctx(req), action: "CREATE_APPOINTMENT", patientId: a.patientId, target: `${a.id}:walk-in` });
     notify(a.clinicId, { type: "queue:changed" });
     res.status(201).json(view(a));

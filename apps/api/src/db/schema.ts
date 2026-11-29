@@ -1,0 +1,416 @@
+/**
+ * Schema PostgreSQL (Drizzle)
+ *
+ * ชื่อ property ของแต่ละตาราง = ชื่อฟิลด์ใน domain.ts ทุกตัว (ชื่อคอลัมน์จริงเป็น snake_case)
+ * → แถวที่อ่านจาก DB ใช้เป็นออบเจกต์ domain ได้ตรง ๆ (ค่า null แปลงเป็น undefined ใน store)
+ * มีการเช็กตอน compile ท้ายไฟล์ว่าทุกฟิลด์ใน domain มีคอลัมน์รองรับ
+ *
+ * ชนิดข้อมูล
+ * - เงิน = สตางค์ (bigint, อ่านกลับเป็น number)
+ * - เวลา ISO (createdAt ฯลฯ) = timestamptz อ่านกลับเป็นสตริง ISO แบบเดิม
+ * - วันที่ YYYY-MM-DD = date · เวลานัดท้องถิ่น "YYYY-MM-DDTHH:mm" = text
+ * - เอกสารยินยอมใช้ json (ไม่ใช่ jsonb) เพื่อเก็บลำดับคีย์ตามที่เซ็นจริง — hash ต้องคำนวณได้ค่าเดิม
+ */
+import { sql } from "drizzle-orm";
+import {
+  bigint,
+  bigserial,
+  boolean,
+  customType,
+  date,
+  doublePrecision,
+  index,
+  integer,
+  json,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
+import type * as D from "../domain.js";
+
+/** timestamptz ↔ สตริง ISO 8601 (เช่น 2026-11-29T03:00:00.000Z) */
+const isoTs = customType<{ data: string; driverData: string | Date }>({
+  dataType: () => "timestamp(3) with time zone",
+  toDriver: (v) => v,
+  fromDriver: (v) => new Date(v).toISOString(),
+});
+const money = (name: string) => bigint(name, { mode: "number" });
+const day = (name: string) => date(name, { mode: "string" });
+/** ลำดับการเพิ่มแถว — store ใช้เรียงตอนโหลด ให้ลำดับในอาร์เรย์เหมือนเดิม (ไม่ใช่ฟิลด์ใน domain) */
+const seq = () => bigserial("seq", { mode: "number" });
+
+const clinicId = () =>
+  text("clinic_id")
+    .notNull()
+    .references(() => clinics.id);
+const patientId = () =>
+  text("patient_id")
+    .notNull()
+    .references(() => patients.id);
+
+export const clinics = pgTable("clinics", {
+  seq: seq(),
+  id: text("id").primaryKey(),
+  code: text("code").notNull().unique(),
+  name: text("name").notNull(),
+  address: text("address"),
+  taxId: text("tax_id"),
+  phone: text("phone"),
+  kioskPinHash: text("kiosk_pin_hash"),
+});
+
+export const users = pgTable("users", {
+  seq: seq(),
+  id: text("id").primaryKey(),
+  clinicId: clinicId(),
+  name: text("name").notNull(),
+  role: text("role").$type<D.Role>().notNull(),
+  active: boolean("active"),
+}, (t) => [index().on(t.clinicId)]);
+
+export const patients = pgTable("patients", {
+  seq: seq(),
+  id: text("id").primaryKey(),
+  clinicId: clinicId(),
+  hn: text("hn").notNull(),
+  fullName: text("full_name").notNull(),
+  birthDate: day("birth_date").notNull(),
+  sex: text("sex").$type<D.Patient["sex"]>().notNull(),
+  phone: text("phone"),
+  allergies: text("allergies").array().notNull(),
+  medicalAlerts: text("medical_alerts").array().notNull(),
+  citizenId: text("citizen_id"),
+  address: text("address"),
+  emergencyContact: jsonb("emergency_contact").$type<D.Patient["emergencyContact"]>(),
+  createdAt: isoTs("created_at"),
+  pacsPatientId: text("pacs_patient_id"),
+}, (t) => [uniqueIndex().on(t.clinicId, t.hn)]);
+
+/** ผังฟัน: 1 แถวต่อ 1 ซี่ที่มีข้อมูล (ใน domain คือ charts[patientId][tooth]) */
+export const toothRecords = pgTable("tooth_records", {
+  seq: seq(),
+  patientId: patientId(),
+  tooth: integer("tooth").notNull(),
+  surfaces: jsonb("surfaces").$type<D.ToothRecord["surfaces"]>().notNull(),
+  whole: text("whole").$type<D.ToothRecord["whole"]>(),
+  procedure: text("procedure"),
+  note: text("note"),
+  updatedAt: isoTs("updated_at").notNull(),
+  updatedBy: text("updated_by").notNull(),
+}, (t) => [primaryKey({ columns: [t.patientId, t.tooth] })]);
+
+export const imageLinks = pgTable("image_links", {
+  seq: seq(),
+  sopInstanceUid: text("sop_instance_uid").primaryKey(),
+  patientId: patientId(),
+  filmType: text("film_type").$type<D.FilmType>().notNull(),
+  teeth: integer("teeth").array().notNull(),
+}, (t) => [index().on(t.patientId)]);
+
+export const notes = pgTable("soap_notes", {
+  seq: seq(),
+  id: text("id").primaryKey(),
+  clinicId: clinicId(),
+  patientId: patientId(),
+  visitDate: day("visit_date").notNull(),
+  subjective: text("subjective").notNull(),
+  objective: text("objective").notNull(),
+  assessment: text("assessment").notNull(),
+  plan: text("plan").notNull(),
+  teeth: integer("teeth").array().notNull(),
+  authorId: text("author_id").notNull(),
+  createdAt: isoTs("created_at").notNull(),
+  updatedAt: isoTs("updated_at").notNull(),
+  signedAt: isoTs("signed_at"),
+}, (t) => [index().on(t.patientId)]);
+
+export const chairs = pgTable("chairs", {
+  seq: seq(),
+  id: text("id").primaryKey(),
+  clinicId: clinicId(),
+  name: text("name").notNull(),
+  status: text("status").$type<D.ChairStatus>().notNull(),
+  updatedAt: isoTs("updated_at").notNull(),
+  active: boolean("active"),
+}, (t) => [index().on(t.clinicId)]);
+
+export const appointments = pgTable("appointments", {
+  seq: seq(),
+  id: text("id").primaryKey(),
+  clinicId: clinicId(),
+  patientId: patientId(),
+  dentistId: text("dentist_id").notNull(),
+  chairId: text("chair_id"),
+  /** เวลาท้องถิ่น Asia/Bangkok "YYYY-MM-DDTHH:mm" */
+  start: text("start").notNull(),
+  durationMin: integer("duration_min").notNull(),
+  procedure: text("procedure").notNull(),
+  note: text("note"),
+  status: text("status").$type<D.AppointmentStatus>().notNull(),
+  walkIn: boolean("walk_in"),
+  queueNo: text("queue_no"),
+  arrivedAt: isoTs("arrived_at"),
+  calledAt: isoTs("called_at"),
+  finishedAt: isoTs("finished_at"),
+  createdBy: text("created_by").notNull(),
+  createdAt: isoTs("created_at").notNull(),
+  updatedAt: isoTs("updated_at").notNull(),
+}, (t) => [index().on(t.clinicId, t.start), index().on(t.patientId)]);
+
+export const procedures = pgTable("procedures", {
+  seq: seq(),
+  id: text("id").primaryKey(),
+  clinicId: clinicId(),
+  code: text("code").notNull(),
+  name: text("name").notNull(),
+  category: text("category").notNull(),
+  price: money("price").notNull(),
+  keywords: text("keywords").array().notNull(),
+  materialCost: money("material_cost"),
+  materials: jsonb("materials").$type<D.ProcedureItem["materials"]>(),
+  active: boolean("active"),
+}, (t) => [index().on(t.clinicId)]);
+
+export const invoices = pgTable("invoices", {
+  seq: seq(),
+  id: text("id").primaryKey(),
+  clinicId: clinicId(),
+  patientId: patientId(),
+  kind: text("kind").$type<D.Invoice["kind"]>(),
+  planId: text("plan_id"),
+  installmentNo: integer("installment_no"),
+  appointmentId: text("appointment_id"),
+  status: text("status").$type<D.Invoice["status"]>().notNull(),
+  items: jsonb("items").$type<D.InvoiceItem[]>().notNull(),
+  payments: jsonb("payments").$type<D.Payment[]>().notNull(),
+  total: money("total").notNull(),
+  receiptNo: text("receipt_no"),
+  paidAt: isoTs("paid_at"),
+  paidBy: text("paid_by"),
+  voidReason: text("void_reason"),
+  voidedAt: isoTs("voided_at"),
+  voidedBy: text("voided_by"),
+  closeId: text("close_id"),
+  replaces: text("replaces"),
+  createdBy: text("created_by").notNull(),
+  createdAt: isoTs("created_at").notNull(),
+  updatedAt: isoTs("updated_at").notNull(),
+}, (t) => [
+  // เลขใบเสร็จห้ามซ้ำภายในคลินิก (ใบที่ยังไม่ออกเลขเป็น null ได้หลายใบ)
+  uniqueIndex().on(t.clinicId, t.receiptNo),
+  index().on(t.clinicId, t.paidAt),
+  index().on(t.patientId),
+]);
+
+export const closes = pgTable("day_closes", {
+  seq: seq(),
+  id: text("id").primaryKey(),
+  clinicId: clinicId(),
+  closedAt: isoTs("closed_at").notNull(),
+  closedBy: text("closed_by").notNull(),
+  receiptCount: integer("receipt_count").notNull(),
+  voidCount: integer("void_count").notNull(),
+  total: money("total").notNull(),
+  byMethod: jsonb("by_method").$type<D.DayClose["byMethod"]>().notNull(),
+  float: money("float").notNull(),
+  cashCounted: money("cash_counted").notNull(),
+  diff: money("diff").notNull(),
+  note: text("note"),
+}, (t) => [index().on(t.clinicId, t.closedAt)]);
+
+export const consentTemplates = pgTable("consent_templates", {
+  seq: seq(),
+  id: text("id").primaryKey(),
+  clinicId: clinicId(),
+  title: text("title").notNull(),
+  body: json("body").$type<string[]>().notNull(),
+  checks: json("checks").$type<D.ConsentCheck[]>().notNull(),
+}, (t) => [index().on(t.clinicId)]);
+
+export const consents = pgTable("consents", {
+  seq: seq(),
+  id: text("id").primaryKey(),
+  clinicId: clinicId(),
+  patientId: patientId(),
+  templateId: text("template_id").notNull(),
+  title: text("title").notNull(),
+  procedure: text("procedure").notNull(),
+  teeth: integer("teeth").array().notNull(),
+  dentistId: text("dentist_id").notNull(),
+  body: json("body").$type<string[]>().notNull(),
+  checks: json("checks").$type<D.ConsentCheck[]>().notNull(),
+  status: text("status").$type<D.Consent["status"]>().notNull(),
+  createdBy: text("created_by").notNull(),
+  createdAt: isoTs("created_at").notNull(),
+  accepted: json("accepted").$type<Record<string, boolean>>(),
+  signerName: text("signer_name"),
+  signerRelation: text("signer_relation").$type<D.Consent["signerRelation"]>(),
+  signature: text("signature"),
+  signedAt: isoTs("signed_at"),
+  hash: text("hash"),
+}, (t) => [index().on(t.patientId)]);
+
+export const dfRules = pgTable("df_rules", {
+  seq: seq(),
+  clinicId: clinicId(),
+  dentistId: text("dentist_id").notNull(),
+  defaultPercent: doublePrecision("default_percent").notNull(),
+  byCategory: jsonb("by_category").$type<Record<string, number>>().notNull(),
+  dailyMinimum: money("daily_minimum").notNull(),
+  updatedAt: isoTs("updated_at").notNull(),
+  updatedBy: text("updated_by").notNull(),
+}, (t) => [primaryKey({ columns: [t.clinicId, t.dentistId] })]);
+
+export const plans = pgTable("installment_plans", {
+  seq: seq(),
+  id: text("id").primaryKey(),
+  clinicId: clinicId(),
+  patientId: patientId(),
+  dentistId: text("dentist_id").notNull(),
+  procedureId: text("procedure_id"),
+  title: text("title").notNull(),
+  total: money("total").notNull(),
+  downPayment: money("down_payment").notNull(),
+  count: integer("count").notNull(),
+  firstDue: day("first_due").notNull(),
+  status: text("status").$type<D.InstallmentPlan["status"]>().notNull(),
+  note: text("note"),
+  createdBy: text("created_by").notNull(),
+  createdAt: isoTs("created_at").notNull(),
+}, (t) => [index().on(t.clinicId)]);
+
+export const labs = pgTable("labs", {
+  seq: seq(),
+  id: text("id").primaryKey(),
+  clinicId: clinicId(),
+  name: text("name").notNull(),
+  phone: text("phone"),
+  active: boolean("active"),
+}, (t) => [index().on(t.clinicId)]);
+
+export const labCases = pgTable("lab_cases", {
+  seq: seq(),
+  id: text("id").primaryKey(),
+  clinicId: clinicId(),
+  patientId: patientId(),
+  dentistId: text("dentist_id").notNull(),
+  labId: text("lab_id").notNull(),
+  work: text("work").notNull(),
+  teeth: integer("teeth").array().notNull(),
+  shade: text("shade"),
+  sentAt: day("sent_at").notNull(),
+  dueDate: day("due_date").notNull(),
+  receivedAt: day("received_at"),
+  fittedAt: day("fitted_at"),
+  status: text("status").$type<D.LabStatus>().notNull(),
+  cost: money("cost").notNull(),
+  invoiceId: text("invoice_id"),
+  invoiceItemId: text("invoice_item_id"),
+  note: text("note"),
+  createdBy: text("created_by").notNull(),
+  createdAt: isoTs("created_at").notNull(),
+  updatedAt: isoTs("updated_at").notNull(),
+}, (t) => [index().on(t.clinicId, t.dueDate)]);
+
+export const stockItems = pgTable("stock_items", {
+  seq: seq(),
+  id: text("id").primaryKey(),
+  clinicId: clinicId(),
+  code: text("code").notNull(),
+  name: text("name").notNull(),
+  unit: text("unit").notNull(),
+  category: text("category").notNull(),
+  reorderPoint: doublePrecision("reorder_point").notNull(),
+  lots: jsonb("lots").$type<D.StockLot[]>().notNull(),
+  active: boolean("active"),
+}, (t) => [index().on(t.clinicId)]);
+
+export const stockMoves = pgTable("stock_moves", {
+  seq: seq(),
+  id: text("id").primaryKey(),
+  clinicId: clinicId(),
+  itemId: text("item_id").notNull(),
+  type: text("type").$type<D.StockMove["type"]>().notNull(),
+  qty: doublePrecision("qty").notNull(),
+  lot: text("lot"),
+  reason: text("reason").notNull(),
+  ref: text("ref"),
+  shortage: doublePrecision("shortage"),
+  by: text("by").notNull(),
+  at: isoTs("at").notNull(),
+}, (t) => [index().on(t.clinicId, t.at)]);
+
+export const bridges = pgTable("bridges", {
+  seq: seq(),
+  id: text("id").primaryKey(),
+  clinicId: clinicId(),
+  name: text("name").notNull(),
+  device: text("device").notNull(),
+  tokenHash: text("token_hash").notNull(),
+  lastSeenAt: isoTs("last_seen_at"),
+  version: text("version"),
+  queue: integer("queue"),
+}, (t) => [index().on(t.clinicId)]);
+
+export const bridgeFiles = pgTable("bridge_files", {
+  seq: seq(),
+  id: text("id").primaryKey(),
+  clinicId: clinicId(),
+  bridgeId: text("bridge_id").notNull(),
+  fileName: text("file_name").notNull(),
+  modality: text("modality").notNull(),
+  receivedAt: isoTs("received_at").notNull(),
+  status: text("status").$type<D.BridgeFileStatus>().notNull(),
+  patientHint: text("patient_hint"),
+  patientId: text("patient_id").references(() => patients.id),
+  error: text("error"),
+  attempts: integer("attempts").notNull(),
+  matchedBy: text("matched_by"),
+  updatedAt: isoTs("updated_at").notNull(),
+}, (t) => [index().on(t.clinicId, t.status)]);
+
+/** Audit log (PDPA): เพิ่มได้อย่างเดียว — migration ใส่ trigger กันแก้/ลบแถว */
+export const auditLog = pgTable("audit_log", {
+  seq: bigserial("seq", { mode: "number" }).primaryKey(),
+  at: isoTs("at").notNull().default(sql`now()`),
+  userId: text("user_id").notNull(),
+  clinicId: text("clinic_id").notNull(),
+  action: text("action").$type<D.AuditEntry["action"]>().notNull(),
+  patientId: text("patient_id"),
+  target: text("target"),
+  ip: text("ip"),
+}, (t) => [index().on(t.clinicId, t.at)]);
+
+// ---------- เช็กตอน compile: ทุกฟิลด์ใน domain ต้องมีคอลัมน์ ----------
+type Cols<T extends { $inferSelect: object }> = keyof T["$inferSelect"];
+type Covers<Dom, Tbl extends { $inferSelect: object }> = Exclude<keyof Dom, Cols<Tbl>> extends never ? true : Exclude<keyof Dom, Cols<Tbl>>;
+const covered: {
+  [K in keyof typeof checks]: (typeof checks)[K]; // ถ้าขาดคอลัมน์ จะ error ว่า true ใส่ในชื่อฟิลด์ที่ขาดไม่ได้
+} = { clinics: true, users: true, patients: true, toothRecords: true, imageLinks: true, notes: true, chairs: true, appointments: true, procedures: true, invoices: true, closes: true, consentTemplates: true, consents: true, dfRules: true, plans: true, labs: true, labCases: true, stockItems: true, stockMoves: true, bridges: true, bridgeFiles: true, auditLog: true };
+declare const checks: {
+  clinics: Covers<D.Clinic, typeof clinics>;
+  users: Covers<D.User, typeof users>;
+  patients: Covers<D.Patient, typeof patients>;
+  toothRecords: Covers<D.ToothRecord & { patientId: string }, typeof toothRecords>;
+  imageLinks: Covers<D.ImageLink, typeof imageLinks>;
+  notes: Covers<D.SoapNote, typeof notes>;
+  chairs: Covers<D.Chair, typeof chairs>;
+  appointments: Covers<D.Appointment, typeof appointments>;
+  procedures: Covers<D.ProcedureItem, typeof procedures>;
+  invoices: Covers<D.Invoice, typeof invoices>;
+  closes: Covers<D.DayClose, typeof closes>;
+  consentTemplates: Covers<D.ConsentTemplate, typeof consentTemplates>;
+  consents: Covers<D.Consent, typeof consents>;
+  dfRules: Covers<D.DfRule, typeof dfRules>;
+  plans: Covers<D.InstallmentPlan, typeof plans>;
+  labs: Covers<D.Lab, typeof labs>;
+  labCases: Covers<D.LabCase, typeof labCases>;
+  stockItems: Covers<D.StockItem, typeof stockItems>;
+  stockMoves: Covers<D.StockMove, typeof stockMoves>;
+  bridges: Covers<D.Bridge, typeof bridges>;
+  bridgeFiles: Covers<D.BridgeFile, typeof bridgeFiles>;
+  auditLog: Covers<D.AuditEntry, typeof auditLog>;
+};
+void covered;
