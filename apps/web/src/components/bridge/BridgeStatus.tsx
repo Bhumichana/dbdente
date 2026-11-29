@@ -16,7 +16,7 @@ import { cn } from "@/lib/cn";
 import { thaiDate } from "@/lib/format";
 import { BRIDGE_FILE, BRIDGE_MODALITY, type Bridge, type BridgeConfig, type BridgeFile } from "@/lib/types";
 
-type Data = { bridges: Bridge[]; files: BridgeFile[]; installer: boolean };
+type Data = { bridges: Bridge[]; files: BridgeFile[]; installer: boolean; pacsReadOnly: boolean };
 
 const ago = (iso: string | undefined, now: number) => {
   if (!iso) return "ไม่เคยติดต่อ";
@@ -100,6 +100,13 @@ export function BridgeStatus() {
           เพิ่มเครื่อง
         </Button>
       </div>
+
+      {data.pacsReadOnly && (
+        <Alert tone="warning">
+          ระบบตั้ง PACS เป็นโหมดอ่านอย่างเดียว — จับคู่คนไข้ได้ แต่ภาพจะยังไม่ถูกส่งเข้า PACS (ขึ้น “ส่งไม่สำเร็จ”) และยังไม่แสดงในแฟ้มคนไข้
+          · ติดต่อทีม DBD ให้เปิดสิทธิ์เขียน PACS แล้วกด “ส่งซ้ำ”
+        </Alert>
+      )}
 
       {bridges.length === 0 && (
         <Alert tone="info">ยังไม่มีเครื่อง — กด “เพิ่มเครื่อง” แล้วติดตั้งโปรแกรมบนคอมพิวเตอร์ที่ต่อกับเครื่อง X-ray (ใช้รหัสจับคู่ 6 หลัก)</Alert>

@@ -190,20 +190,13 @@ type DicomJson = Record<string, { vr: string; Value?: unknown[] }>;
 /** error ของ fetch ("fetch failed" / timeout) → ข้อความที่คนอ่านเข้าใจ */
 const netError = (e: unknown, what: string) =>
   e instanceof TypeError || (e as Error).name === "TimeoutError" || (e as Error).name === "AbortError" ? new Error(`เชื่อมต่อ${what}ไม่ได้ (ปิดอยู่ / เน็ตหลุด / ตอบช้าเกินกำหนด)`) : (e as Error);
-async function netFetch(url: string, init: RequestInit) {
-  try {
-    return await fetch(url, init);
-  } catch (e) {
-    throw netError(e, " PACS ");
-  }
-}
 const val = (o: DicomJson, tag: string) => String(o[tag]?.Value?.[0] ?? "");
 
 class PacsReader {
   readonly src = new Dcm4cheeSource();
 
   private async json(url: string): Promise<DicomJson[]> {
-    const res = await netFetch(url, { headers: { Accept: "application/dicom+json", ...(await this.src.authHeaders()) }, signal: AbortSignal.timeout(60_000) });
+    const res = await this.src.authFetch(url, { headers: { Accept: "application/dicom+json" } }, 60_000);
     if (res.status === 204) return [];
     if (!res.ok) throw new Error(`PACS ตอบ ${res.status} (${url.replace(/\?.*/, "")})`);
     return (await res.json()) as DicomJson[];
@@ -233,7 +226,7 @@ class PacsReader {
   /** ดาวน์โหลดไฟล์ต้นฉบับ (ไม่แปลง transfer syntax) ลงไฟล์ชั่วคราว พร้อม sha256 */
   async download(study: string, series: string, sop: string, dest: string) {
     const qs = new URLSearchParams({ requestType: "WADO", studyUID: study, seriesUID: series, objectUID: sop, contentType: "application/dicom", transferSyntax: "*" });
-    const res = await netFetch(`${config.dcm4chee.wadoUrl}?${qs}`, { headers: { Accept: "application/dicom", ...(await this.src.authHeaders()) }, signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT) });
+    const res = await this.src.authFetch(`${config.dcm4chee.wadoUrl}?${qs}`, { headers: { Accept: "application/dicom" } }, DOWNLOAD_TIMEOUT);
     if (!res.ok || !res.body) throw new Error(`ดาวน์โหลดภาพไม่ได้ (PACS ตอบ ${res.status})`);
     const hash = crypto.createHash("sha256");
     let size = 0;

@@ -164,6 +164,19 @@ cd infra/dcm4chee-dev && docker compose up -d     # UI: http://localhost:8080/dc
 ใส่ภาพเดโมเข้าไปครั้งแรกด้วย `DCM4CHEE_READ_ONLY=false npm run seed` (รันใน `apps/api`)
 ลบทิ้งทั้งหมดด้วย `docker compose down -v`
 
+## dcm4chee ใช้งานจริง (Cloud / NAS)
+
+ชุดติดตั้งอยู่ที่ [`infra/pacs-cloud`](infra/pacs-cloud/README.md):
+- เปิด security ด้วย Keycloak — ไม่มี token ได้ 401
+- ทุกพอร์ตผูกกับ 127.0.0.1 ของเครื่อง ผู้ดูแลเข้าหน้าเว็บผ่าน SSH tunnel
+- รหัสผ่านสุ่มทุกตัวและลบบัญชีตัวอย่างของ dcm4chee
+
+```bash
+cd infra/pacs-cloud
+./setup.sh init && docker compose up -d && ./setup.sh harden && ./setup.sh check
+./setup.sh api-env    # ค่าสำหรับ apps/api/.env (Keycloak client credentials)
+```
+
 ## เชื่อมต่อ dcm4chee
 
 ตรวจการเชื่อมต่อแบบอ่านอย่างเดียว (ไม่พิมพ์ชื่อคนไข้):
@@ -182,8 +195,14 @@ npm run pacs:check -- --patient <PatientID> --link p1     # ผูกคนไ�
 ```ini
 IMAGE_SOURCE=dcm4chee
 DCM4CHEE_RS_URL=http://<host>:8080/dcm4chee-arc/aets/<AET>/rs
-# ถ้าเปิด security: ใช้ DCM4CHEE_TOKEN หรือ DCM4CHEE_KC_* (client credentials)
+# ถ้าเปิด security: ใช้ DCM4CHEE_TOKEN หรือ DCM4CHEE_KC_* (client credentials — ได้จาก infra/pacs-cloud: ./setup.sh api-env)
 ```
+
+token ของ Keycloak:
+- ต่ออายุเองก่อนหมด และหลายคำขอพร้อมกันจะขอ token แค่ครั้งเดียว
+- ถูกปฏิเสธ (401) → ขอใหม่แล้วลองซ้ำ 1 ครั้ง
+- Keycloak ล่ม → หน้าเว็บขึ้นแถบเตือนเฉพาะส่วนภาพ
+- client secret ผิด → ขึ้นข้อความให้ตรวจการตั้งค่า
 
 จากนั้นรัน `npm run seed` เพื่อส่งภาพเดโมเข้า dcm4chee ผ่าน STOW-RS แล้วรัน `npm run dev`
 

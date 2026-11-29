@@ -14,7 +14,8 @@
     "backup": "tsx scripts/backup.ts",
     "pacs-backup": "tsx scripts/pacs-backup.ts",
     "test:retention": "tsx scripts/test-backup-retention.ts",
-    "test:pacs-backup": "tsx scripts/test-pacs-backup.ts"
+    "test:pacs-backup": "tsx scripts/test-pacs-backup.ts",
+    "test:pacs-auth": "tsx scripts/test-pacs-auth.ts"
   },
   "dependencies": {
     "aws4fetch": "^1.0.20",

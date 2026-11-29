@@ -226,6 +226,8 @@ export function registerBridgeRoutes(app: Express) {
         return { ...f, bridgeName: db.bridges.find((b) => b.id === f.bridgeId)?.name, patient: p && { id: p.id, hn: p.hn, fullName: p.fullName } };
       }),
       installer: fs.existsSync(installerPath()),
+      /** PACS อ่านอย่างเดียว → จับคู่ได้ แต่ส่งเข้า PACS ไม่ได้จนกว่าจะเปิดสิทธิ์เขียน */
+      pacsReadOnly: config.imageSource === "dcm4chee" && config.dcm4chee.readOnly,
     });
   });
 

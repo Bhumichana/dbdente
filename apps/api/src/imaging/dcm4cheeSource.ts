@@ -33,29 +33,50 @@ export class Dcm4cheeSource implements ImageSource {
   private kcToken: { value: string; exp: number } | null = null;
   private metaCache = new Map<string, InstanceMeta>();
 
+  private kcPending: Promise<{ value: string; exp: number }> | null = null;
+
   async authHeaders(): Promise<Record<string, string>> {
     const { token, kc } = config.dcm4chee;
     if (token) return { Authorization: `Bearer ${token}` };
     if (!kc.tokenUrl) return {};
     if (!this.kcToken || this.kcToken.exp < Date.now() + 30_000) {
-      const res = await pacsFetch(kc.tokenUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({
-          grant_type: "client_credentials",
-          client_id: kc.clientId,
-          client_secret: kc.clientSecret,
-        }),
-      });
-      if (!res.ok) throw new Error(`Keycloak token error ${res.status}`);
-      const j = (await res.json()) as { access_token: string; expires_in: number };
-      this.kcToken = { value: j.access_token, exp: Date.now() + j.expires_in * 1000 };
+      // หลายคำขอพร้อมกันตอน token หมดอายุ → ขอ token ใหม่ครั้งเดียว
+      this.kcToken = await (this.kcPending ??= this.fetchToken().finally(() => (this.kcPending = null)));
     }
     return { Authorization: `Bearer ${this.kcToken.value}` };
   }
 
+  private async fetchToken() {
+    const { kc } = config.dcm4chee;
+    const res = await pacsFetch(kc.tokenUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ grant_type: "client_credentials", client_id: kc.clientId, client_secret: kc.clientSecret }),
+    });
+    // Keycloak ล่ม/กำลังเปิด (5xx) = PACS ใช้ไม่ได้ชั่วคราว · 400/401 = ตั้งค่าผิด (ต้องแก้ ไม่ใช่รอ)
+    if (res.status >= 500) throw new PacsUnavailableError(new Error(`Keycloak ${res.status}`));
+    if (!res.ok) throw new Error(`Keycloak ไม่ออก token ให้ (HTTP ${res.status}) — ตรวจ DCM4CHEE_KC_CLIENT_ID / DCM4CHEE_KC_CLIENT_SECRET`);
+    const j = (await res.json()) as { access_token: string; expires_in: number };
+    return { value: j.access_token, exp: Date.now() + j.expires_in * 1000 };
+  }
+
+  /**
+   * fetch ไป PACS พร้อม token · ได้ 401 (token ถูกยกเลิก เช่น Keycloak รีสตาร์ต/เปลี่ยนกุญแจ) → ขอ token ใหม่แล้วลองอีก 1 ครั้ง
+   * body ต้องส่งซ้ำได้ (Buffer/string) ถ้าจะใช้กับ POST
+   */
+  async authFetch(url: string, init: RequestInit = {}, timeoutMs = TIMEOUT_MS) {
+    const go = async () => pacsFetch(url, { ...init, headers: { ...(init.headers as Record<string, string>), ...(await this.authHeaders()) } }, timeoutMs);
+    let res = await go();
+    if (res.status === 401 && config.dcm4chee.kc.tokenUrl) {
+      await res.body?.cancel();
+      this.kcToken = null;
+      res = await go();
+    }
+    return res;
+  }
+
   private async get(url: string, accept: string) {
-    const res = await pacsFetch(url, { headers: { Accept: accept, ...(await this.authHeaders()) } });
+    const res = await this.authFetch(url, { headers: { Accept: accept } });
     if (!res.ok && res.status !== 204) throw new Error(`dcm4chee ${res.status} ${url}`);
     return res;
   }
@@ -126,12 +147,11 @@ export class Dcm4cheeSource implements ImageSource {
       buf,
       Buffer.from(`\r\n--${boundary}--\r\n`),
     ]);
-    const res = await pacsFetch(`${config.dcm4chee.rsUrl}/studies`, {
+    const res = await this.authFetch(`${config.dcm4chee.rsUrl}/studies`, {
       method: "POST",
       headers: {
         "Content-Type": `multipart/related; type="application/dicom"; boundary=${boundary}`,
         Accept: "application/dicom+json",
-        ...(await this.authHeaders()),
       },
       body,
     }, 60_000); // อัปโหลดไฟล์ใหญ่ (PANO/CBCT) ให้เวลานานกว่าการค้นหา

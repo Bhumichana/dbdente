@@ -1,0 +1,104 @@
+# dcm4chee-arc สำหรับใช้งานจริง (Cloud / NAS) — เปิด security (Keycloak) · ไม่เปิดพอร์ตสู่ภายนอก
+#
+# หลักการ
+# - ทุกพอร์ตผูกกับ 127.0.0.1 ของเครื่องเท่านั้น: DBDenté API (เครื่องเดียวกัน) เป็นผู้ใช้ DICOMweb รายเดียว
+#   ผู้ดูแลเข้าหน้าเว็บ dcm4chee ผ่าน SSH tunnel (ดู README.md) · Firewall ของ VPS เปิดแค่ SSH + HTTPS ของ DBDenté
+# - ทุกคำขอ DICOMweb ต้องมี token จาก Keycloak (client credentials ของ client dcm4chee-arc-rs)
+# - ไม่เปิด DICOM DIMSE (11112) — ภาพจากคลินิกเข้าทาง Local Bridge → DBDenté API → STOW-RS
+# - รหัสผ่าน/secret ทั้งหมดอยู่ใน .env (สร้างด้วย ./setup.sh init) — ห้าม commit
+#
+# URL ของ Keycloak ที่อยู่ใน token (issuer) = KC_PUBLIC_URL (http://localhost:${KC_PORT}) เสมอ
+# dcm4chee คุยกับ Keycloak ภายในทาง http://keycloak:8080 (KC_HOSTNAME_BACKCHANNEL_DYNAMIC)
+name: dbdente-pacs
+
+services:
+  ldap:
+    image: dcm4che/slapd-dcm4chee:2.6.15-36.0
+    environment:
+      LDAP_ROOTPASS: ${LDAP_ROOTPASS:?ตั้งค่าใน .env}
+      LDAP_CONFIGPASS: ${LDAP_ROOTPASS}
+      ARCHIVE_DEVICE_NAME: dcm4chee-arc
+      AE_TITLE: ${AE_TITLE:-DCM4CHEE}
+      STORAGE_DIR: /storage/fs1
+    volumes:
+      - ldap-data:/var/lib/openldap/openldap-data
+      - ldap-conf:/etc/openldap/slapd.d
+    restart: unless-stopped
+    logging: &logging
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
+
+  db:
+    image: dcm4che/postgres-dcm4chee:17.11-36
+    environment:
+      POSTGRES_DB: pacsdb
+      POSTGRES_USER: pacs
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?ตั้งค่าใน .env}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?ตั้งค่าใน .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./init-db/90-keycloak.sh:/docker-entrypoint-initdb.d/90-keycloak.sh:ro
+    restart: unless-stopped
+    logging: *logging
+
+  keycloak:
+    image: dcm4che/keycloak:26.8.2
+    ports:
+      - "127.0.0.1:${KC_PORT:-8880}:8080"
+    environment:
+      KC_HOSTNAME: http://localhost:${KC_PORT:-8880}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HTTP_ENABLED: "true"
+      KC_HEALTH_ENABLED: "true"
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_ADMIN_PASSWORD:?ตั้งค่าใน .env}
+      KC_DB: postgres
+      KC_DB_URL_HOST: db
+      KC_DB_URL_DATABASE: keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
+      KC_LOG: console
+      KC_LOG_LEVEL: ${KC_LOG_LEVEL:-INFO}
+      LDAP_URL: ldap://ldap:389
+      LDAP_ROOTPASS: ${LDAP_ROOTPASS}
+      RS_CLIENT_SECRET: ${RS_CLIENT_SECRET:?ตั้งค่าใน .env}
+      KIBANA_CLIENT_SECRET: ${RS_CLIENT_SECRET}-kibana-unused
+      ELASTIC_CLIENT_SECRET: ${RS_CLIENT_SECRET}-elastic-unused
+      ARCHIVE_WEB_ORIGIN: http://localhost:${PACS_PORT:-8080}
+      SSL_REQUIRED: external
+      KEYCLOAK_WAIT_FOR: ldap:389 db:5432
+    depends_on: [ldap, db]
+    volumes:
+      - keycloak-data:/opt/keycloak/data
+    restart: unless-stopped
+    logging: *logging
+
+  arc:
+    image: dcm4che/dcm4chee-arc-psql:5.36.0-secure
+    ports:
+      - "127.0.0.1:${PACS_PORT:-8080}:8080" # DICOMweb + หน้าเว็บผู้ดูแล (ผ่าน SSH tunnel)
+    environment:
+      POSTGRES_DB: pacsdb
+      POSTGRES_USER: pacs
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      LDAP_ROOTPASS: ${LDAP_ROOTPASS}
+      AUTH_SERVER_URL: http://keycloak:8080
+      UI_AUTH_SERVER_URL: http://localhost:${KC_PORT:-8880}
+      SSL_REQUIRED: external
+      WILDFLY_CHOWN: /storage
+      WILDFLY_WAIT_FOR: ldap:389 db:5432 keycloak:8080
+      JAVA_OPTS: -Xms512m -Xmx${ARC_HEAP:-2g} -XX:MetaspaceSize=96M -XX:MaxMetaspaceSize=256m -Djava.net.preferIPv4Stack=true
+    depends_on: [ldap, db, keycloak]
+    volumes:
+      - wildfly:/opt/wildfly/standalone
+      - ${STORAGE_PATH:-storage}:/storage
+    restart: unless-stopped
+    logging: *logging
+
+volumes:
+  ldap-data:
+  ldap-conf:
+  db-data:
+  keycloak-data:
+  wildfly:
+  storage:
