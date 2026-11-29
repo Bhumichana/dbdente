@@ -21,6 +21,50 @@ export interface User {
   role: Role;
   /** false = ปิดใช้งาน (ไม่ลบ เพราะเอกสารเก่ายังอ้างถึง) */
   active?: boolean;
+  /** ชื่อเข้าระบบ (ตัวพิมพ์เล็ก) ไม่ซ้ำภายในคลินิก — เข้าระบบด้วย รหัสคลินิก + username */
+  username?: string;
+  /** อีเมลกู้รหัสผ่าน (ใช้กับเจ้าของคลินิก) */
+  email?: string;
+  /** เจ้าของสั่งบังคับ MFA (เจ้าของคลินิกถูกบังคับเสมอ) */
+  mfaRequired?: boolean;
+}
+
+/**
+ * ข้อมูลลับของการเข้าระบบ — แยกจาก User เพื่อไม่ให้หลุดไปกับ API ที่ส่ง User ออกไป
+ * ห้ามส่งออกนอก auth/account
+ */
+export interface Credential {
+  userId: string;
+  clinicId: string;
+  /** scrypt$N$r$p$salt$hash */
+  passwordHash?: string;
+  /** รหัสชั่วคราวที่เจ้าของตั้งให้ ต้องเปลี่ยนตอนเข้าระบบครั้งถัดไป */
+  mustChangePassword?: boolean;
+  passwordChangedAt?: string;
+  /** TOTP secret (เข้ารหัส AES-GCM) */
+  mfaSecret?: string;
+  /** secret ระหว่างตั้งค่า MFA (ยังไม่ยืนยันรหัส) */
+  mfaPendingSecret?: string;
+  /** ช่วงเวลา TOTP ล่าสุดที่ใช้แล้ว (กันใช้รหัสซ้ำ) */
+  mfaLastStep?: number;
+  /** SHA-256 ของรหัสสำรอง (ใช้ได้ครั้งเดียว) */
+  recoveryCodes?: string[];
+  failedLogins?: number;
+  lockedUntil?: string;
+  /** เพิ่มทุกครั้งที่เปลี่ยนรหัส/รีเซ็ต/ออกจากทุกเครื่อง → token เก่าใช้ไม่ได้ */
+  tokenVersion: number;
+  lastLoginAt?: string;
+}
+
+/** ลิงก์รีเซ็ตรหัสผ่านทางอีเมล (เก็บ hash ของ token) */
+export interface PasswordReset {
+  id: string;
+  clinicId: string;
+  userId: string;
+  tokenHash: string;
+  createdAt: string;
+  expiresAt: string;
+  usedAt?: string;
 }
 
 export interface Patient {
@@ -70,6 +114,15 @@ export interface AuditEntry {
   clinicId: string;
   action:
     | "LOGIN"
+    | "LOGIN_FAILED"
+    | "ACCOUNT_LOCKED"
+    | "PASSWORD_CHANGE"
+    | "PASSWORD_RESET"
+    | "PASSWORD_RESET_REQUEST"
+    | "MFA_ENABLE"
+    | "MFA_DISABLE"
+    | "MFA_RECOVERY_USED"
+    | "LOGOUT_ALL"
     | "VIEW_PATIENT"
     | "VIEW_IMAGE"
     | "UPLOAD_IMAGE"
@@ -430,6 +483,8 @@ export interface BridgeFile {
 export interface Db {
   clinics: Clinic[];
   users: User[];
+  credentials: Credential[];
+  passwordResets: PasswordReset[];
   patients: Patient[];
   charts: Record<string, Record<number, ToothRecord>>; // patientId -> tooth -> record
   imageLinks: Record<string, ImageLink>; // sopInstanceUid -> link

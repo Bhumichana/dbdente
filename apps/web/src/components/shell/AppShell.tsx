@@ -83,7 +83,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Menu className="size-5" />
             </button>
             <span className={cn("shrink-0 font-semibold text-ink-900", compact && "hidden lg:inline")}>
-              {item?.label ?? "DBDenté"}
+              {item?.label ?? (pathname === "/account" ? "บัญชีของฉัน" : "DBDenté")}
             </span>
             <div ref={setSlot} className="flex min-w-0 flex-1 items-center gap-3 empty:hidden" />
             <span className="flex-1" />
@@ -212,16 +212,20 @@ function SidebarBody({
 
       {user && (
       <div className={cn("flex shrink-0 items-center gap-2.5 border-t border-navy-800 p-3", mode !== "full" && "flex-col", mode === "auto" && "xl:flex-row")}>
-        <span
-          title={`${user.name} · ${ROLE_LABEL[user.role]}`}
-          className="flex size-9 shrink-0 items-center justify-center rounded-full bg-navy-800 text-xs font-semibold text-white"
+        <Link
+          href="/account"
+          onClick={onNavigate}
+          title={`${user.name} · ${ROLE_LABEL[user.role]} — บัญชีของฉัน`}
+          className={cn("flex min-w-0 flex-1 items-center gap-2.5 rounded-lg hover:text-white", mode !== "full" && "flex-col", mode === "auto" && "xl:flex-row")}
         >
-          {initials(user.name)}
-        </span>
-        <span className={cn("min-w-0 flex-1 leading-tight", text)}>
-          <span className="block truncate text-sm font-medium text-white">{user.name}</span>
-          <span className="block text-xs text-navy-300">{ROLE_LABEL[user.role]}</span>
-        </span>
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-navy-800 text-xs font-semibold text-white">
+            {initials(user.name)}
+          </span>
+          <span className={cn("min-w-0 flex-1 leading-tight", text)}>
+            <span className="block truncate text-sm font-medium text-white">{user.name}</span>
+            <span className="block text-xs text-navy-300">{ROLE_LABEL[user.role]}</span>
+          </span>
+        </Link>
         <button
           aria-label="ออกจากระบบ"
           title="ออกจากระบบ"

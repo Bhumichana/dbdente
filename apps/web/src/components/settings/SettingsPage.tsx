@@ -6,17 +6,17 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Alert, Skeleton } from "@/components/ui/feedback";
-import { Field, Input, Select, Textarea } from "@/components/ui/input";
+import { Field, Input, Textarea } from "@/components/ui/input";
 import { TBody, TD, TH, THead, Table } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { navFor } from "@/lib/nav";
 import { useSession } from "@/lib/session";
-import { ROLE_LABEL, type Role, type SettingsChair, type SettingsClinic, type SettingsData, type SettingsLab, type SettingsUser } from "@/lib/types";
+import type { SettingsChair, SettingsClinic, SettingsData, SettingsLab } from "@/lib/types";
 import { ActiveBadge, ActiveToggle, EditDialog, isActive, Toolbar, upsert } from "./parts";
 import { MaterialSettings, ProcedureSettings } from "./ProcedureSettings";
+import { UsersTab } from "./UsersTab";
 
 export type SetData = Dispatch<SetStateAction<SettingsData | null>>;
 
@@ -332,92 +332,6 @@ function ChairsTab({ chairs, setData }: { chairs: SettingsChair[]; setData: SetD
             </Field>
             {edit !== "new" && (
               <ActiveToggle checked={form.active} onChange={(active) => setForm({ ...form, active })} hint="ปิดได้เมื่อไม่มีนัดล่วงหน้าที่ใช้เก้าอี้นี้ — ถ้าแค่ซ่อมชั่วคราว ให้ตั้ง “ปิดซ่อม” ที่หน้าคิวแทน" />
-            )}
-          </>
-        )}
-      </EditDialog>
-    </div>
-  );
-}
-
-// ---------- ผู้ใช้และบทบาท ----------
-/** สรุปสิทธิ์จากเมนูจริงของบทบาทนั้น (lib/nav.ts) — ไม่ต้องเขียนซ้ำ */
-const roleHint = (r: Role) => `เห็นเมนู: ${navFor(r).flatMap((g) => g.items.map((i) => i.label)).join(" · ")}`;
-
-function UsersTab({ users, setData }: { users: SettingsUser[]; setData: SetData }) {
-  const me = useSession((s) => s.user);
-  const [showInactive, setShowInactive] = useState(false);
-  const [edit, setEdit] = useState<SettingsUser | "new" | null>(null);
-  const [form, setForm] = useState<{ name: string; role: Role; active: boolean }>({ name: "", role: "assistant", active: true });
-  const open = (u: SettingsUser | "new") => {
-    setForm(u === "new" ? { name: "", role: "assistant", active: true } : { name: u.name, role: u.role, active: isActive(u) });
-    setEdit(u);
-  };
-  const shown = users.filter((u) => showInactive || isActive(u));
-  const self = edit !== "new" && edit?.id === me?.id;
-
-  return (
-    <div className="grid gap-4">
-      <Toolbar showInactive={showInactive} onShowInactive={setShowInactive} inactiveCount={users.filter((u) => !isActive(u)).length} addLabel="เพิ่มผู้ใช้" onAdd={() => open("new")} />
-      <Alert tone="info">เดโมนี้ยังเข้าระบบด้วยการเลือกชื่อ — ระบบรหัสผ่านและ MFA จะตามมาในขั้นถัดไป ผู้ใช้ที่ปิดใช้งานจะเข้าระบบไม่ได้ทันที</Alert>
-      <Table>
-        <THead>
-          <tr>
-            <TH>ชื่อ</TH>
-            <TH>บทบาท</TH>
-            <TH />
-          </tr>
-        </THead>
-        <TBody>
-          {shown.map((u) => (
-            <tr key={u.id} className={cn(!isActive(u) && "text-ink-400")}>
-              <TD className="font-medium">
-                {u.name}
-                {u.id === me?.id && <span className="ml-2 text-xs font-normal text-ink-500">(คุณ)</span>}
-                <ActiveBadge active={isActive(u)} />
-              </TD>
-              <TD>{ROLE_LABEL[u.role]}</TD>
-              <TD className="text-right">
-                <Button size="sm" variant="ghost" onClick={() => open(u)} aria-label={`แก้ไข ${u.name}`}>
-                  <Pencil />
-                  แก้ไข
-                </Button>
-              </TD>
-            </tr>
-          ))}
-        </TBody>
-      </Table>
-      <EditDialog<SettingsUser>
-        open={edit !== null}
-        onOpenChange={(v) => !v && setEdit(null)}
-        title={edit === "new" ? "เพิ่มผู้ใช้" : "แก้ไขผู้ใช้"}
-        path={edit === "new" || !edit ? "/api/settings/users" : `/api/settings/users/${edit.id}`}
-        method={edit === "new" ? "POST" : "PUT"}
-        body={() => form}
-        savedMessage="บันทึกผู้ใช้แล้ว"
-        onSaved={(row) => {
-          setData((d) => d && { ...d, users: upsert(d.users, row) });
-          if (row.id === me?.id) useSession.setState((s) => (s.user ? { user: { ...s.user, name: row.name } } : s));
-        }}
-      >
-        {(fe) => (
-          <>
-            <Field label="ชื่อที่แสดง" hint="เช่น ทพ.สมชาย ใจดี" error={fe("name")}>
-              {(p) => <Input {...p} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} autoFocus />}
-            </Field>
-            <Field label="บทบาท" hint={self ? "เปลี่ยนบทบาทของตัวเองไม่ได้" : roleHint(form.role)} error={fe("role")}>
-              {(p) => (
-                <Select {...p} value={form.role} disabled={self} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}>
-                  {(Object.keys(ROLE_LABEL) as Role[]).map((r) => (
-                    <option key={r} value={r}>
-                      {ROLE_LABEL[r]}
-                    </option>
-                  ))}
-                </Select>
-              )}
-            </Field>
-            {edit !== "new" && !self && (
-              <ActiveToggle checked={form.active} onChange={(active) => setForm({ ...form, active })} hint="ปิดแล้วเข้าระบบไม่ได้ (เช่น ลาออก) — ชื่อในบันทึก/ใบเสร็จเก่ายังอยู่ครบ" />
             )}
           </>
         )}

@@ -68,7 +68,42 @@ export const users = pgTable("users", {
   name: text("name").notNull(),
   role: text("role").$type<D.Role>().notNull(),
   active: boolean("active"),
-}, (t) => [index().on(t.clinicId)]);
+  username: text("username"),
+  email: text("email"),
+  mfaRequired: boolean("mfa_required"),
+}, (t) => [uniqueIndex().on(t.clinicId, t.username)]);
+
+export const credentials = pgTable("credentials", {
+  seq: seq(),
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => users.id),
+  clinicId: clinicId(),
+  passwordHash: text("password_hash"),
+  mustChangePassword: boolean("must_change_password"),
+  passwordChangedAt: isoTs("password_changed_at"),
+  mfaSecret: text("mfa_secret"),
+  mfaPendingSecret: text("mfa_pending_secret"),
+  mfaLastStep: bigint("mfa_last_step", { mode: "number" }),
+  recoveryCodes: text("recovery_codes").array(),
+  failedLogins: integer("failed_logins"),
+  lockedUntil: isoTs("locked_until"),
+  tokenVersion: integer("token_version").notNull(),
+  lastLoginAt: isoTs("last_login_at"),
+});
+
+export const passwordResets = pgTable("password_resets", {
+  seq: seq(),
+  id: text("id").primaryKey(),
+  clinicId: clinicId(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id),
+  tokenHash: text("token_hash").notNull().unique(),
+  createdAt: isoTs("created_at").notNull(),
+  expiresAt: isoTs("expires_at").notNull(),
+  usedAt: isoTs("used_at"),
+});
 
 export const patients = pgTable("patients", {
   seq: seq(),
@@ -388,10 +423,12 @@ type Cols<T extends { $inferSelect: object }> = keyof T["$inferSelect"];
 type Covers<Dom, Tbl extends { $inferSelect: object }> = Exclude<keyof Dom, Cols<Tbl>> extends never ? true : Exclude<keyof Dom, Cols<Tbl>>;
 const covered: {
   [K in keyof typeof checks]: (typeof checks)[K]; // ถ้าขาดคอลัมน์ จะ error ว่า true ใส่ในชื่อฟิลด์ที่ขาดไม่ได้
-} = { clinics: true, users: true, patients: true, toothRecords: true, imageLinks: true, notes: true, chairs: true, appointments: true, procedures: true, invoices: true, closes: true, consentTemplates: true, consents: true, dfRules: true, plans: true, labs: true, labCases: true, stockItems: true, stockMoves: true, bridges: true, bridgeFiles: true, auditLog: true };
+} = { clinics: true, users: true, credentials: true, passwordResets: true, patients: true, toothRecords: true, imageLinks: true, notes: true, chairs: true, appointments: true, procedures: true, invoices: true, closes: true, consentTemplates: true, consents: true, dfRules: true, plans: true, labs: true, labCases: true, stockItems: true, stockMoves: true, bridges: true, bridgeFiles: true, auditLog: true };
 declare const checks: {
   clinics: Covers<D.Clinic, typeof clinics>;
   users: Covers<D.User, typeof users>;
+  credentials: Covers<D.Credential, typeof credentials>;
+  passwordResets: Covers<D.PasswordReset, typeof passwordResets>;
   patients: Covers<D.Patient, typeof patients>;
   toothRecords: Covers<D.ToothRecord & { patientId: string }, typeof toothRecords>;
   imageLinks: Covers<D.ImageLink, typeof imageLinks>;

@@ -1,8 +1,6 @@
 import type { Server as HttpServer } from "node:http";
-import jwt from "jsonwebtoken";
 import { Server } from "socket.io";
-import { config } from "./config.js";
-import { getDb } from "./store.js";
+import { verifyAccessToken } from "./auth.js";
 
 /**
  * Real-time ของคิว/เก้าอี้ (Socket.io)
@@ -15,16 +13,10 @@ let io: Server | null = null;
 export function attachRealtime(server: HttpServer, origin: boolean | string[]) {
   io = new Server(server, { cors: { origin } });
   io.use((socket, next) => {
-    try {
-      const token = String(socket.handshake.auth?.token ?? "");
-      const payload = jwt.verify(token, config.jwtSecret) as { sub: string };
-      const user = getDb().users.find((u) => u.id === payload.sub);
-      if (!user) throw new Error("unknown user");
-      socket.data.clinicId = user.clinicId;
-      next();
-    } catch {
-      next(new Error("unauthorized"));
-    }
+    const user = verifyAccessToken(String(socket.handshake.auth?.token ?? ""));
+    if (!user) return next(new Error("unauthorized"));
+    socket.data.clinicId = user.clinicId;
+    next();
   });
   io.on("connection", (socket) => socket.join(`clinic:${socket.data.clinicId}`));
 }

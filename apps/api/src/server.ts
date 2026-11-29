@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import cors from "cors";
 import express, { type NextFunction, type Response } from "express";
 import multer from "multer";
-import { requireAuth, requireRole, signToken, type AuthedRequest } from "./auth.js";
+import { requireAuth, requireRole, type AuthedRequest } from "./auth.js";
 import { registerBillingRoutes } from "./billing.js";
 import { registerBridgeDeviceRoutes, registerBridgeRoutes } from "./bridge.js";
 import { registerClinicRoutes } from "./clinic.js";
@@ -27,6 +27,7 @@ import { createImageSource, PacsUnavailableError, ReadOnlyError } from "./imagin
 import { assignPatient, parseMeta } from "./imaging/dicom.js";
 import { ByteLru } from "./imaging/lru.js";
 import { attachRealtime } from "./realtime.js";
+import { registerAccountRoutes, registerSelfRoutes } from "./account.js";
 import { audit, closeStore, getDb, initStore, readAudit, save, StoreError } from "./store.js";
 
 const images = createImageSource();
@@ -81,25 +82,17 @@ function guessFilmType(m: { modality: string; rows: number; columns: number; ser
 app.get("/api/health", (_req, res) => res.json({ ok: true, imageSource: images.name, readOnly: images.readOnly }));
 
 // เดโม: เลือกผู้ใช้จากรายการแทนการกรอกรหัสผ่าน (ระยะ 1 จะใช้ระบบ login จริง)
-app.get("/api/auth/demo-users", (_req, res) => {
-  const { users, clinics } = getDb();
-  res.json(users.filter((u) => u.active !== false).map((u) => ({ ...u, clinicName: clinics.find((c) => c.id === u.clinicId)?.name })));
-});
-
-app.post("/api/auth/demo-login", (req, res) => {
-  const user = getDb().users.find((u) => u.id === req.body?.userId && u.active !== false);
-  if (!user) return void res.status(404).json({ error: "ไม่พบผู้ใช้" });
-  audit({ userId: user.id, clinicId: user.clinicId, action: "LOGIN", ip: req.ip });
-  res.json({ token: signToken(user), user });
-});
+// เข้าระบบ / ลืมรหัสผ่าน / โหมดเดโม (ไม่ต้องมี token)
+registerAccountRoutes(app);
 
 // Local Bridge ใช้ token ประจำเครื่อง (ไม่ใช่ JWT ผู้ใช้) จึงลงทะเบียนก่อน requireAuth
 registerBridgeDeviceRoutes(app);
 
 app.use("/api", requireAuth);
+registerSelfRoutes(app);
 
 app.get("/api/me", (req: AuthedRequest, res) => {
-  const clinic = getDb().clinics.find((c) => c.id === req.user!.clinicId);
+  const { kioskPinHash: _pin, ...clinic } = getDb().clinics.find((c) => c.id === req.user!.clinicId)!;
   res.json({ user: req.user, clinic, imageSource: images.name });
 });
 
@@ -406,8 +399,9 @@ app.use((err: Error, req: AuthedRequest, res: Response, _next: NextFunction) => 
 });
 
 await initStore();
+if (["dev-secret", "change-me-in-production"].includes(config.jwtSecret) && !config.demoMode) console.warn("[auth] ⚠ ยังใช้ JWT_SECRET ค่าเริ่มต้น — ตั้งค่าใหม่ใน .env ก่อนใช้งานจริง");
 const server = app.listen(config.port, () => {
-  console.log(`DBDenté API http://localhost:${config.port}  (image source: ${images.name})`);
+  console.log(`DBDenté API http://localhost:${config.port}  (image source: ${images.name}${config.demoMode ? ", DEMO_MODE" : ""})`);
 });
 attachRealtime(server, corsOrigin);
 

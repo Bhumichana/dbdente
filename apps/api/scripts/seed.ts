@@ -24,6 +24,9 @@ import { sha256 } from "../src/consent.js";
 import { seedOperations } from "./seed-ops.js";
 import { createImageSource } from "../src/imaging/index.js";
 import { closeStore, initStore, replaceDb } from "../src/store.js";
+import { hashPassword } from "../src/security.js";
+
+const DEMO_PASSWORD = "demo-dbdente";
 import { bitewingRight, pa11, pa36, panoramic } from "./synth.js";
 
 // ---------- reset ---------- (ข้อมูลใน PostgreSQL ถูกล้างทั้งหมดตอน replaceDb ท้ายไฟล์)
@@ -115,12 +118,23 @@ const rec = (tooth: number, r: Omit<ToothRecord, "tooth" | "updatedAt" | "update
 const db: Db = {
   clinics: [clinic],
   users: [
-    { id: "u1", clinicId: clinic.id, name: "ทพ. ธนา เจ้าของคลินิก", role: "owner" },
-    { id: "u2", clinicId: clinic.id, name: "ทพญ. ปริยา รักษ์ฟัน", role: "dentist" },
-    { id: "u3", clinicId: clinic.id, name: "มาลี (เคาน์เตอร์)", role: "receptionist" },
-    { id: "u4", clinicId: clinic.id, name: "สุดา (ผู้ช่วยทันตแพทย์)", role: "assistant" },
-    { id: "u5", clinicId: clinic.id, name: "ทพ. กิตติ ศักดิ์ดี (จัดฟัน)", role: "dentist" },
+    { id: "u1", clinicId: clinic.id, name: "ทพ. ธนา เจ้าของคลินิก", role: "owner", username: "thana", email: "owner@demo01.dbdente.local" },
+    { id: "u2", clinicId: clinic.id, name: "ทพญ. ปริยา รักษ์ฟัน", role: "dentist", username: "priya" },
+    { id: "u3", clinicId: clinic.id, name: "มาลี (เคาน์เตอร์)", role: "receptionist", username: "malee" },
+    { id: "u4", clinicId: clinic.id, name: "สุดา (ผู้ช่วยทันตแพทย์)", role: "assistant", username: "suda" },
+    { id: "u5", clinicId: clinic.id, name: "ทพ. กิตติ ศักดิ์ดี (จัดฟัน)", role: "dentist", username: "kitti" },
   ],
+  // รหัสผ่านเดโมเหมือนกันทุกคน (DEMO_PASSWORD) — เจ้าของจะถูกให้ตั้ง MFA ตอนเข้าระบบด้วยรหัสผ่านครั้งแรก
+  credentials: await Promise.all(
+    ["u1", "u2", "u3", "u4", "u5"].map(async (userId) => ({
+      userId,
+      clinicId: clinic.id,
+      passwordHash: await hashPassword(DEMO_PASSWORD),
+      passwordChangedAt: now,
+      tokenVersion: 0,
+    })),
+  ),
+  passwordResets: [],
   patients,
   charts: {
     p1: {
@@ -508,4 +522,5 @@ for (const f of images.readOnly ? [] : films) {
 
 await replaceDb(db);
 await closeStore();
+console.log(`ผู้ใช้เดโม: รหัสคลินิก ${clinic.code} · ชื่อผู้ใช้ thana (เจ้าของ) / priya / malee / suda / kitti · รหัสผ่าน ${DEMO_PASSWORD}`);
 console.log("เสร็จแล้ว: บันทึกลง PostgreSQL, ไฟล์ตัวอย่างสำหรับทดสอบอัปโหลดอยู่ที่ data/samples/");

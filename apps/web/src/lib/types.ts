@@ -9,6 +9,9 @@ export interface User {
   name: string;
   role: Role;
   clinicName?: string;
+  username?: string;
+  email?: string;
+  mfaRequired?: boolean;
 }
 
 export interface Patient {
@@ -519,6 +522,18 @@ export interface SettingsUser {
   name: string;
   role: Role;
   active?: boolean;
+  username?: string;
+  email?: string;
+  mfaRequired?: boolean;
+  hasPassword: boolean;
+  mustChangePassword: boolean;
+  mfaEnabled: boolean;
+  /** บังคับ MFA (เจ้าของ หรือถูกสั่งบังคับ) */
+  mfaEnforced: boolean;
+  locked: boolean;
+  lastLoginAt?: string;
+  /** มีเฉพาะตอนสร้างผู้ใช้ / ตั้งรหัสชั่วคราว — แสดงครั้งเดียว */
+  tempPassword?: string;
 }
 export interface SettingsData {
   clinic: SettingsClinic;

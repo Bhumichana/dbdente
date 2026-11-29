@@ -10,7 +10,8 @@
     "pacs:check": "tsx scripts/pacs-check.ts",
     "bridge:sim": "tsx scripts/bridge-sim.ts",
     "db:generate": "drizzle-kit generate",
-    "db:import-json": "tsx scripts/import-json.ts"
+    "db:import-json": "tsx scripts/import-json.ts",
+    "user:password": "tsx scripts/set-password.ts"
   },
   "dependencies": {
     "cors": "^2.8.6",
@@ -21,8 +22,10 @@
     "express": "^5.3.0",
     "jsonwebtoken": "^9.0.3",
     "multer": "^2.5.0",
+    "nodemailer": "^10.6.1",
     "pg": "^8.23.1",
     "pngjs": "^7.0.0",
+    "qrcode": "^1.5.4",
     "socket.io": "^4.8.4"
   },
   "devDependencies": {
@@ -31,8 +34,10 @@
     "@types/jsonwebtoken": "^9.0.10",
     "@types/multer": "^2.3.0",
     "@types/node": "^26.6.11",
+    "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",
     "@types/pngjs": "^6.0.5",
+    "@types/qrcode": "^1.5.6",
     "drizzle-kit": "^0.31.11",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"

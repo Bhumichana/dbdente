@@ -28,7 +28,7 @@ export class StoreError extends Error {
   }
 }
 
-const empty = (): Db => ({ clinics: [], users: [], patients: [], charts: {}, imageLinks: {}, notes: [], chairs: [], appointments: [], procedures: [], invoices: [], closes: [], consentTemplates: [], consents: [], dfRules: [], plans: [], labs: [], labCases: [], stockItems: [], stockMoves: [], bridges: [], bridgeFiles: [] });
+const empty = (): Db => ({ clinics: [], users: [], credentials: [], passwordResets: [], patients: [], charts: {}, imageLinks: {}, notes: [], chairs: [], appointments: [], procedures: [], invoices: [], closes: [], consentTemplates: [], consents: [], dfRules: [], plans: [], labs: [], labCases: [], stockItems: [], stockMoves: [], bridges: [], bridgeFiles: [] });
 
 // ---------- การจับคู่ collection ใน Db ↔ ตาราง ----------
 
@@ -70,6 +70,8 @@ function list<K extends keyof Db>(name: K, table: PgTable, key: (o: Row) => stri
 const SPECS: Spec[] = [
   list("clinics", s.clinics),
   list("users", s.users),
+  list("credentials", s.credentials, (o) => String(o.userId)),
+  list("passwordResets", s.passwordResets),
   list("patients", s.patients),
   {
     name: "charts",
@@ -338,7 +340,7 @@ export async function readAudit(clinicId: string, limit = 200): Promise<AuditEnt
 export async function replaceDb(next: Db) {
   await chain;
   const o = ormOrThrow();
-  db = next;
+  db = { ...empty(), ...next }; // ไฟล์เก่าอาจไม่มี collection ใหม่
   saved = new Map(SPECS.map((sp) => [sp.name, new Map()]));
   const ch = diff();
   const tables = [...SPECS.map((sp) => sp.table), s.auditLog] as Table[];

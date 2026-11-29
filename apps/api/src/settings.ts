@@ -6,9 +6,10 @@
  */
 import crypto from "node:crypto";
 import type { Express, Response } from "express";
-import { requireRole, type AuthedRequest } from "./auth.js";
+import { credentialOf, mfaRequiredFor, requireRole, type AuthedRequest } from "./auth.js";
 import type { Chair, Lab, ProcedureItem, Role, StockItem, User } from "./domain.js";
 import { notify } from "./realtime.js";
+import { hashPassword, tempPassword } from "./security.js";
 import { audit, getDb, save } from "./store.js";
 
 const ctx = (req: AuthedRequest) => ({ userId: req.user!.id, clinicId: req.user!.clinicId, ip: req.ip });
@@ -91,6 +92,20 @@ function parseLab(b: Record<string, unknown>): Parsed<Pick<Lab, "name" | "phone"
   return { ok: { name, phone: phone || undefined, active: b.active === false ? false : undefined } };
 }
 
+/** ผู้ใช้ + สถานะความปลอดภัย (ไม่มีข้อมูลลับ) */
+function userView(u: User) {
+  const c = getDb().credentials.find((x) => x.userId === u.id);
+  return {
+    ...u,
+    hasPassword: Boolean(c?.passwordHash),
+    mustChangePassword: Boolean(c?.mustChangePassword),
+    mfaEnabled: Boolean(c?.mfaSecret),
+    mfaEnforced: mfaRequiredFor(u),
+    locked: Boolean(c?.lockedUntil && Date.parse(c.lockedUntil) > Date.now()),
+    lastLoginAt: c?.lastLoginAt,
+  };
+}
+
 /** เจ้าของที่ยังใช้งานได้ ต้องเหลืออย่างน้อย 1 คนเสมอ (กันล็อกตัวเองออกจากหน้าตั้งค่า) */
 function wouldLeaveNoOwner(clinicId: string, userId: string, next: Pick<User, "role" | "active">) {
   if (next.role === "owner" && isActive(next)) return false;
@@ -118,7 +133,7 @@ export function registerSettingsRoutes(app: Express) {
       chairs: db.chairs
         .filter((c) => c.clinicId === cid)
         .map((c) => ({ ...c, upcoming: db.appointments.filter((a) => a.chairId === c.id && a.start >= today && ["booked", "arrived", "in_room"].includes(a.status)).length })),
-      users: db.users.filter((u) => u.clinicId === cid),
+      users: db.users.filter((u) => u.clinicId === cid).map(userView),
     });
   });
 
@@ -269,36 +284,102 @@ export function registerSettingsRoutes(app: Express) {
   });
 
   // ----- ผู้ใช้และบทบาท -----
-  const parseUser = (b: Record<string, unknown>): Parsed<Pick<User, "name" | "role" | "active">> => {
+  const USERNAME = /^[a-z0-9][a-z0-9._-]{2,31}$/;
+  const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const parseUser = (b: Record<string, unknown>, cid: string, id?: string): Parsed<Pick<User, "name" | "role" | "active" | "username" | "email" | "mfaRequired">> => {
     const name = str(b.name, 100);
-    if (name.length < 2) return { error: "กรอกชื่อผู้ใช้", field: "name" };
+    if (name.length < 2) return { error: "กรอกชื่อที่แสดง", field: "name" };
     if (!ROLES.includes(b.role as Role)) return { error: "เลือกบทบาท", field: "role" };
-    return { ok: { name, role: b.role as Role, active: b.active === false ? false : undefined } };
+    const username = str(b.username, 32).toLowerCase();
+    if (!USERNAME.test(username)) return { error: "ชื่อผู้ใช้ 3–32 ตัว ใช้ a-z 0-9 . _ - (ขึ้นต้นด้วยตัวอักษรหรือตัวเลข)", field: "username" };
+    if (getDb().users.some((u) => u.clinicId === cid && u.id !== id && u.username === username)) return { error: "ชื่อผู้ใช้นี้มีในคลินิกแล้ว", field: "username" };
+    const email = str(b.email, 120).toLowerCase() || undefined;
+    if (email && !EMAIL.test(email)) return { error: "อีเมลไม่ถูกต้อง", field: "email" };
+    if (b.role === "owner" && !email) return { error: "เจ้าของคลินิกต้องมีอีเมล (ใช้กู้รหัสผ่านเมื่อลืม)", field: "email" };
+    return {
+      ok: { name, role: b.role as Role, username, email, mfaRequired: b.mfaRequired === true ? true : undefined, active: b.active === false ? false : undefined },
+    };
+  };
+
+  /** ตั้งรหัสชั่วคราว (ต้องเปลี่ยนตอนเข้าระบบ) + ปลดล็อก + token เก่าใช้ไม่ได้ */
+  async function issueTempPassword(u: User) {
+    const temp = tempPassword();
+    const c = credentialOf(u);
+    Object.assign(c, { passwordHash: await hashPassword(temp), mustChangePassword: true, failedLogins: 0, lockedUntil: undefined });
+    c.tokenVersion++;
+    return temp;
+  }
+
+  const userOf = (req: AuthedRequest, res: Response) => {
+    const u = getDb().users.find((x) => x.id === req.params.id && x.clinicId === req.user!.clinicId);
+    if (!u) bad(res, 404, "ไม่พบผู้ใช้");
+    return u;
   };
 
   app.post("/api/settings/users", owner, async (req: AuthedRequest, res) => {
-    const r = parseUser(req.body ?? {});
+    const cid = req.user!.clinicId;
+    const r = parseUser(req.body ?? {}, cid);
     if ("error" in r) return bad(res, 400, r.error, r.field);
-    const u: User = { id: newId("u-"), clinicId: req.user!.clinicId, ...r.ok };
+    const u: User = { id: newId("u-"), clinicId: cid, ...r.ok, active: undefined };
     getDb().users.push(u);
+    const temp = await issueTempPassword(u);
     await save();
     audit({ ...ctx(req), action: "SETTINGS", target: `user:${u.id}:create:${u.role}` });
-    res.status(201).json(u);
+    res.status(201).json({ ...userView(u), tempPassword: temp });
   });
 
   app.put("/api/settings/users/:id", owner, async (req: AuthedRequest, res) => {
     const cid = req.user!.clinicId;
-    const u = getDb().users.find((x) => x.id === req.params.id && x.clinicId === cid);
-    if (!u) return bad(res, 404, "ไม่พบผู้ใช้");
-    const r = parseUser(req.body ?? {});
+    const u = userOf(req, res);
+    if (!u) return;
+    const r = parseUser(req.body ?? {}, cid, u.id);
     if ("error" in r) return bad(res, 400, r.error, r.field);
     if (u.id === req.user!.id && (r.ok.role !== "owner" || r.ok.active === false))
       return bad(res, 409, "เปลี่ยนบทบาทหรือปิดบัญชีของตัวเองไม่ได้ — ให้เจ้าของอีกคนทำ");
     if (wouldLeaveNoOwner(cid, u.id, r.ok)) return bad(res, 409, "ต้องมีเจ้าของคลินิกที่ใช้งานได้อย่างน้อย 1 คน");
-    const changes = [u.role !== r.ok.role && `role ${u.role}→${r.ok.role}`, isActive(u) !== isActive(r.ok) && (isActive(r.ok) ? "enable" : "disable")].filter(Boolean);
-    Object.assign(u, { active: undefined }, r.ok);
+    const changes = [
+      u.role !== r.ok.role && `role ${u.role}→${r.ok.role}`,
+      isActive(u) !== isActive(r.ok) && (isActive(r.ok) ? "enable" : "disable"),
+      u.username !== r.ok.username && `username ${u.username ?? "-"}→${r.ok.username}`,
+      Boolean(u.mfaRequired) !== Boolean(r.ok.mfaRequired) && (r.ok.mfaRequired ? "require-mfa" : "optional-mfa"),
+    ].filter(Boolean);
+    Object.assign(u, { active: undefined, email: undefined, mfaRequired: undefined }, r.ok);
     await save();
     audit({ ...ctx(req), action: "SETTINGS", target: `user:${u.id}${changes.length ? `:${changes.join(",")}` : ""}` });
-    res.json(u);
+    res.json(userView(u));
+  });
+
+  /** พนักงานลืมรหัส → เจ้าของตั้งรหัสชั่วคราวให้ (แสดงครั้งเดียว) */
+  app.post("/api/settings/users/:id/reset-password", owner, async (req: AuthedRequest, res) => {
+    const u = userOf(req, res);
+    if (!u) return;
+    if (u.id === req.user!.id) return bad(res, 409, "เปลี่ยนรหัสของตัวเองที่หน้า “บัญชีของฉัน”");
+    if (!u.username) return bad(res, 409, "ตั้งชื่อผู้ใช้ก่อน");
+    const temp = await issueTempPassword(u);
+    await save();
+    audit({ ...ctx(req), action: "PASSWORD_RESET", target: `user:${u.id}:by-owner` });
+    res.json({ ...userView(u), tempPassword: temp });
+  });
+
+  /** ทำโทรศัพท์หาย → ล้าง MFA (เข้าระบบครั้งถัดไปต้องตั้งใหม่ถ้าถูกบังคับ) */
+  app.post("/api/settings/users/:id/reset-mfa", owner, async (req: AuthedRequest, res) => {
+    const u = userOf(req, res);
+    if (!u) return;
+    if (u.id === req.user!.id) return bad(res, 409, "ล้าง MFA ของตัวเองไม่ได้ — ใช้รหัสสำรอง หรือให้เจ้าของอีกคนทำ");
+    const c = credentialOf(u);
+    Object.assign(c, { mfaSecret: undefined, mfaPendingSecret: undefined, recoveryCodes: undefined, mfaLastStep: undefined });
+    c.tokenVersion++;
+    await save();
+    audit({ ...ctx(req), action: "MFA_DISABLE", target: `user:${u.id}:by-owner` });
+    res.json(userView(u));
+  });
+
+  app.post("/api/settings/users/:id/unlock", owner, async (req: AuthedRequest, res) => {
+    const u = userOf(req, res);
+    if (!u) return;
+    Object.assign(credentialOf(u), { failedLogins: 0, lockedUntil: undefined });
+    await save();
+    audit({ ...ctx(req), action: "SETTINGS", target: `user:${u.id}:unlock` });
+    res.json(userView(u));
   });
 }
