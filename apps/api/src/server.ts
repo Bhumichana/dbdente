@@ -23,7 +23,7 @@ import {
   type ToothRecord,
   type ToothStatus,
 } from "./domain.js";
-import { createImageSource, ReadOnlyError } from "./imaging/index.js";
+import { createImageSource, PacsUnavailableError, ReadOnlyError } from "./imaging/index.js";
 import { assignPatient, parseMeta } from "./imaging/dicom.js";
 import { ByteLru } from "./imaging/lru.js";
 import { attachRealtime } from "./realtime.js";
@@ -390,7 +390,13 @@ app.get("/api/audit", requireRole("owner"), (req: AuthedRequest, res) => {
   );
 });
 
-app.use((err: Error, _req: AuthedRequest, res: Response, _next: NextFunction) => {
+app.use((err: Error, req: AuthedRequest, res: Response, _next: NextFunction) => {
+  if (err instanceof PacsUnavailableError) {
+    // PACS ล่มเป็นเรื่องที่คาดไว้ได้ — log บรรทัดเดียว ไม่ต้องพ่น stack ทุกคำขอ
+    const cause = err.cause as { cause?: { code?: string }; name?: string } | undefined;
+    console.warn(`[pacs] unavailable: ${req.method} ${req.path} (${cause?.cause?.code ?? cause?.name ?? "error"})`);
+    return void res.status(503).json({ error: err.message, code: "PACS_UNAVAILABLE" });
+  }
   console.error(err);
   res.status(502).json({ error: err.message });
 });

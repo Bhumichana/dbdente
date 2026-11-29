@@ -11,6 +11,7 @@ import { EmptyState } from "@/components/ui/feedback";
 import { age } from "@/lib/age";
 import { nowLocal } from "@/lib/clinic";
 import { cn } from "@/lib/cn";
+import { PacsAlert } from "@/components/xray/PacsAlert";
 import { thaiDate } from "@/lib/format";
 import { APPT_STATUS, FILM_LABEL, type Appointment, type Patient, type SoapNote, type ToothRecord, type XrayImage } from "@/lib/types";
 
@@ -44,6 +45,8 @@ export function OverviewTab({
   clinical,
   chart,
   images,
+  imagesError,
+  onRetryImages,
   notes,
   appointments,
   canEditInfo,
@@ -53,6 +56,8 @@ export function OverviewTab({
   clinical: boolean;
   chart: Record<number, ToothRecord>;
   images: XrayImage[];
+  imagesError: string | null;
+  onRetryImages: () => Promise<unknown> | void;
   notes: SoapNote[];
   appointments: Appointment[];
   canEditInfo: boolean;
@@ -196,7 +201,9 @@ export function OverviewTab({
                 </Button>
               }
             />
-            {images.length ? (
+            {imagesError ? (
+              <PacsAlert message={imagesError} onRetry={onRetryImages} className="m-4" />
+            ) : images.length ? (
               <div className="flex flex-wrap gap-2 px-4 py-4">
                 {Object.entries(byType).map(([t, n]) => (
                   <span key={t} className="inline-flex items-center gap-2 rounded-lg border border-ink-200 px-3 py-2 text-sm">

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "@/components/ui/toast";
 import { api, fetchBlobUrl } from "@/lib/api";
 import { cn } from "@/lib/cn";
+import { PacsAlert } from "./PacsAlert";
 import { FILM_LABEL, type FilmType, type XrayImage } from "@/lib/types";
 
 const fmtDate = (d: string) => (d.length === 8 ? `${d.slice(6, 8)}/${d.slice(4, 6)}/${d.slice(2, 4)}` : d);
@@ -38,6 +39,8 @@ interface Props {
   /** strip = แถบแนวนอนเหนือ Viewer · grid = คอลัมน์ 2 ภาพ (แผงขวาของห้องตรวจ) */
   layout?: "strip" | "grid";
   className?: string;
+  /** โหลดรายการภาพไม่ได้ → แสดงแถบเตือน + ปุ่มลองใหม่ (เรียก onChanged) แทนรายการภาพ */
+  error?: string | null;
 }
 
 export function XrayGallery({
@@ -51,6 +54,7 @@ export function XrayGallery({
   onChanged,
   layout = "strip",
   className,
+  error,
 }: Props) {
   const [type, setType] = useState<FilmType | "ALL">("ALL");
   const [compare, setCompare] = useState<string[]>([]);
@@ -108,6 +112,14 @@ export function XrayGallery({
       if (fileRef.current) fileRef.current.value = "";
     }
   }
+
+  if (error)
+    return (
+      <div className={cn("flex min-h-0 flex-col gap-2 bg-viewer-panel p-2 text-ink-100", className)}>
+        <span className="text-sm font-semibold">ฟิล์ม X-ray</span>
+        <PacsAlert tone="dark" message={error} onRetry={onChanged} />
+      </div>
+    );
 
   return (
     <div className={cn("flex min-h-0 flex-col gap-2 bg-viewer-panel p-2 text-ink-100", className)}>

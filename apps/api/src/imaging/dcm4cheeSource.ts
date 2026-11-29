@@ -1,7 +1,19 @@
 import crypto from "node:crypto";
 import { config } from "../config.js";
 import { parseMeta, renderThumbnail } from "./dicom.js";
-import { ReadOnlyError, type ImageSource, type InstanceMeta } from "./types.js";
+import { PacsUnavailableError, ReadOnlyError, type ImageSource, type InstanceMeta } from "./types.js";
+
+/** PACS บน cloud ที่ค้าง ต้องไม่ทำให้หน้าแฟ้มคนไข้ค้างตาม */
+const TIMEOUT_MS = 8000;
+
+/** fetch ไป PACS: ต่อไม่ติด/หมดเวลา → PacsUnavailableError (ส่วนสถานะ HTTP ผิดปกติ ผู้เรียกจัดการเอง) */
+async function pacsFetch(url: string, init: RequestInit = {}, timeoutMs = TIMEOUT_MS) {
+  try {
+    return await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+  } catch (e) {
+    throw new PacsUnavailableError(e);
+  }
+}
 
 type DicomJson = Record<string, { vr: string; Value?: unknown[] }>;
 
@@ -26,7 +38,7 @@ export class Dcm4cheeSource implements ImageSource {
     if (token) return { Authorization: `Bearer ${token}` };
     if (!kc.tokenUrl) return {};
     if (!this.kcToken || this.kcToken.exp < Date.now() + 30_000) {
-      const res = await fetch(kc.tokenUrl, {
+      const res = await pacsFetch(kc.tokenUrl, {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({
@@ -43,7 +55,7 @@ export class Dcm4cheeSource implements ImageSource {
   }
 
   private async get(url: string, accept: string) {
-    const res = await fetch(url, { headers: { Accept: accept, ...(await this.authHeaders()) } });
+    const res = await pacsFetch(url, { headers: { Accept: accept, ...(await this.authHeaders()) } });
     if (!res.ok && res.status !== 204) throw new Error(`dcm4chee ${res.status} ${url}`);
     return res;
   }
@@ -114,7 +126,7 @@ export class Dcm4cheeSource implements ImageSource {
       buf,
       Buffer.from(`\r\n--${boundary}--\r\n`),
     ]);
-    const res = await fetch(`${config.dcm4chee.rsUrl}/studies`, {
+    const res = await pacsFetch(`${config.dcm4chee.rsUrl}/studies`, {
       method: "POST",
       headers: {
         "Content-Type": `multipart/related; type="application/dicom"; boundary=${boundary}`,
@@ -122,7 +134,7 @@ export class Dcm4cheeSource implements ImageSource {
         ...(await this.authHeaders()),
       },
       body,
-    });
+    }, 60_000); // อัปโหลดไฟล์ใหญ่ (PANO/CBCT) ให้เวลานานกว่าการค้นหา
     if (!res.ok) throw new Error(`STOW-RS failed ${res.status}: ${await res.text()}`);
     this.metaCache.set(meta.sopInstanceUid, meta);
     return meta;

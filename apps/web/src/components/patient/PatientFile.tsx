@@ -49,6 +49,8 @@ export function PatientFile() {
   const [error, setError] = useState<string | null>(null);
   const [chart, setChart] = useState<Record<number, ToothRecord>>({});
   const [images, setImages] = useState<XrayImage[]>([]);
+  /** โหลดรายการภาพไม่ได้ (PACS ล่ม) — แสดงแถบเตือนเฉพาะส่วนภาพ ไม่ทำให้ทั้งหน้าพัง */
+  const [imagesError, setImagesError] = useState<string | null>(null);
   const [notes, setNotes] = useState<SoapNote[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [pacsReadOnly, setPacsReadOnly] = useState(false);
@@ -57,7 +59,16 @@ export function PatientFile() {
   const [openSops, setOpenSops] = useState<string[]>([]);
   const [dentition, setDentition] = useState<Dentition>("permanent");
 
-  const loadImages = useCallback(() => api<XrayImage[]>(`/api/patients/${id}/images`).then(setImages), [id]);
+  const loadImages = useCallback(
+    () =>
+      api<XrayImage[]>(`/api/patients/${id}/images`)
+        .then((list) => {
+          setImages(list);
+          setImagesError(null);
+        })
+        .catch((e: Error) => setImagesError(e.message || "โหลดภาพ X-ray ไม่ได้")),
+    [id],
+  );
 
   useEffect(() => {
     api<Patient>(`/api/patients/${id}`)
@@ -168,6 +179,8 @@ export function PatientFile() {
             clinical={clinical}
             chart={chart}
             images={images}
+            imagesError={imagesError}
+            onRetryImages={loadImages}
             notes={notes}
             appointments={appointments}
             canEditInfo={role === "owner" || role === "receptionist"}
@@ -182,6 +195,7 @@ export function PatientFile() {
                 patientId={id}
                 chart={chart}
                 images={images}
+                imagesError={imagesError}
                 selected={selected}
                 onSelect={selectTooth}
                 openSops={openSops}

@@ -24,6 +24,7 @@ export function TreatmentWorkspace({
   patientId,
   chart,
   images,
+  imagesError,
   selected,
   onSelect,
   openSops,
@@ -39,6 +40,7 @@ export function TreatmentWorkspace({
   patientId: string;
   chart: Record<number, ToothRecord>;
   images: XrayImage[];
+  imagesError: string | null;
   selected: number | null;
   onSelect: (t: number | null) => void;
   openSops: string[];
@@ -71,6 +73,7 @@ export function TreatmentWorkspace({
       canLink
       onOpen={onOpen}
       onChanged={onImagesChanged}
+      error={imagesError}
     />
   );
 
