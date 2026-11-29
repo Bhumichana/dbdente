@@ -23,6 +23,28 @@ export const config = {
   smtpUrl: process.env.SMTP_URL || "",
   mailFrom: process.env.MAIL_FROM || "DBDenté <no-reply@dbdente.local>",
   dataDir: path.join(root, "data"),
+  /** สำรองข้อมูลอัตโนมัติ (ดู src/backup/) */
+  backup: {
+    enabled: process.env.BACKUP_ENABLED !== "false",
+    /** เวลาสำรองทุกวัน (เวลาไทย HH:mm) */
+    time: /^\d{2}:\d{2}$/.test(process.env.BACKUP_TIME ?? "") ? process.env.BACKUP_TIME! : "02:30",
+    /** โฟลเดอร์เก็บไฟล์สำรองในเครื่อง (ควรเป็นคนละดิสก์กับฐานข้อมูล) */
+    dir: process.env.BACKUP_DIR || path.join(root, "data", "backups"),
+    /** กุญแจ AES-256 (base64 32 ไบต์) — สร้างด้วย npm run backup -- keygen · ไม่ตั้ง = ใช้ไฟล์ในเครื่อง (ไม่ปลอดภัย ใช้ตอนพัฒนาเท่านั้น) */
+    key: process.env.BACKUP_KEY || "",
+    /** ชื่อระบบ (อยู่ในชื่อไฟล์) */
+    name: (process.env.BACKUP_NAME || "dbdente").replace(/[^a-zA-Z0-9_-]/g, "-"),
+    /** อีเมลแจ้งเตือนเมื่อสำรองไม่สำเร็จ */
+    alertEmail: process.env.BACKUP_ALERT_EMAIL || "",
+    s3: {
+      endpoint: process.env.BACKUP_S3_ENDPOINT || "",
+      bucket: process.env.BACKUP_S3_BUCKET || "",
+      region: process.env.BACKUP_S3_REGION || "auto",
+      accessKey: process.env.BACKUP_S3_ACCESS_KEY || "",
+      secretKey: process.env.BACKUP_S3_SECRET_KEY || "",
+      prefix: (process.env.BACKUP_S3_PREFIX ?? "dbdente/").replace(/^\/+/, ""),
+    },
+  },
   /** ค่าเริ่มต้น = PostgreSQL สำหรับพัฒนาใน infra/postgres-dev */
   databaseUrl: process.env.DATABASE_URL || "postgres://dbdente:dbdente@localhost:5434/dbdente",
   imageSource: (process.env.IMAGE_SOURCE ?? "local") as "local" | "dcm4chee",

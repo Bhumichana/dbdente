@@ -154,6 +154,15 @@ const ormOrThrow = () => {
   return orm;
 };
 
+/** connection pool ของ PostgreSQL (ใช้กับงานที่ต้อง query ตรง เช่น สำรองข้อมูล) */
+export function getPool(): pg.Pool {
+  if (!pool) throw new Error("[store] ยังไม่ได้เรียก initStore()");
+  return pool;
+}
+
+/** รอให้การบันทึกที่ค้างอยู่เสร็จ (ก่อนสำรองข้อมูล) */
+export const flushed = () => save().catch(() => undefined);
+
 export function getDb(): Db {
   return db;
 }

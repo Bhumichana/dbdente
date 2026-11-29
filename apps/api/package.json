@@ -10,9 +10,12 @@
     "pacs:check": "tsx scripts/pacs-check.ts",
     "db:generate": "drizzle-kit generate",
     "db:import-json": "tsx scripts/import-json.ts",
-    "user:password": "tsx scripts/set-password.ts"
+    "user:password": "tsx scripts/set-password.ts",
+    "backup": "tsx scripts/backup.ts",
+    "test:retention": "tsx scripts/test-backup-retention.ts"
   },
   "dependencies": {
+    "aws4fetch": "^1.0.20",
     "cors": "^2.8.6",
     "dcmjs": "^0.53.6",
     "dicom-parser": "^1.8.21",

@@ -15,6 +15,7 @@ import { cn } from "@/lib/cn";
 import { useSession } from "@/lib/session";
 import type { SettingsChair, SettingsClinic, SettingsData, SettingsLab } from "@/lib/types";
 import { ActiveBadge, ActiveToggle, EditDialog, isActive, Toolbar, upsert } from "./parts";
+import { BackupCard } from "./BackupCard";
 import { MaterialSettings, ProcedureSettings } from "./ProcedureSettings";
 import { UsersTab } from "./UsersTab";
 
@@ -189,6 +190,7 @@ function ClinicTab({ clinic, setData }: { clinic: SettingsClinic; setData: SetDa
           </Button>
         </form>
       </Card>
+      <BackupCard />
     </div>
   );
 }

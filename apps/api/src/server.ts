@@ -29,6 +29,8 @@ import { ByteLru } from "./imaging/lru.js";
 import { attachRealtime } from "./realtime.js";
 import { registerAccountRoutes, registerSelfRoutes } from "./account.js";
 import { initBridgeIngest } from "./bridgeIngest.js";
+import { startBackupScheduler } from "./backup/index.js";
+import { registerBackupRoutes } from "./backupRoutes.js";
 import { audit, closeStore, getDb, initStore, readAudit, save, StoreError } from "./store.js";
 
 const images = createImageSource();
@@ -369,6 +371,7 @@ registerDfRoutes(app);
 registerLabRoutes(app);
 registerStockRoutes(app);
 registerSettingsRoutes(app);
+registerBackupRoutes(app);
 registerBridgeRoutes(app);
 registerReportRoutes(app);
 
@@ -401,6 +404,7 @@ app.use((err: Error, req: AuthedRequest, res: Response, _next: NextFunction) => 
 
 await initStore();
 initBridgeIngest(images);
+startBackupScheduler();
 if (["dev-secret", "change-me-in-production"].includes(config.jwtSecret) && !config.demoMode) console.warn("[auth] ⚠ ยังใช้ JWT_SECRET ค่าเริ่มต้น — ตั้งค่าใหม่ใน .env ก่อนใช้งานจริง");
 const server = app.listen(config.port, () => {
   console.log(`DBDenté API http://localhost:${config.port}  (image source: ${images.name}${config.demoMode ? ", DEMO_MODE" : ""})`);
