@@ -23,9 +23,11 @@ import {
   integer,
   json,
   jsonb,
+  pgSchema,
   pgTable,
   primaryKey,
   text,
+  timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import type * as D from "../domain.js";
@@ -465,3 +467,29 @@ declare const checks: {
   auditLog: Covers<D.AuditEntry, typeof auditLog>;
 };
 void covered;
+
+// ---------- สำรองภาพ PACS (schema แยก: ไม่อยู่ในไฟล์สำรองฐานข้อมูล .dbk และไม่โหลดเข้าหน่วยความจำ) ----------
+
+export const pacsBackup = pgSchema("pacs_backup");
+
+/** สารบัญภาพที่สำรองแล้ว 1 แถว = 1 DICOM instance · ไฟล์สำรองตั้งชื่อตาม sha256(sopUid) */
+export const pacsInstances = pacsBackup.table(
+  "instances",
+  {
+    sopUid: text("sop_uid").primaryKey(),
+    studyUid: text("study_uid").notNull(),
+    seriesUid: text("series_uid").notNull(),
+    patientId: text("patient_id").notNull().default(""),
+    studyDate: text("study_date").notNull().default(""),
+    /** ขนาด + sha256 ของไฟล์ DICOM ต้นฉบับ (ไว้ตรวจตอนกู้คืน) */
+    size: bigint("size", { mode: "number" }).notNull(),
+    sha256: text("sha256").notNull(),
+    storedSize: bigint("stored_size", { mode: "number" }).notNull(),
+    local: boolean("local").notNull().default(false),
+    offsite: boolean("offsite").notNull().default(false),
+    addedAt: timestamp("added_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
+    /** เวลาที่พบว่าภาพหายไปจาก PACS (ไฟล์สำรองเก็บถาวร ไม่ลบ) · กลับมาเจออีก = ล้างค่า */
+    deletedAt: timestamp("deleted_at", { withTimezone: true, mode: "string" }),
+  },
+  (t) => [index("pacs_instances_study_idx").on(t.studyUid), index("pacs_instances_patient_idx").on(t.patientId)],
+);

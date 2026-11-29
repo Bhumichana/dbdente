@@ -6,6 +6,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 const rsUrl = (process.env.DCM4CHEE_RS_URL ?? "").replace(/\/+$/, "");
 
+const backupDir = process.env.BACKUP_DIR || path.join(root, "data", "backups");
+
 const jwtSecret = process.env.JWT_SECRET ?? "dev-secret";
 const webOrigin = (process.env.WEB_ORIGIN ?? "http://localhost:3000").split(",");
 
@@ -29,7 +31,7 @@ export const config = {
     /** เวลาสำรองทุกวัน (เวลาไทย HH:mm) */
     time: /^\d{2}:\d{2}$/.test(process.env.BACKUP_TIME ?? "") ? process.env.BACKUP_TIME! : "02:30",
     /** โฟลเดอร์เก็บไฟล์สำรองในเครื่อง (ควรเป็นคนละดิสก์กับฐานข้อมูล) */
-    dir: process.env.BACKUP_DIR || path.join(root, "data", "backups"),
+    dir: backupDir,
     /** กุญแจ AES-256 (base64 32 ไบต์) — สร้างด้วย npm run backup -- keygen · ไม่ตั้ง = ใช้ไฟล์ในเครื่อง (ไม่ปลอดภัย ใช้ตอนพัฒนาเท่านั้น) */
     key: process.env.BACKUP_KEY || "",
     /** ชื่อระบบ (อยู่ในชื่อไฟล์) */
@@ -43,6 +45,15 @@ export const config = {
       accessKey: process.env.BACKUP_S3_ACCESS_KEY || "",
       secretKey: process.env.BACKUP_S3_SECRET_KEY || "",
       prefix: (process.env.BACKUP_S3_PREFIX ?? "dbdente/").replace(/^\/+/, ""),
+    },
+    /** สำรองภาพใน PACS (เฉพาะ IMAGE_SOURCE=dcm4chee) — ดึงเฉพาะภาพใหม่ผ่าน DICOMweb ทุก N นาที · ใช้กุญแจ + Cloud ชุดเดียวกับข้างบน */
+    pacs: {
+      enabled: process.env.PACS_BACKUP_ENABLED !== "false",
+      intervalMin: Math.max(5, Number(process.env.PACS_BACKUP_INTERVAL_MIN) || 60),
+      /** โฟลเดอร์เก็บภาพสำรองในเครื่อง (ใหญ่ — ควรเป็นดิสก์แยก) */
+      dir: process.env.PACS_BACKUP_DIR || path.join(backupDir, "pacs"),
+      /** ดาวน์โหลดพร้อมกันกี่ไฟล์ (อย่าตั้งสูง เดี๋ยว PACS ช้าระหว่างคลินิกใช้งาน) */
+      concurrency: Math.min(8, Math.max(1, Number(process.env.PACS_BACKUP_CONCURRENCY) || 3)),
     },
   },
   /** ค่าเริ่มต้น = PostgreSQL สำหรับพัฒนาใน infra/postgres-dev */

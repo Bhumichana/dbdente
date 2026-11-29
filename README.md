@@ -77,7 +77,7 @@ npm run dev       # API :4000 + Web :3000
 
 อัตโนมัติทุกวัน (`BACKUP_TIME` ค่าเริ่มต้น 02:30 เวลาไทย) และสำรองชดเชยเมื่อเปิดระบบแล้วพบว่าไม่ได้สำรองเกิน 26 ชม. (เช่น NAS ปิดตอนกลางคืน)
 
-- **สำรองอะไร:** ทุกตารางใน PostgreSQL (อ่านใน transaction เดียว ข้อมูลทุกตารางเป็นจุดเวลาเดียวกัน) + ไฟล์พักของ Local Bridge · **ไม่รวม** ภาพใน PACS (dcm4chee สำรองแยก)
+- **สำรองอะไร:** ทุกตารางใน PostgreSQL (อ่านใน transaction เดียว ข้อมูลทุกตารางเป็นจุดเวลาเดียวกัน) + ไฟล์พักของ Local Bridge · ภาพใน PACS สำรองแยก (ดูหัวข้อถัดไป)
 - **ไฟล์ `.dbk`:** บีบอัด + เข้ารหัส AES-256-GCM (แก้แม้ 1 ไบต์ก็ถอดไม่ได้) · ไม่ต้องลง `pg_dump` (ใช้ PostgreSQL ส่งออก/นำเข้าเอง) จึงใช้บน NAS ได้
 - **เก็บ 2 ที่:** โฟลเดอร์ในเครื่อง (`BACKUP_DIR`) + Cloud Storage แบบ S3 (R2 / Wasabi / AWS S3 / B2 — `BACKUP_S3_*`)
 - **เก็บย้อนหลัง:** รายวัน 7 · รายสัปดาห์ 4 · รายเดือน 12 (ทั้งในเครื่องและบน Cloud) · สำเนาก่อนกู้คืนเก็บแยก 30 วัน
@@ -94,6 +94,28 @@ npm run backup -- decrypt <ไฟล์>            # ถอดรหัสเ�
 npm run test:retention                      # ทดสอบกติกาเก็บย้อนหลัง
 ```
 `<ไฟล์>` ใส่ path, ชื่อไฟล์ในโฟลเดอร์สำรอง หรือชื่อไฟล์บน Cloud ก็ได้ (ดาวน์โหลดให้) · ทดสอบ Cloud ในเครื่องด้วย MinIO: `infra/backup-dev` (ดูค่าที่ต้องตั้งในไฟล์)
+
+### สำรองภาพ X-ray ใน PACS
+
+ทำงานเมื่อ `IMAGE_SOURCE=dcm4chee` · ทุกชั่วโมง (`PACS_BACKUP_INTERVAL_MIN`) ดึง**เฉพาะภาพใหม่**ผ่าน DICOMweb (อ่าน PACS อย่างเดียว ใช้ได้ทั้ง PACS บน Cloud และ NAS ไม่ต้องเข้าเครื่อง PACS)
+
+- **วิธีหาภาพใหม่:** เทียบจำนวนภาพของแต่ละ study กับสารบัญ (`pacs_backup.instances`) → โหลดเฉพาะ study ที่เปลี่ยน · ทุก 24 ชม. ไล่ตรวจทุก study
+- **ไฟล์ `.dpk`:** 1 ไฟล์ = 1 ภาพ (DICOM ต้นฉบับ) gzip + AES-256-GCM ด้วย `BACKUP_KEY` เดียวกัน · ชื่อไฟล์ = sha256 ของ SOP UID (ไม่มีข้อมูลคนไข้ในชื่อ) · หัวไฟล์ 4 KB แรกมีข้อมูลกำกับที่เข้ารหัสไว้ → สร้างสารบัญใหม่ได้โดยไม่ต้องโหลดทั้งไฟล์
+- **เก็บ 2 ที่:** `PACS_BACKUP_DIR` (ค่าเริ่มต้น `BACKUP_DIR/pacs` — ภาพใหญ่ ควรเป็นดิสก์แยก) + Cloud bucket เดียวกับฐานข้อมูล ใต้ `pacs/objects/` · Cloud ล่ม → ภาพรออัปโหลดรอบถัดไป
+- **เก็บถาวร:** ไม่เขียนทับ ไม่ลบ · ภาพที่ถูกลบจาก PACS แค่บันทึก `deleted_at` ไว้ (กู้คืนได้เสมอ)
+- **สารบัญ** อยู่ใน schema `pacs_backup` แยกจากข้อมูลคลินิก (ไม่อยู่ในไฟล์ `.dbk` และไม่ถูกกู้คืนทับ)
+
+คำสั่ง (ใน `apps/api`):
+```bash
+npm run pacs-backup -- now [--full]                 # สำรองภาพใหม่ทันที (--full = ไล่ตรวจทุก study)
+npm run pacs-backup -- status                       # สรุปจำนวนภาพ ขนาด ภาพที่รอขึ้น Cloud
+npm run pacs-backup -- verify [--quick] [--cloud-sample 20]   # ถอดรหัสทุกไฟล์ตรวจ sha256 · เช็กบน Cloud ครบ · สุ่มโหลดจาก Cloud มาตรวจ
+DCM4CHEE_READ_ONLY=false npm run pacs-backup -- restore --patient DEMO01-HN000123 --yes   # กู้รายคนไข้ (รวมภาพที่ถูกลบ)
+DCM4CHEE_READ_ONLY=false npm run pacs-backup -- restore --all --yes                      # กู้ทั้งหมด (ข้ามภาพที่ PACS มีแล้ว) · ใส่ --dry-run เพื่อดูก่อน
+npm run pacs-backup -- rebuild-catalog [--cloud]    # เครื่องใหม่/ฐานข้อมูลหาย: สร้างสารบัญจากไฟล์สำรอง
+DCM4CHEE_READ_ONLY=false npm run test:pacs-backup   # ทดสอบครบวงจรกับ dcm4chee ทดลองในเครื่องเท่านั้น
+```
+กู้ทั้งระบบไป PACS เครื่องใหม่: ตั้ง `DCM4CHEE_RS_URL` ชี้เครื่องใหม่ → `rebuild-catalog --cloud` (ถ้าสารบัญหาย) → `restore --all --yes`
 
 ## Local Bridge (`apps/bridge`)
 

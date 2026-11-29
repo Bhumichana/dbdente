@@ -9,7 +9,7 @@
  * 4. เก็บย้อนหลัง: รายวัน 7 · รายสัปดาห์ 4 · รายเดือน 12 (ทั้งในเครื่องและบน Cloud)
  * ล้มเหลว → บันทึกสถานะ + อีเมลแจ้ง BACKUP_ALERT_EMAIL
  *
- * ไม่รวม: ภาพใน PACS (dcm4chee มีระบบสำรองของตัวเอง — ทำแยก)
+ * ไม่รวม: ภาพใน PACS — สำรองแยกแบบเพิ่มทีละภาพทุกชั่วโมง (ดู pacs.ts)
  */
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -274,7 +274,7 @@ async function applyRetention() {
   let remoteCount: number | undefined;
   if (s3Configured()) {
     try {
-      const objs = await listObjects();
+      const objs = await listObjects("", true);
       const names = objs.map((o) => o.key.slice(config.backup.s3.prefix.length)).filter((n) => !n.includes("/"));
       const r = selectKeep(names);
       for (const n of r.all) if (!r.keep.has(n)) await deleteObject(n);
@@ -291,7 +291,7 @@ export async function listBackups() {
     ? (await fs.promises.readdir(config.backup.dir)).filter((n) => RE.test(n)).map((n) => ({ name: n, size: fs.statSync(path.join(config.backup.dir, n)).size }))
     : [];
   const remote = s3Configured()
-    ? (await listObjects()).map((o) => ({ name: o.key.slice(config.backup.s3.prefix.length), size: o.size })).filter((o) => RE.test(o.name))
+    ? (await listObjects("", true)).map((o) => ({ name: o.key.slice(config.backup.s3.prefix.length), size: o.size })).filter((o) => RE.test(o.name))
     : [];
   return { local, remote };
 }
@@ -463,11 +463,12 @@ export async function verifyDeep(file: string) {
 
 // ---------- ตั้งเวลา ----------
 
-let lastAlert = 0;
-async function alert(text: string) {
-  if (!config.backup.alertEmail || Date.now() - lastAlert < 6 * 3600_000) return;
-  lastAlert = Date.now();
-  await sendMail(config.backup.alertEmail, `[DBDenté] สำรองข้อมูลมีปัญหา (${config.backup.name})`, text).catch((e) =>
+const lastAlert = new Map<string, number>();
+/** อีเมลแจ้งทีม (แต่ละเรื่องไม่เกิน 1 ฉบับ / 6 ชม.) */
+export async function alert(text: string, topic = "db", subject = "สำรองข้อมูลมีปัญหา") {
+  if (!config.backup.alertEmail || Date.now() - (lastAlert.get(topic) ?? 0) < 6 * 3600_000) return;
+  lastAlert.set(topic, Date.now());
+  await sendMail(config.backup.alertEmail, `[DBDenté] ${subject} (${config.backup.name})`, text).catch((e) =>
     console.error("[backup] ส่งอีเมลแจ้งเตือนไม่สำเร็จ:", (e as Error).message),
   );
 }

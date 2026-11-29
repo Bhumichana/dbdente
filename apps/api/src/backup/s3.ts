@@ -1,8 +1,11 @@
 /**
  * Cloud Storage แบบ S3 (Cloudflare R2 / Wasabi / AWS S3 / Backblaze B2 / MinIO)
  * ใช้ path-style URL: {endpoint}/{bucket}/{key} · ลงชื่อคำขอด้วย AWS SigV4 (aws4fetch)
+ * ชื่อ (name) ทุกฟังก์ชัน = ส่วนต่อจาก BACKUP_S3_PREFIX เช่น "dbdente-2026...dbk" หรือ "pacs/objects/ab/abcd...dpk"
  */
 import fs from "node:fs";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { AwsClient } from "aws4fetch";
 import { config } from "../config.js";
 
@@ -32,31 +35,43 @@ async function check(res: Response, what: string) {
   throw new Error(`${what}: HTTP ${res.status}${code ? ` ${code}` : ""}`);
 }
 
+/** อัปโหลดแบบ stream จากดิสก์ (ไฟล์ใหญ่อย่าง CBCT ไม่ต้องโหลดเข้าหน่วยความจำ) */
 export async function putFile(file: string, name: string) {
-  const body = await fs.promises.readFile(file);
+  const size = (await fs.promises.stat(file)).size;
   const res = await aws().fetch(url(remoteKey(name)), {
     method: "PUT",
-    body,
-    headers: { "Content-Type": "application/octet-stream" },
+    body: Readable.toWeb(fs.createReadStream(file)) as ReadableStream,
+    headers: { "Content-Type": "application/octet-stream", "Content-Length": String(size), "X-Amz-Content-Sha256": "UNSIGNED-PAYLOAD" },
     signal: AbortSignal.timeout(30 * 60_000),
-  });
+    duplex: "half",
+  } as RequestInit);
   await check(res, `อัปโหลด ${name}`);
 }
 
 export async function getFile(name: string, dest: string) {
   const res = await check(await aws().fetch(url(remoteKey(name)), { signal: AbortSignal.timeout(30 * 60_000) }), `ดาวน์โหลด ${name}`);
-  await fs.promises.writeFile(dest, Buffer.from(await res.arrayBuffer()));
+  await pipeline(Readable.fromWeb(res.body as never), fs.createWriteStream(dest));
+}
+
+/** อ่านเฉพาะช่วงต้นไฟล์ (หัวไฟล์สำรองภาพ) */
+export async function getRange(name: string, start: number, end: number) {
+  const res = await check(await aws().fetch(url(remoteKey(name)), { headers: { Range: `bytes=${start}-${end}` }, signal: AbortSignal.timeout(60_000) }), `อ่าน ${name}`);
+  return Buffer.from(await res.arrayBuffer());
 }
 
 export async function deleteObject(name: string) {
   await check(await aws().fetch(url(remoteKey(name)), { method: "DELETE" }), `ลบ ${name}`);
 }
 
-export async function listObjects(): Promise<RemoteObject[]> {
+/**
+ * รายการไฟล์ใต้ prefix + sub · flat = true → เฉพาะไฟล์ชั้นบนสุด (ไม่ลงโฟลเดอร์ย่อย เช่น pacs/)
+ * key ที่คืน = ชื่อเต็มใน bucket
+ */
+export async function listObjects(sub = "", flat = false): Promise<RemoteObject[]> {
   const out: RemoteObject[] = [];
   let token = "";
   for (;;) {
-    const q = `?list-type=2&prefix=${encodeURIComponent(s3cfg().prefix)}${token ? `&continuation-token=${encodeURIComponent(token)}` : ""}`;
+    const q = `?list-type=2&prefix=${encodeURIComponent(s3cfg().prefix + sub)}${flat ? "&delimiter=%2F" : ""}${token ? `&continuation-token=${encodeURIComponent(token)}` : ""}`;
     const xml = await (await check(await aws().fetch(url("", q), { signal: AbortSignal.timeout(60_000) }), "รายการไฟล์ใน Cloud")).text();
     for (const m of xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)) {
       const tag = (t: string) => m[1].match(new RegExp(`<${t}>([^<]*)</${t}>`))?.[1] ?? "";

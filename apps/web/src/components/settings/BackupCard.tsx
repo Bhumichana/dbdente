@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleAlert, CircleCheck, CloudUpload, DatabaseBackup, HardDrive } from "lucide-react";
+import { CircleAlert, CircleCheck, CloudUpload, DatabaseBackup, HardDrive, ScanLine } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
@@ -23,7 +23,30 @@ interface Status {
   offsite: { configured: boolean; lastUploadAt?: string; lastError?: string; count?: number };
   keyInsecure: boolean;
   healthy: boolean;
+  pacs: PacsStatus;
 }
+
+type PacsStatus =
+  | { active: false }
+  | {
+      active: true;
+      running: boolean;
+      intervalMin: number;
+      lastSuccessAt?: string;
+      nextRunAt?: string;
+      lastError?: string;
+      pacsInstances?: number;
+      backedUp: number;
+      deleted: number;
+      storedBytes: number;
+      pendingOffsite?: number;
+      offsiteError?: string;
+      healthy: boolean;
+    };
+
+const size = (n: number) => (n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GB` : `${(n / 1024 ** 2).toFixed(1)} MB`);
+const every = (min: number) => (min % 60 === 0 ? (min === 60 ? "ทุกชั่วโมง" : `ทุก ${min / 60} ชั่วโมง`) : `ทุก ${min} นาที`);
+const num = (n: number) => n.toLocaleString("th-TH");
 
 const when = (iso?: string) => (iso ? new Date(iso).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Bangkok" }) : "—");
 
@@ -36,6 +59,20 @@ function Row({ ok, icon, label, children }: { ok: boolean; icon: ReactNode; labe
         <div className="text-sm text-ink-600">{children}</div>
       </div>
     </div>
+  );
+}
+
+function PacsRow({ p }: { p: Extract<PacsStatus, { active: true }> }) {
+  const missing = p.pacsInstances !== undefined ? Math.max(0, p.pacsInstances - p.backedUp) : 0;
+  return (
+    <Row ok={p.healthy} icon={p.healthy ? <ScanLine /> : <CircleAlert />} label={`ภาพ X-ray ใน PACS · สำรองภาพใหม่${every(p.intervalMin)}`}>
+      {p.running ? "กำลังสำรองภาพใหม่…" : `สำเร็จล่าสุด ${when(p.lastSuccessAt)}`} · {num(p.backedUp)} ภาพ ({size(p.storedBytes)})
+      {missing > 0 && ` · ยังไม่ได้สำรอง ${num(missing)} ภาพ`}
+      {p.pendingOffsite ? ` · รอขึ้น Cloud ${num(p.pendingOffsite)} ภาพ` : ""}
+      {p.deleted > 0 && <p>ภาพที่ถูกลบออกจาก PACS แล้ว {num(p.deleted)} ภาพ — ยังเก็บสำเนาไว้ กู้คืนได้</p>}
+      {p.lastError && <p className="text-danger">{p.lastError}</p>}
+      {p.offsiteError && <p className="text-danger">อัปโหลดขึ้น Cloud ไม่สำเร็จ: {p.offsiteError}</p>}
+    </Row>
   );
 }
 
@@ -53,11 +90,12 @@ export function BackupCard() {
   useEffect(() => {
     load();
   }, [load]);
+  const pacsRunning = Boolean(s?.pacs.active && s.pacs.running);
   useEffect(() => {
-    if (!s?.running) return;
+    if (!s?.running && !pacsRunning) return;
     const t = setInterval(load, 3000);
     return () => clearInterval(t);
-  }, [s?.running, load]);
+  }, [s?.running, pacsRunning, load]);
 
   if (error) return <Alert>{error}</Alert>;
   if (!s) return null;
@@ -114,6 +152,7 @@ export function BackupCard() {
                   ? <span className="text-danger">อัปโหลดล่าสุดไม่สำเร็จ: {s.offsite.lastError}</span>
                   : `${s.offsite.count ?? 0} ชุด · อัปโหลดล่าสุด ${when(s.offsite.lastUploadAt)}`}
             </Row>
+            {s.pacs.active && <PacsRow p={s.pacs} />}
             {s.keyInsecure && (
               <Row ok={false} icon={<CircleAlert />} label="กุญแจเข้ารหัสเก็บอยู่ในเครื่องเดียวกับข้อมูล">
                 ใช้ได้เฉพาะระบบทดลอง — ระบบจริงต้องตั้ง BACKUP_KEY และเก็บสำเนากุญแจไว้นอกเครื่อง
@@ -123,7 +162,7 @@ export function BackupCard() {
         )}
       </div>
       <p className="border-t border-ink-100 px-4 py-2.5 text-xs text-ink-500">
-        ภาพ X-ray ใน PACS สำรองแยกโดยระบบ PACS · การกู้คืนข้อมูลทำโดยทีม DBD (ติดต่อเมื่อข้อมูลหายหรือผิดพลาด)
+        {s.pacs.active ? "ภาพ X-ray สำรองทีละภาพและเก็บถาวร รวมภาพที่ถูกลบจาก PACS" : "ระบบนี้ไม่ได้เชื่อม PACS"} · การกู้คืนข้อมูลทำโดยทีม DBD (ติดต่อเมื่อข้อมูลหายหรือผิดพลาด)
       </p>
     </Card>
   );
