@@ -1,6 +1,6 @@
 "use client";
 
-import { Armchair, Building2, FlaskConical, KeyRound, Package, Pencil, Stethoscope, Users } from "lucide-react";
+import { Armchair, Building2, FileSignature, FlaskConical, KeyRound, Package, Pencil, Stethoscope, Users } from "lucide-react";
 import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import { useSession } from "@/lib/session";
 import type { SettingsChair, SettingsClinic, SettingsData, SettingsLab } from "@/lib/types";
 import { ActiveBadge, ActiveToggle, EditDialog, isActive, Toolbar, upsert } from "./parts";
 import { BackupCard } from "./BackupCard";
+import { ConsentTemplatesTab } from "./ConsentTemplates";
 import { MaterialSettings, ProcedureSettings } from "./ProcedureSettings";
 import { UsersTab } from "./UsersTab";
 
@@ -25,6 +26,7 @@ const TABS = [
   { value: "clinic", label: "ข้อมูลคลินิก", icon: Building2 },
   { value: "procedures", label: "หัตถการและราคา", icon: Stethoscope },
   { value: "materials", label: "วัสดุ", icon: Package },
+  { value: "consents", label: "เอกสารยินยอม", icon: FileSignature },
   { value: "labs", label: "แล็บ", icon: FlaskConical },
   { value: "chairs", label: "เก้าอี้ทำฟัน", icon: Armchair },
   { value: "users", label: "ผู้ใช้และบทบาท", icon: Users },
@@ -68,6 +70,9 @@ export function SettingsPage() {
         </TabsContent>
         <TabsContent value="materials">
           <MaterialSettings data={data} setData={setData} />
+        </TabsContent>
+        <TabsContent value="consents">
+          <ConsentTemplatesTab />
         </TabsContent>
         <TabsContent value="labs">
           <LabsTab labs={data.labs} setData={setData} />

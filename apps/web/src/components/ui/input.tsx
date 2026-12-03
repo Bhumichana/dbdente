@@ -1,4 +1,4 @@
-import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import { useId, type ComponentProps, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
 import { cn } from "@/lib/cn";
 
 const FIELD =
@@ -10,7 +10,8 @@ export function Input({ className, ...p }: InputHTMLAttributes<HTMLInputElement>
   return <input className={cn(FIELD, "h-10", className)} {...p} />;
 }
 
-export function Textarea({ className, ...p }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+/** รับ ref ได้ (React 19: ref เป็น prop ปกติ) */
+export function Textarea({ className, ...p }: ComponentProps<"textarea">) {
   return <textarea className={cn(FIELD, "min-h-20 py-2 leading-relaxed", className)} {...p} />;
 }
 

@@ -43,6 +43,13 @@
       "when": 1796257409477,
       "tag": "0005_self_signup",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796258350903,
+      "tag": "0006_consent_editor_df_payouts",
+      "breakpoints": true
     }
   ]
 }

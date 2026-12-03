@@ -3,10 +3,15 @@
  * ต่อรายการในใบเสร็จ: ฐาน = ยอดสุทธิ − ค่าวัสดุ − ค่าแล็บที่ผูกกับรายการ · DF = ฐาน × % ตามหมวดหัตถการ
  * ต่อวัน: ถ้า DF รวมของวันที่เข้าเวรต่ำกว่าประกันขั้นต่ำ → จ่ายเพิ่มให้ถึงขั้นต่ำ
  * ทันตแพทย์เห็นเฉพาะของตัวเอง
+ *
+ * รอบจ่าย (รายเดือน): เดือนที่ยังไม่ปิดรอบ = คำนวณสดจากข้อมูลปัจจุบัน
+ * ปิดรอบ = เก็บตัวเลขทั้งชุดไว้ (DfPayout) → แก้กฎ/ค่าวัสดุ/ค่าแล็บภายหลังไม่กระทบ → บันทึกจ่ายแล้ว (วันที่ วิธีจ่าย)
+ * ปิดได้เมื่อจบเดือนแล้ว และใบเสร็จทุกใบของเดือนนั้นปิดยอดประจำวันแล้ว — หลังปิดยอดยกเลิกใบเสร็จไม่ได้ ตัวเลขจึงไม่มีทางเปลี่ยน
  */
 import type { Express, Response } from "express";
 import { requireRole, type AuthedRequest } from "./auth.js";
-import type { DfRule } from "./domain.js";
+import crypto from "node:crypto";
+import type { DfPayout, DfRule } from "./domain.js";
 import { audit, getDb, save } from "./store.js";
 
 const TZ = "Asia/Bangkok";
@@ -147,6 +152,61 @@ function parseRule(body: Record<string, unknown>, clinicId: string): { ok: Pick<
   return { ok: { defaultPercent, byCategory, dailyMinimum } };
 }
 
+const userName = (id?: string) => (id ? getDb().users.find((u) => u.id === id)?.name : undefined);
+const payoutOf = (clinicId: string, month: string, dentistId: string) =>
+  getDb().dfPayouts.find((p) => p.clinicId === clinicId && p.month === month && p.dentistId === dentistId);
+const payoutsIn = (clinicId: string, month: string) => getDb().dfPayouts.filter((p) => p.clinicId === clinicId && p.month === month);
+
+function payoutView(p: DfPayout) {
+  return { ...p, name: userName(p.dentistId), closedByName: userName(p.closedBy), paidByName: userName(p.paidBy) };
+}
+
+/** ข้อมูลรอบ (สถานะการจ่าย) ที่แนบไปกับสรุป DF */
+const payoutMeta = (p?: DfPayout) =>
+  p ? { id: p.id, status: p.status, closedAt: p.closedAt, closedByName: userName(p.closedBy), paidAt: p.paidAt, payMethod: p.payMethod, payRef: p.payRef, paidByName: userName(p.paidBy) } : null;
+
+/** สรุป DF ของเดือน: ถ้าปิดรอบแล้วใช้ตัวเลขที่ล็อกไว้ ไม่งั้นคำนวณสด */
+export function summaryOf(clinicId: string, month: string, dentistId: string) {
+  const p = payoutOf(clinicId, month, dentistId);
+  if (p) {
+    const { rule, revenue, materialCost, labCost, df, topUp, total, days, lines } = p;
+    return { dentistId, name: userName(dentistId), rule, revenue, materialCost, labCost, df, topUp, total, days, lines, payout: payoutMeta(p) };
+  }
+  return { ...computeDf(clinicId, month, dentistId), payout: null };
+}
+
+/** ปิดรอบได้หรือยัง: จบเดือนแล้ว + ใบเสร็จทุกใบของเดือนนั้นปิดยอดประจำวันแล้ว */
+export function periodState(clinicId: string, month: string) {
+  const thisMonth = localDate(new Date().toISOString()).slice(0, 7);
+  const unclosedReceipts = getDb().invoices.filter((i) => i.clinicId === clinicId && i.receiptNo && !i.closeId && i.paidAt && localDate(i.paidAt).startsWith(month)).length;
+  const payouts = payoutsIn(clinicId, month);
+  const pending = dentistsOf(clinicId).filter((d) => {
+    if (payouts.some((p) => p.dentistId === d.id)) return false;
+    const r = computeDf(clinicId, month, d.id);
+    return r.total > 0 || r.lines.length > 0;
+  }).length;
+  const reason =
+    month >= thisMonth
+      ? "ปิดรอบได้หลังจบเดือน"
+      : unclosedReceipts
+        ? `มีใบเสร็จ ${unclosedReceipts} ใบในเดือนนี้ที่ยังไม่ได้ปิดยอดประจำวัน — ปิดยอดที่หน้ารับชำระเงินก่อน`
+        : !pending
+          ? payouts.length
+            ? "ปิดรอบเดือนนี้ครบทุกคนแล้ว"
+            : "เดือนนี้ไม่มีค่ามือหมอให้ปิดรอบ"
+          : undefined;
+  return {
+    month,
+    canClose: !reason,
+    reason,
+    unclosedReceipts,
+    /** ทันตแพทย์ที่ยังไม่ได้ปิดรอบ (มีค่ามือหมอ) */
+    pending,
+    closed: payouts.length,
+    paid: payouts.filter((p) => p.status === "paid").length,
+  };
+}
+
 const validMonth = (m: unknown): m is string => typeof m === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(m);
 
 export function registerDfRoutes(app: Express) {
@@ -181,7 +241,7 @@ export function registerDfRoutes(app: Express) {
     res.json(summary);
   });
 
-  /** สรุป DF รายเดือน · เจ้าของเห็นทุกคน (ระบุ dentistId เพื่อดูรายเคส) · ทันตแพทย์เห็นเฉพาะตัวเอง */
+  /** สรุป DF รายเดือน · เจ้าของเห็นทุกคน (ระบุ dentistId เพื่อดูรายเคส) · ทันตแพทย์เห็นเฉพาะตัวเอง · เดือนที่ปิดรอบแล้วใช้ตัวเลขที่ล็อกไว้ */
   app.get("/api/df", requireRole("owner", "dentist"), (req: AuthedRequest, res) => {
     const clinicId = req.user!.clinicId;
     const month = req.query.month;
@@ -191,14 +251,137 @@ export function registerDfRoutes(app: Express) {
     const list = dentistsOf(clinicId)
       .filter((d) => !only || d.id === only)
       .map((d) => {
-        const r = computeDf(clinicId, month, d.id);
+        const r = summaryOf(clinicId, month, d.id);
         return only ? r : { ...r, lines: undefined };
       });
     audit({ ...ctx(req), action: "VIEW_DF", target: `${month}:${only ?? "all"}` });
-    res.json({ month, dentists: list });
+    res.json({ month, dentists: list, period: self ? undefined : periodState(clinicId, month) });
   });
 
-  /** ส่งออก CSV (เปิดใน Excel ภาษาไทยได้ — มี BOM) */
+  /** ปิดรอบเดือน: ล็อกตัวเลขของทันตแพทย์ทุกคนที่มีค่ามือหมอในเดือนนั้น (ที่ยังไม่ได้ปิด) */
+  app.post("/api/df/close", requireRole("owner"), async (req: AuthedRequest, res) => {
+    const clinicId = req.user!.clinicId;
+    const month = req.body?.month;
+    if (!validMonth(month)) return bad(res, 400, "เดือนไม่ถูกต้อง");
+    const st = periodState(clinicId, month);
+    if (!st.canClose) return bad(res, 409, st.reason!);
+    const db = getDb();
+    const now = new Date().toISOString();
+    const created: DfPayout[] = [];
+    for (const d of dentistsOf(clinicId)) {
+      if (payoutOf(clinicId, month, d.id)) continue;
+      const r = computeDf(clinicId, month, d.id);
+      if (r.total === 0 && r.lines.length === 0) continue;
+      const p: DfPayout = {
+        id: `dfp-${crypto.randomUUID().slice(0, 12)}`,
+        clinicId,
+        dentistId: d.id,
+        month,
+        status: "closed",
+        rule: { defaultPercent: r.rule.defaultPercent, byCategory: { ...r.rule.byCategory }, dailyMinimum: r.rule.dailyMinimum },
+        revenue: r.revenue,
+        materialCost: r.materialCost,
+        labCost: r.labCost,
+        df: r.df,
+        topUp: r.topUp,
+        total: r.total,
+        days: r.days,
+        lines: r.lines.map((l) => ({
+          date: l.date,
+          invoiceId: l.invoiceId,
+          receiptNo: l.receiptNo,
+          itemId: l.itemId,
+          patientId: l.patientId,
+          patientName: l.patientName,
+          name: l.name,
+          category: l.category,
+          net: l.net,
+          materialCost: l.materialCost,
+          labCost: l.labCost,
+          base: l.base,
+          percent: l.percent,
+          df: l.df,
+        })),
+        closedAt: now,
+        closedBy: req.user!.id,
+      };
+      db.dfPayouts.push(p);
+      created.push(p);
+    }
+    if (!created.length) return bad(res, 409, payoutsIn(clinicId, month).length ? "ปิดรอบเดือนนี้ครบทุกคนแล้ว" : "เดือนนี้ไม่มีค่ามือหมอให้ปิดรอบ");
+    await save();
+    audit({ ...ctx(req), action: "DF_PAYOUT", target: `${month}:close:${created.length}` });
+    res.json({ closed: created.length, period: periodState(clinicId, month) });
+  });
+
+  const payoutFor = (req: AuthedRequest, res: Response) => {
+    const p = getDb().dfPayouts.find((x) => x.id === req.params.id && x.clinicId === req.user!.clinicId);
+    if (!p || (req.user!.role === "dentist" && p.dentistId !== req.user!.id)) return bad(res, 404, "ไม่พบรอบจ่าย"), undefined;
+    return p;
+  };
+
+  /** รอบจ่ายย้อนหลัง (ไม่มีรายเคส) · ?year=YYYY */
+  app.get("/api/df/payouts", requireRole("owner", "dentist"), (req: AuthedRequest, res) => {
+    const year = String(req.query.year ?? "");
+    const self = req.user!.role === "dentist";
+    const list = getDb()
+      .dfPayouts.filter((p) => p.clinicId === req.user!.clinicId && (!self || p.dentistId === req.user!.id) && (!/^\d{4}$/.test(year) || p.month.startsWith(`${year}-`)))
+      .sort((a, b) => b.month.localeCompare(a.month))
+      .map((p) => ({ ...payoutView(p), lines: undefined, days: undefined }));
+    res.json(list);
+  });
+
+  /** ใบสรุปค่ามือหมอ (พิมพ์ให้ทันตแพทย์) */
+  app.get("/api/df/payouts/:id", requireRole("owner", "dentist"), (req: AuthedRequest, res) => {
+    const p = payoutFor(req, res);
+    if (!p) return;
+    const clinic = getDb().clinics.find((c) => c.id === p.clinicId)!;
+    audit({ ...ctx(req), action: "VIEW_DF", target: `${p.month}:${p.dentistId}:slip` });
+    res.json({ ...payoutView(p), clinic: { name: clinic.name, address: clinic.address, taxId: clinic.taxId, phone: clinic.phone } });
+  });
+
+  app.post("/api/df/payouts/:id/pay", requireRole("owner"), async (req: AuthedRequest, res) => {
+    const p = payoutFor(req, res);
+    if (!p) return;
+    if (p.status === "paid") return bad(res, 409, "บันทึกจ่ายไปแล้ว");
+    const paidAt = String(req.body?.paidAt ?? "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(paidAt) || Number.isNaN(Date.parse(paidAt)) || paidAt > localDate(new Date().toISOString())) return bad(res, 400, "วันที่จ่ายไม่ถูกต้อง (ห้ามเป็นวันในอนาคต)");
+    if (paidAt < `${p.month}-01`) return bad(res, 400, "วันที่จ่ายต้องไม่ก่อนเดือนของรอบ");
+    const method = req.body?.method;
+    if (method !== "cash" && method !== "transfer") return bad(res, 400, "เลือกวิธีจ่าย");
+    const ref = String(req.body?.ref ?? "").trim().slice(0, 100) || undefined;
+    const note = String(req.body?.note ?? "").trim().slice(0, 500) || undefined;
+    Object.assign(p, { status: "paid", paidAt, paidBy: req.user!.id, payMethod: method, payRef: ref, note });
+    await save();
+    audit({ ...ctx(req), action: "DF_PAYOUT", target: `${p.month}:${p.dentistId}:pay:${p.total}:${method}` });
+    res.json(payoutView(p));
+  });
+
+  /** บันทึกจ่ายผิด → ยกเลิกการบันทึกจ่าย (ตัวเลขยังล็อกอยู่) */
+  app.post("/api/df/payouts/:id/unpay", requireRole("owner"), async (req: AuthedRequest, res) => {
+    const p = payoutFor(req, res);
+    if (!p) return;
+    if (p.status !== "paid") return bad(res, 409, "ยังไม่ได้บันทึกจ่าย");
+    const was = `${p.paidAt}:${p.payMethod}`;
+    Object.assign(p, { status: "closed", paidAt: undefined, paidBy: undefined, payMethod: undefined, payRef: undefined, note: undefined });
+    await save();
+    audit({ ...ctx(req), action: "DF_PAYOUT", target: `${p.month}:${p.dentistId}:unpay:${was}` });
+    res.json(payoutView(p));
+  });
+
+  /** เปิดรอบใหม่ (เช่น ลืมผูกค่าแล็บ) → กลับไปคำนวณสด · ทำได้เฉพาะที่ยังไม่บันทึกจ่าย */
+  app.post("/api/df/payouts/:id/reopen", requireRole("owner"), async (req: AuthedRequest, res) => {
+    const p = payoutFor(req, res);
+    if (!p) return;
+    if (p.status === "paid") return bad(res, 409, "บันทึกจ่ายแล้ว — ยกเลิกการบันทึกจ่ายก่อน");
+    const db = getDb();
+    db.dfPayouts = db.dfPayouts.filter((x) => x.id !== p.id);
+    await save();
+    audit({ ...ctx(req), action: "DF_PAYOUT", target: `${p.month}:${p.dentistId}:reopen:${p.total}` });
+    res.json({ ok: true });
+  });
+
+  /** ส่งออก CSV (เปิดใน Excel ภาษาไทยได้ — มี BOM) · เดือนที่ปิดรอบแล้วใช้ตัวเลขที่ล็อกไว้ */
   app.get("/api/df/export", requireRole("owner", "dentist"), (req: AuthedRequest, res) => {
     const clinicId = req.user!.clinicId;
     const month = req.query.month;
@@ -206,17 +389,18 @@ export function registerDfRoutes(app: Express) {
     const only = req.user!.role === "dentist" ? req.user!.id : (req.query.dentistId as string | undefined);
     const baht = (s: number) => (s / 100).toFixed(2);
     const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const rows = [["วันที่", "ทันตแพทย์", "ใบเสร็จ", "คนไข้", "รายการ", "หมวด", "ยอดสุทธิ", "ค่าวัสดุ", "ค่าแล็บ", "ฐานคำนวณ", "%", "DF"]];
+    const rows = [["วันที่", "ทันตแพทย์", "ใบเสร็จ", "คนไข้", "รายการ", "หมวด", "ยอดสุทธิ", "ค่าวัสดุ", "ค่าแล็บ", "ฐานคำนวณ", "%", "DF", "สถานะรอบ"]];
     for (const d of dentistsOf(clinicId).filter((x) => !only || x.id === only)) {
-      const r = computeDf(clinicId, month, d.id);
-      for (const l of r.lines)
-        rows.push([l.date, d.name, l.receiptNo ?? "", l.patientName ?? "", l.name, l.category, baht(l.net), baht(l.materialCost), baht(l.labCost), baht(l.base), String(l.percent), baht(l.df)]);
+      const r = summaryOf(clinicId, month, d.id);
+      const status = r.payout ? (r.payout.status === "paid" ? `จ่ายแล้ว ${r.payout.paidAt}` : "ปิดรอบแล้ว") : "ยังไม่ปิดรอบ";
+      for (const l of r.lines ?? [])
+        rows.push([l.date, d.name, l.receiptNo ?? "", l.patientName ?? "", l.name, l.category, baht(l.net), baht(l.materialCost), baht(l.labCost), baht(l.base), String(l.percent), baht(l.df), status]);
       for (const day of r.days.filter((x) => x.topUp > 0))
-        rows.push([day.date, d.name, "", "", "ประกันรายได้ขั้นต่ำ (จ่ายเพิ่ม)", "", "", "", "", "", "", baht(day.topUp)]);
+        rows.push([day.date, d.name, "", "", "ประกันรายได้ขั้นต่ำ (จ่ายเพิ่ม)", "", "", "", "", "", "", baht(day.topUp), status]);
     }
     audit({ ...ctx(req), action: "VIEW_DF", target: `${month}:${only ?? "all"}:csv` });
     res.setHeader("Content-Type", "text/csv; charset=utf-8");
     res.setHeader("Content-Disposition", `attachment; filename="df-${month}.csv"`);
-    res.send("﻿" + rows.map((r) => r.map(esc).join(",")).join("\r\n"));
+    res.send("\uFEFF" + rows.map((r) => r.map(esc).join(",")).join("\r\n"));
   });
 }

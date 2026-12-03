@@ -287,6 +287,9 @@ export const consentTemplates = pgTable("consent_templates", {
   title: text("title").notNull(),
   body: json("body").$type<string[]>().notNull(),
   checks: json("checks").$type<D.ConsentCheck[]>().notNull(),
+  active: boolean("active"),
+  updatedAt: isoTs("updated_at"),
+  updatedBy: text("updated_by"),
 }, (t) => [index().on(t.clinicId)]);
 
 export const consents = pgTable("consents", {
@@ -322,6 +325,33 @@ export const dfRules = pgTable("df_rules", {
   updatedAt: isoTs("updated_at").notNull(),
   updatedBy: text("updated_by").notNull(),
 }, (t) => [primaryKey({ columns: [t.clinicId, t.dentistId] })]);
+
+export const dfPayouts = pgTable("df_payouts", {
+  seq: seq(),
+  id: text("id").primaryKey(),
+  clinicId: clinicId(),
+  dentistId: text("dentist_id")
+    .notNull()
+    .references(() => users.id),
+  month: text("month").notNull(),
+  status: text("status").$type<D.DfPayout["status"]>().notNull(),
+  rule: jsonb("rule").$type<D.DfPayout["rule"]>().notNull(),
+  revenue: money("revenue").notNull(),
+  materialCost: money("material_cost").notNull(),
+  labCost: money("lab_cost").notNull(),
+  df: money("df").notNull(),
+  topUp: money("top_up").notNull(),
+  total: money("total").notNull(),
+  days: jsonb("days").$type<D.DfPayout["days"]>().notNull(),
+  lines: jsonb("lines").$type<D.DfPayoutLine[]>().notNull(),
+  closedAt: isoTs("closed_at").notNull(),
+  closedBy: text("closed_by").notNull(),
+  paidAt: day("paid_at"),
+  paidBy: text("paid_by"),
+  payMethod: text("pay_method").$type<D.DfPayout["payMethod"]>(),
+  payRef: text("pay_ref"),
+  note: text("note"),
+}, (t) => [uniqueIndex().on(t.clinicId, t.dentistId, t.month)]);
 
 export const plans = pgTable("installment_plans", {
   seq: seq(),
@@ -462,7 +492,7 @@ type Cols<T extends { $inferSelect: object }> = keyof T["$inferSelect"];
 type Covers<Dom, Tbl extends { $inferSelect: object }> = Exclude<keyof Dom, Cols<Tbl>> extends never ? true : Exclude<keyof Dom, Cols<Tbl>>;
 const covered: {
   [K in keyof typeof checks]: (typeof checks)[K]; // ถ้าขาดคอลัมน์ จะ error ว่า true ใส่ในชื่อฟิลด์ที่ขาดไม่ได้
-} = { clinics: true, users: true, credentials: true, passwordResets: true, signups: true, patients: true, toothRecords: true, imageLinks: true, notes: true, chairs: true, appointments: true, procedures: true, invoices: true, closes: true, consentTemplates: true, consents: true, dfRules: true, plans: true, labs: true, labCases: true, stockItems: true, stockMoves: true, bridges: true, bridgeFiles: true, auditLog: true };
+} = { clinics: true, users: true, credentials: true, passwordResets: true, signups: true, patients: true, toothRecords: true, imageLinks: true, notes: true, chairs: true, appointments: true, procedures: true, invoices: true, closes: true, consentTemplates: true, consents: true, dfRules: true, dfPayouts: true, plans: true, labs: true, labCases: true, stockItems: true, stockMoves: true, bridges: true, bridgeFiles: true, auditLog: true };
 declare const checks: {
   clinics: Covers<D.Clinic, typeof clinics>;
   users: Covers<D.User, typeof users>;
@@ -481,6 +511,7 @@ declare const checks: {
   consentTemplates: Covers<D.ConsentTemplate, typeof consentTemplates>;
   consents: Covers<D.Consent, typeof consents>;
   dfRules: Covers<D.DfRule, typeof dfRules>;
+  dfPayouts: Covers<D.DfPayout, typeof dfPayouts>;
   plans: Covers<D.InstallmentPlan, typeof plans>;
   labs: Covers<D.Lab, typeof labs>;
   labCases: Covers<D.LabCase, typeof labCases>;

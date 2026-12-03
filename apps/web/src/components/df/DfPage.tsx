@@ -1,10 +1,11 @@
 "use client";
 
-import { Download, Settings2 } from "lucide-react";
+import { Banknote, Download, Lock, LockOpen, Printer, Settings2, Undo2 } from "lucide-react";
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { MoneyInput } from "@/components/billing/inputs";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClass } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Alert, EmptyState, Skeleton } from "@/components/ui/feedback";
@@ -15,7 +16,7 @@ import { cn } from "@/lib/cn";
 import { thaiDate, todayTH } from "@/lib/format";
 import { baht } from "@/lib/money";
 import { useRole } from "@/lib/session";
-import type { DfRule, DfSummary } from "@/lib/types";
+import { DF_PAY_METHOD, type DfPayMethod, type DfPayoutMeta, type DfPeriod, type DfRule, type DfSummary } from "@/lib/types";
 
 const monthLabel = (m: string) => thaiDate(`${m}-01`, { month: "long", year: "numeric" });
 
@@ -28,19 +29,38 @@ export function DfPage() {
   const [selected, setSelected] = useState<string | null>(null);
   const [detail, setDetail] = useState<DfSummary | null>(null);
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [period, setPeriod] = useState<DfPeriod | null>(null);
+  const [closeOpen, setCloseOpen] = useState(false);
 
-  const load = useCallback(() => {
-    api<{ dentists: DfSummary[] }>(`/api/df?month=${month}`).then((r) => setList(r.dentists));
-  }, [month]);
+  // เพิ่มค่าเพื่อโหลดใหม่ (หลังปิดรอบ/บันทึกจ่าย/แก้กฎ)
+  const [tick, setTick] = useState(0);
+  const load = useCallback(() => setTick((t) => t + 1), []);
+  const reload = useCallback(() => {
+    setDetail(null);
+    setTick((t) => t + 1);
+  }, []);
+  // เปลี่ยนเดือนเร็วๆ: คำตอบของเดือนก่อนที่มาถึงทีหลังต้องไม่ทับเดือนที่เลือกอยู่
   useEffect(() => {
-    load();
-  }, [load]);
+    let alive = true;
+    api<{ dentists: DfSummary[]; period?: DfPeriod }>(`/api/df?month=${month}`).then((r) => {
+      if (!alive) return;
+      setList(r.dentists);
+      setPeriod(r.period ?? null);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [month, tick]);
   // ทันตแพทย์: รายละเอียดของตัวเองมาในคำขอเดียว · เจ้าของ: โหลดเมื่อเลือกทันตแพทย์
   const shownId = owner ? selected : (list?.[0]?.dentistId ?? null);
   useEffect(() => {
     if (!owner || !selected) return;
-    api<{ dentists: DfSummary[] }>(`/api/df?month=${month}&dentistId=${selected}`).then((r) => setDetail(r.dentists[0]));
-  }, [owner, selected, month]);
+    let alive = true;
+    api<{ dentists: DfSummary[] }>(`/api/df?month=${month}&dentistId=${selected}`).then((r) => alive && setDetail(r.dentists[0]));
+    return () => {
+      alive = false;
+    };
+  }, [owner, selected, month, tick]);
   const current = owner ? (detail?.dentistId === selected ? detail : null) : (list?.[0] ?? null);
 
   async function exportCsv() {
@@ -57,7 +77,19 @@ export function DfPage() {
     <div className="mx-auto grid max-w-6xl gap-5 p-4 sm:p-6">
       <div className="flex flex-wrap items-end gap-3">
         <Field label="เดือน" className="w-44">
-          {(p) => <Input {...p} type="month" value={month} max={todayTH().slice(0, 7)} onChange={(e) => e.target.value && setMonth(e.target.value)} />}
+          {(p) => (
+            <Input
+              {...p}
+              type="month"
+              value={month}
+              max={todayTH().slice(0, 7)}
+              onChange={(e) => {
+                if (!e.target.value) return;
+                setMonth(e.target.value);
+                setDetail(null); // รายละเอียดของเดือนเดิมไม่ค้าง
+              }}
+            />
+          )}
         </Field>
         <p className="flex-1 pb-2 text-sm text-ink-500">
           คิดจากใบเสร็จที่ชำระแล้วใน{monthLabel(month)} · ฐาน = ยอดสุทธิ − ค่าวัสดุ − ค่าแล็บที่ผูกกับรายการ
@@ -76,6 +108,8 @@ export function DfPage() {
 
       {!list && <Skeleton className="h-40" />}
 
+      {owner && period && <PeriodBar period={period} onClose={() => setCloseOpen(true)} />}
+
       {owner && list && (
         <div className="overflow-x-auto rounded-xl border border-ink-200 bg-white">
           <table className="w-full min-w-[760px] text-sm">
@@ -88,6 +122,7 @@ export function DfPage() {
                 <th className="px-4 py-2.5 text-right font-medium">DF ตาม %</th>
                 <th className="px-4 py-2.5 text-right font-medium">ประกันขั้นต่ำ (จ่ายเพิ่ม)</th>
                 <th className="px-4 py-2.5 text-right font-medium">รวมจ่าย</th>
+                <th className="px-4 py-2.5 font-medium">สถานะ</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-ink-100">
@@ -107,6 +142,9 @@ export function DfPage() {
                   <td className="px-4 py-2.5 text-right font-mono">{baht(d.df)}</td>
                   <td className="px-4 py-2.5 text-right font-mono">{d.topUp ? baht(d.topUp) : "—"}</td>
                   <td className="px-4 py-2.5 text-right font-mono font-semibold text-navy-900">{baht(d.total)}</td>
+                  <td className="px-4 py-2.5">
+                    <PayoutBadge payout={d.payout} />
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -119,6 +157,7 @@ export function DfPage() {
                 <td className="px-4 py-2.5 text-right font-mono">{baht(sum("df"))}</td>
                 <td className="px-4 py-2.5 text-right font-mono">{baht(sum("topUp"))}</td>
                 <td className="px-4 py-2.5 text-right font-mono font-semibold text-navy-900">{baht(sum("total"))}</td>
+                <td />
               </tr>
             </tfoot>
           </table>
@@ -127,7 +166,7 @@ export function DfPage() {
       {owner && list && !selected && <p className="text-sm text-ink-500">แตะชื่อทันตแพทย์เพื่อดูรายวันและรายเคส</p>}
 
       {shownId && !current && <Skeleton className="h-64" />}
-      {current && <DfDetail d={current} self={!owner} />}
+      {current && <DfDetail d={current} self={!owner} onChanged={reload} />}
 
       <Dialog open={rulesOpen} onOpenChange={setRulesOpen}>
         {rulesOpen && (
@@ -140,14 +179,27 @@ export function DfPage() {
           />
         )}
       </Dialog>
+
+      <Dialog open={closeOpen} onOpenChange={setCloseOpen}>
+        {closeOpen && period && (
+          <CloseDialog
+            period={period}
+            onDone={() => {
+              setCloseOpen(false);
+              reload();
+            }}
+          />
+        )}
+      </Dialog>
     </div>
   );
 }
 
-function DfDetail({ d, self }: { d: DfSummary; self: boolean }) {
+function DfDetail({ d, self, onChanged }: { d: DfSummary; self: boolean; onChanged: () => void }) {
   const lines = d.lines ?? [];
   return (
     <div className="grid gap-4">
+      <PayoutPanel d={d} owner={!self} onChanged={onChanged} />
       {self && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Stat label="รายได้จากเคสของฉัน" value={baht(d.revenue)} />
@@ -387,6 +439,210 @@ function RulesDialog({ month, onSaved }: { month: string; onSaved: () => void })
           </Button>
         </div>
       </div>
+    </DialogContent>
+  );
+}
+
+// ---------- รอบจ่าย ----------
+
+function PayoutBadge({ payout }: { payout?: DfPayoutMeta | null }) {
+  if (!payout) return <Badge>ยังไม่ปิดรอบ</Badge>;
+  if (payout.status === "closed") return <Badge tone="warning">ปิดรอบแล้ว รอจ่าย</Badge>;
+  return <Badge tone="success">จ่ายแล้ว {thaiDate(payout.paidAt!, { day: "numeric", month: "short" })}</Badge>;
+}
+
+/** แถบสถานะรอบของเดือน + ปุ่มปิดรอบ (เจ้าของ) */
+function PeriodBar({ period, onClose }: { period: DfPeriod; onClose: () => void }) {
+  const allClosed = period.closed > 0 && period.pending === 0;
+  return (
+    <div className={cn("flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3 text-sm", allClosed ? "border-teal-200 bg-teal-50/60" : "border-ink-200 bg-white")}>
+      {allClosed ? <Lock className="size-4 text-teal-700" /> : <LockOpen className="size-4 text-ink-500" />}
+      <div className="min-w-0 flex-1">
+        {allClosed ? (
+          <p className="text-ink-800">
+            ปิดรอบ{monthLabel(period.month)} แล้ว · ตัวเลขถูกล็อก แก้กฎหรือค่าวัสดุภายหลังไม่กระทบ · จ่ายแล้ว {period.paid}/{period.closed} คน
+          </p>
+        ) : (
+          <>
+            <p className="text-ink-800">
+              {period.closed ? `ปิดรอบแล้ว ${period.closed} คน · ` : ""}ยังไม่ปิดรอบ{period.pending ? ` ${period.pending} คน` : ""} — ตัวเลขยังคำนวณสดและเปลี่ยนได้
+            </p>
+            {!period.canClose && period.reason && <p className="text-xs text-ink-500">{period.reason}</p>}
+          </>
+        )}
+      </div>
+      {!allClosed && (
+        <Button onClick={onClose} disabled={!period.canClose}>
+          <Lock />
+          ปิดรอบเดือนนี้
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function CloseDialog({ period, onDone }: { period: DfPeriod; onDone: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <DialogContent title={`ปิดรอบค่ามือหมอ ${monthLabel(period.month)}`}>
+      <div className="grid gap-4 p-5">
+        <ul className="list-disc space-y-1 pl-5 text-sm text-ink-700">
+          <li>ล็อกตัวเลขของทันตแพทย์ {period.pending} คน ตามกฎและข้อมูล ณ ตอนนี้</li>
+          <li>หลังปิดรอบ แก้กฎ DF ค่าวัสดุ หรือค่าแล็บ จะไม่เปลี่ยนยอดของเดือนนี้</li>
+          <li>ถ้าปิดผิด เปิดรอบใหม่ได้ทีละคน ตราบใดที่ยังไม่บันทึกจ่าย</li>
+        </ul>
+        {error && <Alert>{error}</Alert>}
+        <div className="flex justify-end gap-2">
+          <Button
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              setError(null);
+              try {
+                const r = await api<{ closed: number }>("/api/df/close", { method: "POST", body: JSON.stringify({ month: period.month }) });
+                toast(`ปิดรอบแล้ว ${r.closed} คน`);
+                onDone();
+              } catch (e) {
+                setError((e as ApiError).message);
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            <Lock />
+            {busy ? "กำลังปิดรอบ…" : "ยืนยันปิดรอบ"}
+          </Button>
+        </div>
+      </div>
+    </DialogContent>
+  );
+}
+
+/** สถานะรอบของทันตแพทย์ 1 คน + บันทึกจ่าย / พิมพ์ใบสรุป / เปิดรอบใหม่ */
+function PayoutPanel({ d, owner, onChanged }: { d: DfSummary; owner: boolean; onChanged: () => void }) {
+  const p = d.payout;
+  const [payOpen, setPayOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  if (!p) return owner ? null : <Alert tone="info">ยังไม่ปิดรอบ — ตัวเลขอาจเปลี่ยนได้จนกว่าเจ้าของคลินิกจะปิดรอบเดือนนี้</Alert>;
+
+  async function act(path: "unpay" | "reopen", message: string) {
+    setBusy(true);
+    try {
+      await api(`/api/df/payouts/${p!.id}/${path}`, { method: "POST", body: "{}" });
+      toast(message);
+      onChanged();
+    } catch (e) {
+      toast((e as ApiError).message, "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className={cn("flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3 text-sm", p.status === "paid" ? "border-teal-200 bg-teal-50/60" : "border-warning/30 bg-warning-soft/60")}>
+      {p.status === "paid" ? <Banknote className="size-4 text-teal-700" /> : <Lock className="size-4 text-warning" />}
+      <p className="min-w-0 flex-1 text-ink-800">
+        {p.status === "paid" ? (
+          <>
+            จ่ายแล้ว <b className="font-mono">฿{baht(d.total)}</b> เมื่อ {thaiDate(p.paidAt!)} · {DF_PAY_METHOD[p.payMethod!]}
+            {p.payRef ? ` (${p.payRef})` : ""}
+            {p.paidByName ? ` · บันทึกโดย ${p.paidByName}` : ""}
+          </>
+        ) : (
+          <>
+            ปิดรอบแล้ว รอจ่าย <b className="font-mono">฿{baht(d.total)}</b> · ปิดเมื่อ {thaiDate(p.closedAt.slice(0, 10))}
+            {p.closedByName ? ` โดย ${p.closedByName}` : ""}
+          </>
+        )}
+      </p>
+      <Link href={`/df/payouts/${p.id}`} className={buttonClass("secondary", "sm")}>
+        <Printer />
+        ใบสรุปค่ามือหมอ
+      </Link>
+      {owner && p.status === "closed" && (
+        <>
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => act("reopen", "เปิดรอบใหม่แล้ว — ตัวเลขกลับไปคำนวณสด")}>
+            <LockOpen />
+            เปิดรอบใหม่
+          </Button>
+          <Button size="sm" disabled={busy} onClick={() => setPayOpen(true)}>
+            <Banknote />
+            บันทึกจ่าย
+          </Button>
+        </>
+      )}
+      {owner && p.status === "paid" && (
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => act("unpay", "ยกเลิกการบันทึกจ่ายแล้ว")}>
+          <Undo2 />
+          ยกเลิกการบันทึกจ่าย
+        </Button>
+      )}
+      <Dialog open={payOpen} onOpenChange={setPayOpen}>
+        {payOpen && (
+          <PayDialog
+            id={p.id}
+            name={d.name}
+            total={d.total}
+            onDone={() => {
+              setPayOpen(false);
+              onChanged();
+            }}
+          />
+        )}
+      </Dialog>
+    </div>
+  );
+}
+
+function PayDialog({ id, name, total, onDone }: { id: string; name?: string; total: number; onDone: () => void }) {
+  const [form, setForm] = useState<{ paidAt: string; method: DfPayMethod; ref: string; note: string }>({ paidAt: todayTH(), method: "transfer", ref: "", note: "" });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <DialogContent title="บันทึกจ่ายค่ามือหมอ" description={`${name ?? ""} · ฿${baht(total)}`}>
+      <form
+        className="grid gap-4 p-5"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setBusy(true);
+          setError(null);
+          try {
+            await api(`/api/df/payouts/${id}/pay`, { method: "POST", body: JSON.stringify(form) });
+            toast("บันทึกจ่ายแล้ว");
+            onDone();
+          } catch (err) {
+            setError((err as ApiError).message);
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="วันที่จ่าย">{(p) => <Input {...p} type="date" value={form.paidAt} max={todayTH()} onChange={(e) => setForm({ ...form, paidAt: e.target.value })} />}</Field>
+          <Field label="วิธีจ่าย">
+            {(p) => (
+              <Select {...p} value={form.method} onChange={(e) => setForm({ ...form, method: e.target.value as DfPayMethod })}>
+                {Object.entries(DF_PAY_METHOD).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+        </div>
+        <Field label="เลขอ้างอิง (ไม่บังคับ)" hint="เช่น เลขรายการโอน">
+          {(p) => <Input {...p} value={form.ref} onChange={(e) => setForm({ ...form, ref: e.target.value })} maxLength={100} />}
+        </Field>
+        <Field label="หมายเหตุ (ไม่บังคับ)">{(p) => <Input {...p} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} maxLength={500} />}</Field>
+        {error && <Alert>{error}</Alert>}
+        <div className="flex justify-end">
+          <Button type="submit" disabled={busy || !form.paidAt}>
+            {busy ? "กำลังบันทึก…" : "บันทึกจ่าย"}
+          </Button>
+        </div>
+      </form>
     </DialogContent>
   );
 }

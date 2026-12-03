@@ -180,6 +180,7 @@ export interface AuditEntry {
     | "CANCEL_CONSENT"
     | "KIOSK_UNLOCK"
     | "DF_RULE"
+    | "DF_PAYOUT"
     | "VIEW_DF"
     | "CREATE_PLAN"
     | "CANCEL_PLAN"
@@ -357,6 +358,10 @@ export interface ConsentTemplate {
   /** ย่อหน้า ใส่ตัวแปร {patient} {procedure} {teeth} {dentist} {clinic} ได้ */
   body: string[];
   checks: ConsentCheck[];
+  /** false = ปิดใช้งาน (ไม่ลบ เพราะเอกสารที่ออกไปแล้วอ้างถึง) */
+  active?: boolean;
+  updatedAt?: string;
+  updatedBy?: string;
 }
 
 /** เอกสารยินยอม: เก็บข้อความที่คนไข้เห็นจริงไว้ทั้งชุด (snapshot) แก้เทมเพลตภายหลังไม่กระทบฉบับที่เซ็นแล้ว */
@@ -397,6 +402,54 @@ export interface DfRule {
   dailyMinimum: number;
   updatedAt: string;
   updatedBy: string;
+}
+
+/** รายการในรอบ DF ที่ปิดแล้ว (เก็บตัวเลข ณ ตอนปิด) */
+export interface DfPayoutLine {
+  date: string;
+  invoiceId: string;
+  receiptNo?: string;
+  itemId: string;
+  patientId: string;
+  patientName?: string;
+  name: string;
+  category: string;
+  net: number;
+  materialCost: number;
+  labCost: number;
+  base: number;
+  percent: number;
+  df: number;
+}
+
+/**
+ * รอบจ่ายค่ามือหมอรายเดือน: ปิดรอบ = ล็อกตัวเลข (แก้กฎ/ค่าวัสดุ/ค่าแล็บทีหลังไม่กระทบ) → บันทึกจ่ายแล้ว
+ * ปิดรอบได้เมื่อจบเดือนแล้ว และใบเสร็จทุกใบในเดือนนั้นถูกปิดยอดประจำวันแล้ว (ยกเลิกใบเสร็จไม่ได้อีก ตัวเลขจึงไม่เปลี่ยน)
+ */
+export interface DfPayout {
+  id: string;
+  clinicId: string;
+  dentistId: string;
+  /** YYYY-MM */
+  month: string;
+  status: "closed" | "paid";
+  rule: Pick<DfRule, "defaultPercent" | "byCategory" | "dailyMinimum">;
+  revenue: number;
+  materialCost: number;
+  labCost: number;
+  df: number;
+  topUp: number;
+  total: number;
+  days: { date: string; revenue: number; df: number; topUp: number }[];
+  lines: DfPayoutLine[];
+  closedAt: string;
+  closedBy: string;
+  /** YYYY-MM-DD */
+  paidAt?: string;
+  paidBy?: string;
+  payMethod?: "cash" | "transfer";
+  payRef?: string;
+  note?: string;
 }
 
 /** แผนผ่อนชำระ (จัดฟัน / รากเทียม) — ตารางงวดคำนวณจากค่าในแผน */
@@ -576,6 +629,7 @@ export interface Db {
   consentTemplates: ConsentTemplate[];
   consents: Consent[];
   dfRules: DfRule[];
+  dfPayouts: DfPayout[];
   plans: InstallmentPlan[];
   labs: Lab[];
   labCases: LabCase[];

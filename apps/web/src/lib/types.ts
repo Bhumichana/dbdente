@@ -239,6 +239,13 @@ export interface ConsentTemplate {
   title: string;
   body: string[];
   checks: ConsentCheck[];
+  active?: boolean;
+}
+/** เทมเพลตในหน้าตั้งค่า (มีจำนวนเอกสารที่ออกไปแล้ว) */
+export interface SettingsConsentTemplate extends ConsentTemplate {
+  used: number;
+  updatedAt?: string;
+  updatedByName?: string;
 }
 export type ConsentStatus = "pending" | "signed" | "cancelled";
 export const CONSENT_STATUS: Record<ConsentStatus, { label: string; tone: "warning" | "success" | "neutral" }> = {
@@ -345,6 +352,45 @@ export interface DfSummary {
   total: number;
   days: { date: string; revenue: number; df: number; topUp: number }[];
   lines?: DfLine[];
+  /** null = ยังไม่ปิดรอบ (ตัวเลขคำนวณสด) */
+  payout?: DfPayoutMeta | null;
+}
+
+export type DfPayMethod = "cash" | "transfer";
+export const DF_PAY_METHOD: Record<DfPayMethod, string> = { cash: "เงินสด", transfer: "โอนเงิน" };
+export interface DfPayoutMeta {
+  id: string;
+  status: "closed" | "paid";
+  closedAt: string;
+  closedByName?: string;
+  paidAt?: string;
+  payMethod?: DfPayMethod;
+  payRef?: string;
+  paidByName?: string;
+}
+/** สถานะการปิดรอบของเดือน (เจ้าของ) */
+export interface DfPeriod {
+  month: string;
+  canClose: boolean;
+  reason?: string;
+  unclosedReceipts: number;
+  pending: number;
+  closed: number;
+  paid: number;
+}
+/** รอบจ่ายที่ปิดแล้ว (ใบสรุปค่ามือหมอ) */
+export interface DfPayout extends Omit<DfSummary, "payout"> {
+  id: string;
+  month: string;
+  status: "closed" | "paid";
+  closedAt: string;
+  closedByName?: string;
+  paidAt?: string;
+  paidByName?: string;
+  payMethod?: DfPayMethod;
+  payRef?: string;
+  note?: string;
+  clinic?: { name: string; address?: string; taxId?: string; phone?: string };
 }
 
 export type LabStatus = "sent" | "received" | "fitted" | "remake" | "cancelled";

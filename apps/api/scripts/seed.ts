@@ -168,6 +168,7 @@ const db: Db = {
   consentTemplates: [],
   consents: [],
   dfRules: [],
+  dfPayouts: [],
   plans: [],
   labs: [],
   labCases: [],
