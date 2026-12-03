@@ -31,7 +31,9 @@ import {
   verifyPassword,
   verifyTotp,
 } from "./security.js";
-import { audit, getDb, save } from "./store.js";
+import { eq } from "drizzle-orm";
+import * as schema from "./db/schema.js";
+import { allClinicIds, audit, clinicIdByCode, clinicIdOfUser, clinicScope, getDb, save, system, withClinic } from "./store.js";
 
 const MAX_FAILS = 5;
 const LOCK_MS = 15 * 60_000;
@@ -73,8 +75,32 @@ async function recordFailure(user: User, c: Credential, req: Request, what: stri
 // ---------- challenge ระหว่างขั้นตอนเข้าระบบ ----------
 
 function challengeFor(user: User, c: Credential, done: Step[]) {
-  return jwt.sign({ sub: user.id, tv: c.tokenVersion, typ: "challenge", done }, config.jwtSecret, { expiresIn: "10m" });
+  return jwt.sign({ sub: user.id, cid: user.clinicId, tv: c.tokenVersion, typ: "challenge", done }, config.jwtSecret, { expiresIn: "10m" });
 }
+
+// ---------- หาคลินิกของคำขอ (ก่อนเข้าระบบ) ----------
+
+/** จากรหัสคลินิกที่กรอก */
+const byClinicCode = clinicScope((req) => clinicIdByCode(String(req.body?.clinicCode ?? "")));
+/** จาก challenge ระหว่างขั้นตอนเข้าระบบ (ตรวจลายเซ็นแล้ว · ปลอม/หมดอายุ = บริบทว่าง → readChallenge ตอบ 401) */
+const byChallenge = clinicScope((req) => {
+  try {
+    const p = jwt.verify(String(req.body?.challenge ?? ""), config.jwtSecret) as { sub: string; cid?: string; typ: string };
+    if (p.typ !== "challenge") return undefined;
+    return p.cid ?? clinicIdOfUser(p.sub);
+  } catch {
+    return undefined;
+  }
+});
+/** จากลิงก์ตั้งรหัสผ่านใหม่ */
+const byResetToken = clinicScope(async (req) => {
+  const r = await system()
+    .select({ clinicId: schema.passwordResets.clinicId })
+    .from(schema.passwordResets)
+    .where(eq(schema.passwordResets.tokenHash, sha256(String(req.body?.token ?? ""))))
+    .limit(1);
+  return r[0]?.clinicId;
+});
 
 function readChallenge(req: Request, res: Response): { user: User; cred: Credential; done: Step[] } | null {
   try {
@@ -164,7 +190,7 @@ export function registerAccountRoutes(app: Express) {
     res.json({ demoMode: config.demoMode, signupEnabled: config.signup.enabled, trialDays: config.signup.trialDays });
   });
 
-  app.post("/api/auth/login", async (req, res) => {
+  app.post("/api/auth/login", byClinicCode, async (req, res) => {
     if (tooMany(req, res, "login", 30, 10 * 60_000)) return;
     const code = String(req.body?.clinicCode ?? "").trim().toUpperCase();
     const username = String(req.body?.username ?? "").trim().toLowerCase();
@@ -183,7 +209,7 @@ export function registerAccountRoutes(app: Express) {
     await nextStep(req, res, user, cred, ["password"]);
   });
 
-  app.post("/api/auth/mfa", async (req, res) => {
+  app.post("/api/auth/mfa", byChallenge, async (req, res) => {
     if (tooMany(req, res, "mfa", 30, 10 * 60_000)) return;
     const ch = readChallenge(req, res);
     if (!ch) return;
@@ -196,7 +222,7 @@ export function registerAccountRoutes(app: Express) {
     await nextStep(req, res, ch.user, ch.cred, [...ch.done, "mfa"], how === "recovery" ? { recoveryCodesLeft: ch.cred.recoveryCodes?.length ?? 0 } : {});
   });
 
-  app.post("/api/auth/change-password", async (req, res) => {
+  app.post("/api/auth/change-password", byChallenge, async (req, res) => {
     const ch = readChallenge(req, res);
     if (!ch) return;
     if (ch.cred.mfaSecret && !ch.done.includes("mfa")) return bad(res, 400, "ยืนยัน MFA ก่อน");
@@ -209,14 +235,14 @@ export function registerAccountRoutes(app: Express) {
     await nextStep(req, res, ch.user, ch.cred, ch.done);
   });
 
-  app.post("/api/auth/mfa-setup", async (req, res) => {
+  app.post("/api/auth/mfa-setup", byChallenge, async (req, res) => {
     const ch = readChallenge(req, res);
     if (!ch) return;
     if (ch.cred.mfaSecret) return bad(res, 409, "ตั้ง MFA ไว้แล้ว");
     res.json(await startMfaSetup(ch.user, ch.cred));
   });
 
-  app.post("/api/auth/mfa-setup/confirm", async (req, res) => {
+  app.post("/api/auth/mfa-setup/confirm", byChallenge, async (req, res) => {
     if (tooMany(req, res, "mfa", 30, 10 * 60_000)) return;
     const ch = readChallenge(req, res);
     if (!ch) return;
@@ -226,7 +252,7 @@ export function registerAccountRoutes(app: Express) {
   });
 
   /** เจ้าของลืมรหัส → ส่งลิงก์ทางอีเมล · ตอบเหมือนกันทุกกรณี (ไม่บอกว่ามีบัญชีนี้หรือไม่) */
-  app.post("/api/auth/forgot", async (req, res) => {
+  app.post("/api/auth/forgot", byClinicCode, async (req, res) => {
     if (tooMany(req, res, "forgot", 5, 60 * 60_000)) return;
     const code = String(req.body?.clinicCode ?? "").trim().toUpperCase();
     const username = String(req.body?.username ?? "").trim().toLowerCase();
@@ -257,7 +283,7 @@ export function registerAccountRoutes(app: Express) {
     res.json({ ok: true });
   });
 
-  app.post("/api/auth/reset-password", async (req, res) => {
+  app.post("/api/auth/reset-password", byResetToken, async (req, res) => {
     if (tooMany(req, res, "reset", 20, 60 * 60_000)) return;
     const db = getDb();
     const r = db.passwordResets.find((x) => x.tokenHash === sha256(String(req.body?.token ?? "")));
@@ -277,12 +303,17 @@ export function registerAccountRoutes(app: Express) {
 
   // ---------- โหมดเดโม: เลือกผู้ใช้โดยไม่ต้องใช้รหัสผ่าน ----------
   if (config.demoMode) {
-    app.get("/api/auth/demo-users", (_req, res) => {
-      const { users } = getDb();
-      res.json(users.filter((u) => u.active !== false).map(sessionUser));
+    app.get("/api/auth/demo-users", async (_req, res, next) => {
+      try {
+        const all = [];
+        for (const id of await allClinicIds()) all.push(...(await withClinic(id, () => getDb().users.filter((u) => u.active !== false).map(sessionUser))));
+        res.json(all);
+      } catch (e) {
+        next(e);
+      }
     });
 
-    app.post("/api/auth/demo-login", (req, res) => {
+    app.post("/api/auth/demo-login", clinicScope((req) => clinicIdOfUser(String(req.body?.userId ?? ""))), (req, res) => {
       const user = getDb().users.find((u) => u.id === req.body?.userId && u.active !== false);
       if (!user) return void res.status(404).json({ error: "ไม่พบผู้ใช้" });
       audit({ userId: user.id, clinicId: user.clinicId, action: "LOGIN", target: "demo", ip: req.ip });

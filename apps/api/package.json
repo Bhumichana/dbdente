@@ -14,6 +14,7 @@
     "clinic": "tsx scripts/clinic.ts",
     "test:signup": "tsx scripts/test-signup.ts",
     "test:consent-df": "tsx scripts/test-consent-df.ts",
+    "test:tenancy": "tsx scripts/test-tenancy.ts",
     "backup": "tsx scripts/backup.ts",
     "pacs-backup": "tsx scripts/pacs-backup.ts",
     "test:retention": "tsx scripts/test-backup-retention.ts",

@@ -11,7 +11,9 @@
 import { config } from "../src/config.js";
 import { parseMeta } from "../src/imaging/dicom.js";
 import { Dcm4cheeSource } from "../src/imaging/dcm4cheeSource.js";
-import { closeStore, getDb, initStore, save } from "../src/store.js";
+import { closeStore, getDb, initStore, save, system, withClinic } from "../src/store.js";
+import { patients as patientTable } from "../src/db/schema.js";
+import { eq } from "drizzle-orm";
 
 const arg = (name: string) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -95,12 +97,15 @@ ok(thumb ? `${thumb.contentType} ${(thumb.body.byteLength / 1024).toFixed(0)} KB
 
 if (link) {
   await initStore();
-  const p = getDb().patients.find((x) => x.id === link);
-  if (!p) fail("--link", `ไม่พบคนไข้เดโม ${link} (มี: ${getDb().patients.map((x) => x.id).join(", ")})`);
-  p!.pacsPatientId = patientId;
-  await save();
+  const [row] = await system().select({ clinicId: patientTable.clinicId }).from(patientTable).where(eq(patientTable.id, link)).limit(1);
+  if (!row) fail("--link", `ไม่พบคนไข้เดโม ${link}`);
+  await withClinic(row!.clinicId, async () => {
+    const p = getDb().patients.find((x) => x.id === link)!;
+    p.pacsPatientId = patientId;
+    await save();
+  });
   await closeStore();
-  console.log(`7) ผูกคนไข้เดโม ${p!.id} (${p!.hn}) → PatientID ${patientId} แล้ว — รีสตาร์ท API แล้วเปิดคนไข้รายนี้ในเว็บ`);
+  console.log(`7) ผูกคนไข้เดโม ${link} → PatientID ${patientId} แล้ว — รีสตาร์ท API แล้วเปิดคนไข้รายนี้ในเว็บ`);
 }
 
 console.log("\nผ่านทุกขั้น ✓");

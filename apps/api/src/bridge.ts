@@ -20,7 +20,9 @@ import { config } from "./config.js";
 import type { Bridge, BridgeConfig, BridgeFile, BridgeInputStatus } from "./domain.js";
 import { rateLimit } from "./security.js";
 import { clinicReadOnly, READ_ONLY_MESSAGE } from "./subscription.js";
-import { audit, getDb, save } from "./store.js";
+import { and, eq, ne, or, isNull } from "drizzle-orm";
+import { bridges as bridgeTable } from "./db/schema.js";
+import { audit, clinicScope, getDb, save, system } from "./store.js";
 
 export const ONLINE_MS = 2 * 60_000;
 const PAIRING_MS = 15 * 60_000;
@@ -37,12 +39,28 @@ interface DeviceRequest extends Request {
   bridge?: Bridge;
 }
 
+/** คลินิกของเครื่อง Bridge จาก hash ของ token/รหัสจับคู่ (งานระบบ: ยังไม่รู้คลินิก) */
+async function clinicOfBridge(column: "tokenHash" | "pairingCodeHash", hash: string) {
+  const r = await system()
+    .select({ clinicId: bridgeTable.clinicId })
+    .from(bridgeTable)
+    .where(and(eq(bridgeTable[column], hash), or(isNull(bridgeTable.active), ne(bridgeTable.active, false))))
+    .limit(1);
+  return r[0]?.clinicId;
+}
+
+const bridgeToken = (req: Request) => (req.headers.authorization ?? "").replace(/^Bridge /, "");
+const byBridgeToken = clinicScope((req) => (bridgeToken(req) ? clinicOfBridge("tokenHash", sha256(bridgeToken(req))) : undefined));
+
 function requireBridge(req: DeviceRequest, res: Response, next: NextFunction) {
-  const token = (req.headers.authorization ?? "").replace(/^Bridge /, "");
-  const b = token && getDb().bridges.find((x) => x.tokenHash === sha256(token) && x.active !== false);
-  if (!b) return bad(res, 401, "unknown bridge");
-  req.bridge = b;
-  next();
+  byBridgeToken(req, res, (err?: unknown) => {
+    if (err) return next(err);
+    const token = bridgeToken(req);
+    const b = token && getDb().bridges.find((x) => x.tokenHash === sha256(token) && x.active !== false);
+    if (!b) return bad(res, 401, "unknown bridge");
+    req.bridge = b;
+    next();
+  });
 }
 
 const str = (v: unknown, max: number) => String(v ?? "").slice(0, max);
@@ -50,7 +68,11 @@ const str = (v: unknown, max: number) => String(v ?? "").slice(0, max);
 /** ต้องลงทะเบียนก่อน middleware JWT ของ /api */
 export function registerBridgeDeviceRoutes(app: Express) {
   /** จับคู่เครื่องด้วยรหัส 6 หลัก → token ประจำเครื่อง */
-  app.post("/api/bridge/pair", async (req, res) => {
+  const byPairingCode = clinicScope((req) => {
+    const code = String(req.body?.code ?? "").replace(/\D/g, "");
+    return code.length === 6 ? clinicOfBridge("pairingCodeHash", sha256(code)) : undefined;
+  });
+  app.post("/api/bridge/pair", byPairingCode, async (req, res) => {
     if (!rateLimit(`pair:${req.ip}`, 10, 10 * 60_000)) return bad(res, 429, "ลองหลายครั้งเกินไป กรุณารอ 10 นาที");
     const code = String(req.body?.code ?? "").replace(/\D/g, "");
     const db = getDb();

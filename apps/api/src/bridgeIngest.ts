@@ -16,7 +16,9 @@ import { dicomPatientId, type BridgeFile, type Clinic, type Patient } from "./do
 import { detectKind, imageToDicom } from "./imaging/convert.js";
 import { assignPatient, parseMeta, renderThumbnail } from "./imaging/dicom.js";
 import { PacsUnavailableError, ReadOnlyError, type ImageSource } from "./imaging/index.js";
-import { audit, getDb, save, StoreError } from "./store.js";
+import { and, eq, inArray, isNull, lt, lte, or } from "drizzle-orm";
+import { bridgeFiles as filesTable } from "./db/schema.js";
+import { audit, currentClinicId, getDb, save, StoreError, system, withClinic } from "./store.js";
 import dicomParser from "dicom-parser";
 
 const BACKOFF_MIN = [1, 2, 5, 10, 30, 60];
@@ -107,7 +109,12 @@ export async function processFile(f: BridgeFile, byUserId?: string): Promise<voi
   if (inFlight.has(f.id)) return;
   inFlight.add(f.id);
   try {
-    await run(f, byUserId);
+    // ทำในบริบทของคลินิกเจ้าของไฟล์ (คำขอที่เรียกอาจตอบไปแล้ว — ถือข้อมูลคลินิกไว้จนส่งเสร็จ)
+    const go = () => {
+      const cur = getDb().bridgeFiles.find((x) => x.id === f.id);
+      return cur ? run(cur, byUserId) : undefined;
+    };
+    await (currentClinicId() === f.clinicId ? go() : withClinic(f.clinicId, go));
   } finally {
     inFlight.delete(f.id);
   }
@@ -200,8 +207,17 @@ async function retryDue() {
   retrying = true;
   try {
     const now = new Date().toISOString();
-    const due = getDb().bridgeFiles.filter((f) => (f.status === "retry" && (!f.nextAttemptAt || f.nextAttemptAt <= now)) || f.status === "matched");
-    for (const f of due) await processFile(f);
+    const isDue = (f: BridgeFile) => (f.status === "retry" && (!f.nextAttemptAt || f.nextAttemptAt <= now)) || f.status === "matched";
+    // หาคลินิกที่มีไฟล์ถึงเวลา (งานระบบ ดูข้ามคลินิก) แล้วทำทีละคลินิกในบริบทของคลินิกนั้น
+    const clinics = await system()
+      .selectDistinct({ clinicId: filesTable.clinicId })
+      .from(filesTable)
+      .where(or(and(eq(filesTable.status, "retry"), or(isNull(filesTable.nextAttemptAt), lte(filesTable.nextAttemptAt, now))), eq(filesTable.status, "matched")));
+    for (const { clinicId } of clinics) {
+      await withClinic(clinicId, async () => {
+        for (const f of getDb().bridgeFiles.filter(isDue)) await processFile(f);
+      });
+    }
   } catch (e) {
     console.error("[bridge] retry:", (e as Error).message);
   } finally {
@@ -212,9 +228,12 @@ async function retryDue() {
 /** ลบไฟล์พักที่ส่งเข้า PACS แล้วเกิน 7 วัน */
 async function cleanupStaging() {
   const cutoff = new Date(Date.now() - KEEP_SENT_DAYS * 864e5).toISOString();
-  for (const f of getDb().bridgeFiles) {
-    if (f.status === "sent" && f.updatedAt < cutoff) await fs.promises.rm(stagingPath(f), { force: true }).catch(() => undefined);
-  }
+  const old = await system()
+    .select({ id: filesTable.id, clinicId: filesTable.clinicId })
+    .from(filesTable)
+    .where(and(inArray(filesTable.status, ["sent"]), lt(filesTable.updatedAt, cutoff)))
+    .catch(() => []);
+  for (const f of old) await fs.promises.rm(stagingPath(f), { force: true }).catch(() => undefined);
 }
 
 /** ภาพตัวอย่างของไฟล์ที่รอจับคู่ (ให้เจ้าหน้าที่ดูก่อนเลือกคนไข้) */

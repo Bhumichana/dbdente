@@ -359,6 +359,17 @@ export async function verify(file: string) {
 // ---------- กู้คืน ----------
 
 /** ใส่ข้อมูลจากไฟล์สำรองลงฐานข้อมูล (ล้างของเดิมทั้งหมดใน transaction เดียว — ล้มกลางทาง = ไม่มีอะไรเปลี่ยน) */
+/** คอลัมน์ของตารางที่มีในไฟล์สำรอง (ไฟล์เก่าไม่มีคอลัมน์ที่เพิ่มทีหลัง) · เรียงตามตารางปัจจุบัน ใส่เครื่องหมายคำพูดแล้ว */
+async function fileColumns(c: pg.PoolClient | pg.Client, t: string, firstRow: string) {
+  const have = new Set(Object.keys(JSON.parse(firstRow) as object));
+  const r = await c.query<{ name: string }>("select column_name as name from information_schema.columns where table_schema = 'public' and table_name = $1 order by ordinal_position", [t]);
+  return r.rows
+    .map((x) => x.name)
+    .filter((n) => have.has(n))
+    .map(q)
+    .join(", ");
+}
+
 async function restoreInto(c: pg.PoolClient | pg.Client, data: Loaded) {
   const current = await migrationHashes(c);
   const mine = data.manifest.migrations;
@@ -372,8 +383,10 @@ async function restoreInto(c: pg.PoolClient | pg.Client, data: Loaded) {
       const body = data.tables.get(t);
       if (!body?.length) continue;
       const rows = body.toString("utf8").split("\n");
+      // ใส่เฉพาะคอลัมน์ที่มีในไฟล์ — ไฟล์สำรองเก่า (ก่อนเพิ่มคอลัมน์ใหม่) ได้ค่า default ของคอลัมน์นั้น ไม่ใช่ null
+      const cols = await fileColumns(c, t, rows[0]);
       for (let i = 0; i < rows.length; i += 500) {
-        await c.query(`insert into ${q(t)} select * from json_populate_recordset(null::${q(t)}, $1::json)`, [`[${rows.slice(i, i + 500).join(",")}]`]);
+        await c.query(`insert into ${q(t)} (${cols}) select ${cols} from json_populate_recordset(null::${q(t)}, $1::json)`, [`[${rows.slice(i, i + 500).join(",")}]`]);
       }
     }
     // ตั้งตัวนับ seq ต่อจากค่าสูงสุด
@@ -381,6 +394,8 @@ async function restoreInto(c: pg.PoolClient | pg.Client, data: Loaded) {
       "select c.table_name as t, c.column_name as col, pg_get_serial_sequence(quote_ident(c.table_name), c.column_name) as s from information_schema.columns c where c.table_schema = 'public' and c.column_default like 'nextval%'",
     );
     for (const { t, col, s } of seqs.rows) if (s) await c.query(`select setval($1, coalesce((select max(${q(col)}) from ${q(t)}), 0) + 1, false)`, [s]);
+    // API ที่ยังเปิดอยู่ (ถ้ามี) ทิ้งข้อมูลในหน่วยความจำของทุกคลินิก
+    await c.query("select pg_notify('dbdente_clinic', '*:0:restore')");
     await c.query("commit");
   } catch (e) {
     await c.query("rollback").catch(() => undefined);
@@ -445,9 +460,11 @@ export async function verifyDeep(file: string) {
       const diff = Object.entries(data.manifest.tables).filter(([t, n]) => got[t] !== n);
       if (diff.length) throw new Error(`จำนวนแถวไม่ตรง: ${diff.map(([t, n]) => `${t} ${got[t]}/${n}`).join(", ")}`);
       // เทียบเนื้อหาทุกแถว: ข้อมูลที่กู้คืนแล้วต้องเหมือนในไฟล์ทุกตัวอักษร (วันที่ ตัวเลข ภาษาไทย JSON)
+      // (เทียบเฉพาะคอลัมน์ที่มีในไฟล์ — คอลัมน์ที่เพิ่มหลังวันสำรองได้ค่า default)
       for (const t of Object.keys(data.manifest.tables)) {
-        const back = (await c.query<{ j: string }>(`select row_to_json(x)::text as j from ${q(t)} x`)).rows.map((r) => r.j).sort();
         const orig = (data.tables.get(t)?.length ? data.tables.get(t)!.toString("utf8").split("\n") : []).sort();
+        const cols = orig.length ? await fileColumns(c, t, orig[0]) : "*";
+        const back = (await c.query<{ j: string }>(`select row_to_json(x)::text as j from (select ${cols} from ${q(t)}) x`)).rows.map((r) => r.j).sort();
         const bad = orig.findIndex((line, i) => line !== back[i]);
         if (bad >= 0) throw new Error(`ข้อมูลตาราง ${t} ที่กู้คืนไม่ตรงกับไฟล์สำรอง (แถว ${bad + 1})`);
       }

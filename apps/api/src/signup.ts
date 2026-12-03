@@ -14,7 +14,9 @@ import type { Clinic, Signup, User } from "./domain.js";
 import { sendMail } from "./mailer.js";
 import { hashPassword, passwordProblem, rateLimit, sha256 } from "./security.js";
 import { starterChairs, starterConsentTemplates, starterProcedures } from "./starter.js";
-import { audit, getDb, save } from "./store.js";
+import { and, eq, gt, isNull, lt, sql } from "drizzle-orm";
+import { signups } from "./db/schema.js";
+import { audit, clinicIdByCode, fromRow, getDb, save, system, withClinic, withNewClinic } from "./store.js";
 
 const DAY = 86_400_000;
 const LINK_MS = DAY;
@@ -28,11 +30,11 @@ const bad = (res: Response, status: number, error: string, field?: string, code?
 const str = (v: unknown, max: number) => String(v ?? "").trim().replace(/\s+/g, " ").slice(0, max);
 const short = () => crypto.randomUUID().slice(0, 8);
 
-export function newClinicCode(taken: (code: string) => boolean): string {
+export async function newClinicCode(): Promise<string> {
   for (;;) {
     const bytes = crypto.randomBytes(6);
     const code = Array.from(bytes, (b) => CODE_CHARS[b % CODE_CHARS.length]).join("");
-    if (!taken(code)) return code;
+    if (!(await clinicIdByCode(code))) return code; // ชนกันพร้อมกันจริง ๆ → unique index ของ clinics.code กันไว้อีกชั้น
   }
 }
 
@@ -55,29 +57,38 @@ function parse(b: Record<string, unknown>): { ok: Omit<Signup, "id" | "passwordH
   return { ok: { clinicName, ownerName, email, phone: phone || undefined, username, password: String(b.password) } };
 }
 
-/** สร้างคลินิกจากคำขอที่ยืนยันอีเมลแล้ว */
-function createClinic(su: Signup, now: Date): { clinic: Clinic; owner: User } {
-  const db = getDb();
-  const iso = now.toISOString();
-  const clinic: Clinic = {
+/** สร้างคลินิกจากคำขอที่ยืนยันอีเมลแล้ว (ส่วนข้อมูลของคลินิกใหม่ ยังไม่ save) */
+function clinicFor(su: Signup, now: Date, code: string): Clinic {
+  return {
     id: `c-${crypto.randomUUID()}`,
-    code: newClinicCode((code) => db.clinics.some((c) => c.code.toUpperCase() === code)),
+    code,
     name: su.clinicName,
     phone: su.phone,
     status: "trial",
     trialEndsAt: new Date(now.getTime() + config.signup.trialDays * DAY).toISOString(),
-    createdAt: iso,
+    createdAt: now.toISOString(),
     selfSignup: true,
   };
+}
+
+/** ใส่เจ้าของ + ข้อมูลตั้งต้น ในบริบทของคลินิกใหม่ */
+function fillClinic(clinic: Clinic, su: Signup, now: Date): User {
+  const db = getDb();
+  const iso = now.toISOString();
   const owner: User = { id: `u-${short()}`, clinicId: clinic.id, name: su.ownerName, role: "owner", username: su.username, email: su.email };
-  db.clinics.push(clinic);
   db.users.push(owner);
   db.credentials.push({ userId: owner.id, clinicId: clinic.id, passwordHash: su.passwordHash, passwordChangedAt: iso, tokenVersion: 0 });
   db.procedures.push(...starterProcedures(clinic.id, () => `proc-${short()}`));
   db.consentTemplates.push(...starterConsentTemplates(clinic.id, () => `ct-${short()}`));
   db.chairs.push(...starterChairs(clinic.id, () => `chair-${short()}`, iso));
-  return { clinic, owner };
+  return owner;
 }
+
+// คำขอสมัครไม่อยู่ในคลินิกใด → SQL ตรง (งานระบบ)
+const findSignup = async (tokenHash: string) => {
+  const r = await system().select().from(signups).where(eq(signups.tokenHash, tokenHash)).limit(1);
+  return r[0] ? fromRow<Signup>(r[0]) : undefined;
+};
 
 export function registerSignupRoutes(app: Express) {
   app.post("/api/signup", async (req: Request, res) => {
@@ -91,11 +102,14 @@ export function registerSignupRoutes(app: Express) {
     // ช่องซ่อน (bot กรอก คนไม่เห็น) → ตอบเหมือนสำเร็จ แต่ไม่ทำอะไร
     if (str(b.website, 200)) return void res.json({ ok: true, email: info.email });
 
-    const db = getDb();
     const now = Date.now();
+    const db = system();
     // ล้างคำขอที่หมดอายุและไม่ได้ใช้ (เกิน 7 วัน)
-    db.signups = db.signups.filter((s) => s.usedAt || Date.parse(s.expiresAt) > now - 7 * DAY);
-    const recent = db.signups.filter((s) => s.email === info.email && Date.parse(s.createdAt) > now - DAY).length;
+    await db.delete(signups).where(and(isNull(signups.usedAt), lt(signups.expiresAt, new Date(now - 7 * DAY).toISOString())));
+    const [{ n: recent }] = await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(signups)
+      .where(and(eq(signups.email, info.email), gt(signups.createdAt, new Date(now - DAY).toISOString())));
     if (recent >= PER_EMAIL_PER_DAY) return void res.json({ ok: true, email: info.email }); // กันการยิงอีเมลใส่คนอื่น
 
     const token = crypto.randomBytes(32).toString("base64url");
@@ -109,8 +123,7 @@ export function registerSignupRoutes(app: Express) {
       acceptedTermsAt: new Date(now).toISOString(),
       ip: req.ip,
     };
-    db.signups.push(su);
-    await save();
+    await db.insert(signups).values(su);
     const link = `${config.appUrl}/signup/verify#token=${token}`;
     await sendMail(
       su.email,
@@ -123,22 +136,39 @@ export function registerSignupRoutes(app: Express) {
   app.post("/api/signup/verify", async (req: Request, res) => {
     if (!config.signup.enabled) return bad(res, 404, "ระบบนี้ไม่เปิดให้สมัครใช้งานเอง");
     if (!rateLimit(`signup-verify:${req.ip}`, 30, 60 * 60_000)) return bad(res, 429, "ลองหลายครั้งเกินไป กรุณารอสักครู่แล้วลองใหม่");
-    const db = getDb();
-    const su = db.signups.find((s) => s.tokenHash === sha256(String(req.body?.token ?? "")));
+    const su = await findSignup(sha256(String(req.body?.token ?? "")));
     if (!su) return bad(res, 400, "ลิงก์ไม่ถูกต้อง — เปิดลิงก์จากอีเมลอีกครั้ง หรือสมัครใหม่", undefined, "SIGNUP_INVALID");
 
     // เปิดลิงก์ซ้ำ (เช่น กดสองครั้ง) → แสดงรหัสคลินิกเดิม
     if (su.usedAt) {
-      const clinic = db.clinics.find((c) => c.id === su.clinicId);
+      const clinic = su.clinicId ? await withClinic(su.clinicId, () => getDb().clinics[0]).catch(() => undefined) : undefined;
       if (!clinic) return bad(res, 400, "ลิงก์นี้ใช้ไปแล้ว", undefined, "SIGNUP_INVALID");
       return void res.json({ clinicCode: clinic.code, clinicName: clinic.name, username: su.username, trialEndsAt: clinic.trialEndsAt, already: true });
     }
     if (Date.parse(su.expiresAt) < Date.now()) return bad(res, 400, "ลิงก์หมดอายุแล้ว (24 ชั่วโมง) — กรุณาสมัครใหม่", undefined, "SIGNUP_EXPIRED");
 
     const now = new Date();
-    const { clinic, owner } = createClinic(su, now);
-    Object.assign(su, { usedAt: now.toISOString(), clinicId: clinic.id, passwordHash: "" }); // ไม่เก็บ hash ซ้ำไว้สองที่
-    await save();
+    // จองคำขอนี้ก่อน (กดยืนยันสองครั้งพร้อมกัน → สร้างคลินิกได้ครั้งเดียว)
+    const claimed = await system()
+      .update(signups)
+      .set({ usedAt: now.toISOString() })
+      .where(and(eq(signups.id, su.id), isNull(signups.usedAt)))
+      .returning({ id: signups.id });
+    if (!claimed.length) return bad(res, 409, "กำลังเปิดใช้งาน — รอสักครู่แล้วเปิดลิงก์อีกครั้ง", undefined, "SIGNUP_BUSY");
+    const clinic = clinicFor(su, now, await newClinicCode());
+    let owner: User;
+    try {
+      owner = await withNewClinic(clinic, async () => {
+        const o = fillClinic(clinic, su, now);
+        await save();
+        return o;
+      });
+    } catch (e) {
+      await system().update(signups).set({ usedAt: null }).where(eq(signups.id, su.id)); // ไม่สำเร็จ = ยังไม่ได้ใช้ลิงก์
+      throw e;
+    }
+    // ไม่เก็บ hash ซ้ำไว้สองที่
+    await system().update(signups).set({ clinicId: clinic.id, passwordHash: "" }).where(eq(signups.id, su.id));
     audit({ userId: owner.id, clinicId: clinic.id, action: "SIGNUP", target: `trial:${config.signup.trialDays}d`, ip: req.ip });
 
     const until = thaiDate(clinic.trialEndsAt!);

@@ -13,10 +13,11 @@ let io: Server | null = null;
 export function attachRealtime(server: HttpServer, origin: boolean | string[]) {
   io = new Server(server, { cors: { origin } });
   io.use((socket, next) => {
-    const user = verifyAccessToken(String(socket.handshake.auth?.token ?? ""));
-    if (!user) return next(new Error("unauthorized"));
-    socket.data.clinicId = user.clinicId;
-    next();
+    void verifyAccessToken(String(socket.handshake.auth?.token ?? "")).then((user) => {
+      if (!user) return next(new Error("unauthorized"));
+      socket.data.clinicId = user.clinicId;
+      next();
+    });
   });
   io.on("connection", (socket) => socket.join(`clinic:${socket.data.clinicId}`));
 }

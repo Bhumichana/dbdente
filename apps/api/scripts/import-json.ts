@@ -9,7 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { config } from "../src/config.js";
 import type { AuditEntry, Db } from "../src/domain.js";
-import { audit, closeStore, getDb, initStore, readAudit, replaceDb, save } from "../src/store.js";
+import { audit, closeStore, initStore, readAll, readAudit, replaceDb, save, withClinic } from "../src/store.js";
 
 const file = process.argv[2] ?? path.join(config.dataDir, "db.json");
 const auditFile = path.join(path.dirname(file), "audit.log");
@@ -21,15 +21,20 @@ await replaceDb(read());
 const entries = fs.existsSync(auditFile)
   ? fs.readFileSync(auditFile, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as AuditEntry)
   : [];
-for (const e of entries) audit(e);
-await save();
+// audit ทีละคลินิก (ในบริบทของคลินิกนั้น → บันทึกรวมใน save เดียว)
+for (const clinicId of new Set(entries.map((e) => e.clinicId))) {
+  await withClinic(clinicId, () => {
+    for (const e of entries) if (e.clinicId === clinicId) audit(e);
+    return save();
+  });
+}
 
 // ตรวจ: โหลดใหม่จาก DB แล้วเทียบกับไฟล์ (JSON round-trip ตัด undefined ทิ้งเหมือนกัน)
 await closeStore();
 await initStore();
 const norm = (v: unknown) => JSON.parse(JSON.stringify(v));
 const want = norm(read()) as Db;
-const got = norm(getDb()) as Db;
+const got = norm(await readAll()) as Db;
 for (const k of Object.keys(want) as (keyof Db)[]) {
   assert.deepEqual(got[k], want[k], `${k} ไม่ตรงกับไฟล์`);
 }

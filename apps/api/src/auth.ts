@@ -2,7 +2,7 @@ import type { NextFunction, Request, Response } from "express";
 import jwt from "jsonwebtoken";
 import { config } from "./config.js";
 import type { Credential, Role, User } from "./domain.js";
-import { getDb } from "./store.js";
+import { clinicScope, getDb, withClinic } from "./store.js";
 
 export interface AuthedRequest extends Request {
   user?: User;
@@ -25,25 +25,55 @@ export function signToken(user: User) {
   });
 }
 
-/** ตรวจ access token → ผู้ใช้ (null = ใช้ไม่ได้) · ใช้ทั้ง REST และ Socket.io */
-export function verifyAccessToken(token: string): User | null {
+interface AccessClaims {
+  sub: string;
+  clinicId: string;
+  tv?: number;
+  typ?: string;
+}
+
+/** ถอด token (ยังไม่ตรวจกับข้อมูลผู้ใช้) — null = ปลอม/หมดอายุ/ไม่ใช่ access token */
+function decodeAccess(token: string): AccessClaims | null {
   try {
-    const p = jwt.verify(token, config.jwtSecret) as { sub: string; tv?: number; typ?: string };
-    if (p.typ !== "access") return null;
-    const user = getDb().users.find((u) => u.id === p.sub);
-    if (!user || user.active === false || p.tv !== tokenVersion(user.id)) return null;
-    return user;
+    const p = jwt.verify(token, config.jwtSecret) as AccessClaims;
+    return p.typ === "access" && p.clinicId ? p : null;
   } catch {
     return null;
   }
 }
 
-export function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
+/** ตรวจกับข้อมูลของคลินิกในบริบทปัจจุบัน */
+function userOf(p: AccessClaims): User | null {
+  const user = getDb().users.find((u) => u.id === p.sub);
+  if (!user || user.active === false || user.clinicId !== p.clinicId || p.tv !== tokenVersion(user.id)) return null;
+  return user;
+}
+
+/** ตรวจ access token → ผู้ใช้ (null = ใช้ไม่ได้) · ใช้กับ Socket.io (REST ใช้ requireAuth) */
+export async function verifyAccessToken(token: string): Promise<User | null> {
+  const p = decodeAccess(token);
+  if (!p) return null;
+  return withClinic(p.clinicId, () => userOf(p)).catch(() => null);
+}
+
+const bearer = (req: Request) => {
   const header = req.headers.authorization ?? "";
-  const user = verifyAccessToken(header.startsWith("Bearer ") ? header.slice(7) : "");
-  if (!user) return void res.status(401).json({ error: "unauthorized" });
-  req.user = user;
-  next();
+  return decodeAccess(header.startsWith("Bearer ") ? header.slice(7) : "");
+};
+
+/** โหลดข้อมูลของคลินิกตาม token แล้วทำงานทั้งคำขอในบริบทนั้น (ข้อมูลคลินิกอื่นไม่อยู่ในมือเลย) */
+const scopeByToken = clinicScope((req) => bearer(req)?.clinicId);
+
+export function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
+  const claims = bearer(req);
+  if (!claims) return void res.status(401).json({ error: "unauthorized" });
+  scopeByToken(req, res, (err?: unknown) => {
+    if (err) return next(err);
+    const user = userOf(claims);
+    if (!user) return void res.status(401).json({ error: "unauthorized" });
+    req.user = user;
+    next();
+  });
 }
 
 export const requireRole =

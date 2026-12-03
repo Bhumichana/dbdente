@@ -35,7 +35,7 @@ import { registerBackupRoutes } from "./backupRoutes.js";
 import { registerAdminRoutes } from "./admin.js";
 import { registerSignupRoutes } from "./signup.js";
 import { enforceSubscription, subscriptionOf } from "./subscription.js";
-import { audit, closeStore, getDb, initStore, readAudit, save, StoreError } from "./store.js";
+import { audit, closeStore, getDb, initStore, readAudit, save, StoreConflictError, StoreError } from "./store.js";
 
 const images = createImageSource();
 const fileCache = new ByteLru(256 * 1024 * 1024);
@@ -405,6 +405,9 @@ app.use((err: Error, req: AuthedRequest, res: Response, _next: NextFunction) => 
     console.warn(`[pacs] unavailable: ${req.method} ${req.path} (${cause?.cause?.code ?? cause?.name ?? "error"})`);
     return void res.status(503).json({ error: err.message, code: "PACS_UNAVAILABLE" });
   }
+  if (err instanceof StoreConflictError) {
+    return void res.status(409).json({ error: err.message, code: "CONFLICT" });
+  }
   if (err instanceof StoreError) {
     return void res.status(503).json({ error: err.message, code: "DB_UNAVAILABLE" });
   }
@@ -412,7 +415,7 @@ app.use((err: Error, req: AuthedRequest, res: Response, _next: NextFunction) => 
   res.status(502).json({ error: err.message });
 });
 
-await initStore();
+await initStore({ serve: true });
 initBridgeIngest(images);
 startBackupScheduler();
 startPacsBackupScheduler();

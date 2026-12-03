@@ -66,6 +66,8 @@ export const clinics = pgTable("clinics", {
   paidUntil: isoTs("paid_until"),
   createdAt: isoTs("created_at"),
   selfSignup: boolean("self_signup"),
+  /** เลขรุ่นข้อมูลของคลินิก (store จัดการเอง) — บันทึกทุกครั้ง +1 · ไม่ตรง = อีกเครื่องแก้ไปก่อน */
+  rev: integer("rev").notNull().default(0),
 });
 
 export const users = pgTable("users", {

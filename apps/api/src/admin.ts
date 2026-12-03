@@ -3,13 +3,15 @@
  * ใช้ผ่าน CLI: npm run clinic -- list | extend <รหัส> <วัน> | activate <รหัส> [YYYY-MM-DD] | suspend <รหัส>
  *
  * Authorization: Admin <ADMIN_TOKEN> · ไม่ตั้ง ADMIN_TOKEN = ปิดทั้งหมด (ตอบ 404)
- * ทำผ่าน API (ไม่แก้ DB ตรง) เพราะ API เก็บข้อมูลไว้ในหน่วยความจำ — แก้ตรงแล้ว API จะไม่เห็นและเขียนทับ
+ * ทำผ่าน API (ไม่แก้ DB ตรง) เพราะ API ถือข้อมูลของคลินิกที่ใช้งานไว้ในหน่วยความจำ — แก้ผ่าน store จึงกันชนกันและแจ้งเครื่องอื่นได้
  */
 import crypto from "node:crypto";
 import type { Express, NextFunction, Request, Response } from "express";
 import { config } from "./config.js";
+import { sql } from "drizzle-orm";
+import { clinics as clinicTable } from "./db/schema.js";
 import type { Clinic } from "./domain.js";
-import { audit, getDb, save } from "./store.js";
+import { audit, clinicIdByCode, clinicScope, fromRow, getDb, save, system } from "./store.js";
 import { subscriptionOf } from "./subscription.js";
 
 const DAY = 86_400_000;
@@ -24,18 +26,28 @@ function requireAdmin(req: Request, res: Response, next: NextFunction) {
   next();
 }
 
-function view(c: Clinic) {
+interface Counts {
+  ownerEmail?: string;
+  users: number;
+  patients: number;
+}
+
+const view = (c: Clinic, n: Counts) => ({
+  code: c.code,
+  name: c.name,
+  createdAt: c.createdAt,
+  selfSignup: Boolean(c.selfSignup),
+  ...n,
+  ...subscriptionOf(c),
+});
+
+/** นับจากข้อมูลของคลินิกในบริบทปัจจุบัน */
+function countsHere(c: Clinic): Counts {
   const db = getDb();
-  const owner = db.users.find((u) => u.clinicId === c.id && u.role === "owner" && u.active !== false);
   return {
-    code: c.code,
-    name: c.name,
-    createdAt: c.createdAt,
-    selfSignup: Boolean(c.selfSignup),
-    ownerEmail: owner?.email,
-    users: db.users.filter((u) => u.clinicId === c.id && u.active !== false).length,
+    ownerEmail: db.users.find((u) => u.role === "owner" && u.active !== false)?.email,
+    users: db.users.filter((u) => u.active !== false).length,
     patients: db.patients.filter((p) => p.clinicId === c.id).length,
-    ...subscriptionOf(c),
   };
 }
 
@@ -43,12 +55,23 @@ function view(c: Clinic) {
 const endOfThaiDay = (d: string) => new Date(`${d}T23:59:59.999+07:00`).toISOString();
 
 export function registerAdminRoutes(app: Express) {
-  app.get("/api/admin/clinics", requireAdmin, (_req, res) => {
-    res.json(getDb().clinics.map(view));
+  // ทุกคลินิก: SQL ตรง (ไม่โหลดข้อมูลทุกคลินิกขึ้นหน่วยความจำ)
+  app.get("/api/admin/clinics", requireAdmin, async (_req, res) => {
+    const rows = await system()
+      .select({
+        clinic: clinicTable,
+        ownerEmail: sql<string | null>`(select u.email from users u where u.clinic_id = "clinics"."id" and u.role = 'owner' and u.active is not false order by u.seq limit 1)`,
+        users: sql<number>`(select count(*)::int from users u where u.clinic_id = "clinics"."id" and u.active is not false)`,
+        patients: sql<number>`(select count(*)::int from patients p where p.clinic_id = "clinics"."id")`,
+      })
+      .from(clinicTable)
+      .orderBy(clinicTable.seq);
+    res.json(rows.map((r) => view(fromRow<Clinic>(r.clinic), { ownerEmail: r.ownerEmail ?? undefined, users: r.users, patients: r.patients })));
   });
 
-  app.post("/api/admin/clinics/:code", requireAdmin, async (req, res) => {
-    const c = getDb().clinics.find((x) => x.code.toUpperCase() === String(req.params.code).toUpperCase());
+  const byCode = clinicScope((req) => clinicIdByCode(String(req.params.code ?? "")));
+  app.post("/api/admin/clinics/:code", requireAdmin, byCode, async (req, res) => {
+    const c = getDb().clinics[0];
     if (!c) return bad(res, 404, "ไม่พบคลินิก");
     const action = String(req.body?.action ?? "");
     const before = subscriptionOf(c);
@@ -68,6 +91,6 @@ export function registerAdminRoutes(app: Express) {
     await save();
     const after = subscriptionOf(c);
     audit({ userId: "dbd-admin", clinicId: c.id, action: "SUBSCRIPTION", target: `${action}:${before.status}→${after.status}${after.trialEndsAt && action === "extend-trial" ? `:${after.trialEndsAt}` : ""}${after.paidUntil ? `:until ${after.paidUntil}` : ""}`, ip: req.ip });
-    res.json(view(c));
+    res.json(view(c, countsHere(c)));
   });
 }
