@@ -1,0 +1,73 @@
+/**
+ * งานของทีม DBD (ไม่ใช่ผู้ใช้คลินิก): ดูรายชื่อคลินิก · ต่อช่วงทดลอง · เปิดใช้งาน/ต่ออายุ · ระงับ
+ * ใช้ผ่าน CLI: npm run clinic -- list | extend <รหัส> <วัน> | activate <รหัส> [YYYY-MM-DD] | suspend <รหัส>
+ *
+ * Authorization: Admin <ADMIN_TOKEN> · ไม่ตั้ง ADMIN_TOKEN = ปิดทั้งหมด (ตอบ 404)
+ * ทำผ่าน API (ไม่แก้ DB ตรง) เพราะ API เก็บข้อมูลไว้ในหน่วยความจำ — แก้ตรงแล้ว API จะไม่เห็นและเขียนทับ
+ */
+import crypto from "node:crypto";
+import type { Express, NextFunction, Request, Response } from "express";
+import { config } from "./config.js";
+import type { Clinic } from "./domain.js";
+import { audit, getDb, save } from "./store.js";
+import { subscriptionOf } from "./subscription.js";
+
+const DAY = 86_400_000;
+const bad = (res: Response, status: number, error: string) => void res.status(status).json({ error });
+
+function requireAdmin(req: Request, res: Response, next: NextFunction) {
+  if (!config.adminToken) return bad(res, 404, "not found");
+  const h = String(req.headers.authorization ?? "");
+  const got = Buffer.from(h.startsWith("Admin ") ? h.slice(6) : "");
+  const want = Buffer.from(config.adminToken);
+  if (got.length !== want.length || !crypto.timingSafeEqual(got, want)) return bad(res, 401, "unauthorized");
+  next();
+}
+
+function view(c: Clinic) {
+  const db = getDb();
+  const owner = db.users.find((u) => u.clinicId === c.id && u.role === "owner" && u.active !== false);
+  return {
+    code: c.code,
+    name: c.name,
+    createdAt: c.createdAt,
+    selfSignup: Boolean(c.selfSignup),
+    ownerEmail: owner?.email,
+    users: db.users.filter((u) => u.clinicId === c.id && u.active !== false).length,
+    patients: db.patients.filter((p) => p.clinicId === c.id).length,
+    ...subscriptionOf(c),
+  };
+}
+
+/** YYYY-MM-DD (วันสุดท้ายที่ใช้ได้ เวลาไทย) → สิ้นวันนั้น */
+const endOfThaiDay = (d: string) => new Date(`${d}T23:59:59.999+07:00`).toISOString();
+
+export function registerAdminRoutes(app: Express) {
+  app.get("/api/admin/clinics", requireAdmin, (_req, res) => {
+    res.json(getDb().clinics.map(view));
+  });
+
+  app.post("/api/admin/clinics/:code", requireAdmin, async (req, res) => {
+    const c = getDb().clinics.find((x) => x.code.toUpperCase() === String(req.params.code).toUpperCase());
+    if (!c) return bad(res, 404, "ไม่พบคลินิก");
+    const action = String(req.body?.action ?? "");
+    const before = subscriptionOf(c);
+    if (action === "extend-trial") {
+      const days = Number(req.body?.days);
+      if (!Number.isInteger(days) || days < 1 || days > 365) return bad(res, 400, "จำนวนวัน 1–365");
+      // ต่อจากวันหมดเดิม ถ้ายังไม่หมด · หมดแล้วต่อจากวันนี้
+      const from = Math.max(Date.now(), c.trialEndsAt ? Date.parse(c.trialEndsAt) : 0);
+      Object.assign(c, { status: "trial", trialEndsAt: new Date(from + days * DAY).toISOString() });
+    } else if (action === "activate") {
+      const until = req.body?.until;
+      if (until !== undefined && (typeof until !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(until) || Number.isNaN(Date.parse(until)))) return bad(res, 400, "วันที่ใช้ YYYY-MM-DD");
+      Object.assign(c, { status: "active", paidUntil: until ? endOfThaiDay(until) : undefined });
+    } else if (action === "suspend") {
+      c.status = "suspended";
+    } else return bad(res, 400, "action: extend-trial | activate | suspend");
+    await save();
+    const after = subscriptionOf(c);
+    audit({ userId: "dbd-admin", clinicId: c.id, action: "SUBSCRIPTION", target: `${action}:${before.status}→${after.status}${after.trialEndsAt && action === "extend-trial" ? `:${after.trialEndsAt}` : ""}${after.paidUntil ? `:until ${after.paidUntil}` : ""}`, ip: req.ip });
+    res.json(view(c));
+  });
+}

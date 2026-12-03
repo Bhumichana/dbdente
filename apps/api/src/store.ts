@@ -28,7 +28,7 @@ export class StoreError extends Error {
   }
 }
 
-const empty = (): Db => ({ clinics: [], users: [], credentials: [], passwordResets: [], patients: [], charts: {}, imageLinks: {}, notes: [], chairs: [], appointments: [], procedures: [], invoices: [], closes: [], consentTemplates: [], consents: [], dfRules: [], plans: [], labs: [], labCases: [], stockItems: [], stockMoves: [], bridges: [], bridgeFiles: [] });
+const empty = (): Db => ({ clinics: [], users: [], credentials: [], passwordResets: [], signups: [], patients: [], charts: {}, imageLinks: {}, notes: [], chairs: [], appointments: [], procedures: [], invoices: [], closes: [], consentTemplates: [], consents: [], dfRules: [], plans: [], labs: [], labCases: [], stockItems: [], stockMoves: [], bridges: [], bridgeFiles: [] });
 
 // ---------- การจับคู่ collection ใน Db ↔ ตาราง ----------
 
@@ -72,6 +72,7 @@ const SPECS: Spec[] = [
   list("users", s.users),
   list("credentials", s.credentials, (o) => String(o.userId)),
   list("passwordResets", s.passwordResets),
+  list("signups", s.signups),
   list("patients", s.patients),
   {
     name: "charts",

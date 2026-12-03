@@ -161,7 +161,7 @@ export function registerAccountRoutes(app: Express) {
   // ---------- สาธารณะ (ก่อน requireAuth) ----------
 
   app.get("/api/auth/config", (_req, res) => {
-    res.json({ demoMode: config.demoMode });
+    res.json({ demoMode: config.demoMode, signupEnabled: config.signup.enabled, trialDays: config.signup.trialDays });
   });
 
   app.post("/api/auth/login", async (req, res) => {

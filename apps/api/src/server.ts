@@ -32,6 +32,9 @@ import { initBridgeIngest } from "./bridgeIngest.js";
 import { startBackupScheduler } from "./backup/index.js";
 import { startPacsBackupScheduler } from "./backup/pacs.js";
 import { registerBackupRoutes } from "./backupRoutes.js";
+import { registerAdminRoutes } from "./admin.js";
+import { registerSignupRoutes } from "./signup.js";
+import { enforceSubscription, subscriptionOf } from "./subscription.js";
 import { audit, closeStore, getDb, initStore, readAudit, save, StoreError } from "./store.js";
 
 const images = createImageSource();
@@ -88,16 +91,22 @@ app.get("/api/health", (_req, res) => res.json({ ok: true, imageSource: images.n
 // เดโม: เลือกผู้ใช้จากรายการแทนการกรอกรหัสผ่าน (ระยะ 1 จะใช้ระบบ login จริง)
 // เข้าระบบ / ลืมรหัสผ่าน / โหมดเดโม (ไม่ต้องมี token)
 registerAccountRoutes(app);
+// คลินิกสมัครใช้งานเอง + งานของทีม DBD (ใช้ ADMIN_TOKEN ไม่ใช่ JWT ผู้ใช้)
+registerSignupRoutes(app);
+registerAdminRoutes(app);
 
 // Local Bridge ใช้ token ประจำเครื่อง (ไม่ใช่ JWT ผู้ใช้) จึงลงทะเบียนก่อน requireAuth
 registerBridgeDeviceRoutes(app);
 
 app.use("/api", requireAuth);
+// หมดช่วงทดลอง / หมดอายุ / ถูกระงับ → ดูได้อย่างเดียว (402 READ_ONLY)
+app.use("/api", enforceSubscription);
 registerSelfRoutes(app);
 
 app.get("/api/me", (req: AuthedRequest, res) => {
-  const { kioskPinHash: _pin, ...clinic } = getDb().clinics.find((c) => c.id === req.user!.clinicId)!;
-  res.json({ user: req.user, clinic, imageSource: images.name });
+  const c = getDb().clinics.find((x) => x.id === req.user!.clinicId)!;
+  const { kioskPinHash: _pin, ...clinic } = c;
+  res.json({ user: req.user, clinic, subscription: subscriptionOf(c), imageSource: images.name });
 });
 
 // ---------- patients ----------

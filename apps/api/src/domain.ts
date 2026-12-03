@@ -12,6 +12,38 @@ export interface Clinic {
   phone?: string;
   /** SHA-256 ของ PIN ออกจากโหมด Kiosk (แท็บเล็ตเซ็นเอกสาร) */
   kioskPinHash?: string;
+  /**
+   * สถานะการใช้งาน (ไม่มีค่า = active — คลินิกที่ทีม DBD สร้างเอง)
+   * trial = ทดลองใช้ถึง trialEndsAt · active = ใช้งานปกติ (ถ้ามี paidUntil ใช้ได้ถึงวันนั้น) · suspended = ระงับ
+   * หมดอายุ/ระงับ → ดูข้อมูลและส่งออกได้ แต่บันทึกใหม่ไม่ได้ (ข้อมูลคนไข้ไม่ถูกลบ)
+   */
+  status?: ClinicStatus;
+  trialEndsAt?: string;
+  paidUntil?: string;
+  createdAt?: string;
+  /** สมัครเองผ่านหน้าเว็บ (signup) */
+  selfSignup?: boolean;
+}
+
+export type ClinicStatus = "trial" | "active" | "suspended";
+
+/** คำขอสมัครใช้งานที่รอยืนยันอีเมล (เก็บ hash ของ token และรหัสผ่าน) */
+export interface Signup {
+  id: string;
+  email: string;
+  clinicName: string;
+  ownerName: string;
+  phone?: string;
+  username: string;
+  passwordHash: string;
+  tokenHash: string;
+  createdAt: string;
+  expiresAt: string;
+  acceptedTermsAt: string;
+  ip?: string;
+  usedAt?: string;
+  /** คลินิกที่สร้างจากคำขอนี้ */
+  clinicId?: string;
 }
 
 export interface User {
@@ -157,7 +189,9 @@ export interface AuditEntry {
     | "BRIDGE_PAIR"
     | "BRIDGE_CONFIG"
     | "BRIDGE_RETRY"
-    | "SETTINGS";
+    | "SETTINGS"
+    | "SIGNUP"
+    | "SUBSCRIPTION";
   patientId?: string;
   target?: string;
   ip?: string;
@@ -529,6 +563,7 @@ export interface Db {
   users: User[];
   credentials: Credential[];
   passwordResets: PasswordReset[];
+  signups: Signup[];
   patients: Patient[];
   charts: Record<string, Record<number, ToothRecord>>; // patientId -> tooth -> record
   imageLinks: Record<string, ImageLink>; // sopInstanceUid -> link

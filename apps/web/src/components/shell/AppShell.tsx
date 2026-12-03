@@ -14,6 +14,7 @@ import { homeFor, navFor, navItemFor } from "@/lib/nav";
 import { useHydrated, useSession } from "@/lib/session";
 import { ROLE_LABEL, type User } from "@/lib/types";
 import { PatientSearch } from "./PatientSearch";
+import { SubscriptionBanner } from "./SubscriptionBanner";
 
 /** หน้าที่ต้องการพื้นที่ทำงานเต็มที่ (ห้องตรวจ) — เมนูย่อเป็นแถบไอคอนเสมอ */
 const isWorkspace = (path: string) => /^\/patients\/(?!new$)[^/]+$/.test(path);
@@ -98,6 +99,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               </kbd>
             </button>
           </header>
+          {!signedOut && <SubscriptionBanner />}
 
           <main className="relative min-h-0 flex-1 overflow-y-auto print:overflow-visible">
             {signedOut ? null : allowed ? (

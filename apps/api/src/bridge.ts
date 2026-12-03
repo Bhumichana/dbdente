@@ -19,6 +19,7 @@ import { previewOf, processFile, stagingDir, stagingPath } from "./bridgeIngest.
 import { config } from "./config.js";
 import type { Bridge, BridgeConfig, BridgeFile, BridgeInputStatus } from "./domain.js";
 import { rateLimit } from "./security.js";
+import { clinicReadOnly, READ_ONLY_MESSAGE } from "./subscription.js";
 import { audit, getDb, save } from "./store.js";
 
 export const ONLINE_MS = 2 * 60_000;
@@ -107,6 +108,12 @@ export function registerBridgeDeviceRoutes(app: Express) {
    */
   app.post("/api/bridge/device/upload", requireBridge, async (req: DeviceRequest, res) => {
     const b = req.bridge!;
+    // คลินิกดูได้อย่างเดียว → ตอบ 503 (ชั่วคราว) ให้เครื่องเก็บไฟล์ไว้แล้วส่งซ้ำเอง — 4xx จะถูกทิ้งเป็น error ถาวร
+    const sub = clinicReadOnly(b.clinicId);
+    if (sub?.readOnly) {
+      req.resume();
+      return bad(res, 503, READ_ONLY_MESSAGE[sub.reason!]);
+    }
     let fileName = "unknown";
     try {
       fileName = decodeURIComponent(String(req.headers["x-file-name"] ?? "unknown"));

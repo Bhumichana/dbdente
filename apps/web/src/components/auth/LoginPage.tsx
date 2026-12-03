@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowLeft, KeyRound, ShieldCheck } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -13,7 +14,7 @@ import { useHydrated, useSession } from "@/lib/session";
 import { ROLE_LABEL, type User } from "@/lib/types";
 import { MfaSetupForm, OtpInput, PasswordInput, RecoveryCodes, type MfaSetupData } from "./parts";
 
-const CLINIC_KEY = "dbdente-clinic-code";
+export const CLINIC_KEY = "dbdente-clinic-code";
 
 type Step = "mfa" | "change-password" | "mfa-setup";
 type Session = { token: string; user: User; recoveryCodes?: string[]; recoveryCodesLeft?: number };
@@ -42,14 +43,18 @@ export function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [demoMode, setDemoMode] = useState(false);
+  const [signup, setSignup] = useState<{ trialDays: number } | null>(null);
 
   useEffect(() => {
     if (hydrated && token && !codes) router.replace(homeFor(user?.role));
   }, [hydrated, token, user, codes, router]);
 
   useEffect(() => {
-    api<{ demoMode: boolean }>("/api/auth/config")
-      .then((c) => setDemoMode(c.demoMode))
+    api<{ demoMode: boolean; signupEnabled?: boolean; trialDays?: number }>("/api/auth/config")
+      .then((c) => {
+        setDemoMode(c.demoMode);
+        if (c.signupEnabled) setSignup({ trialDays: c.trialDays ?? 30 });
+      })
       .catch(() => setError("เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ — ตรวจสอบอินเทอร์เน็ต หรือว่ารัน apps/api แล้ว"));
   }, []);
 
@@ -135,6 +140,14 @@ export function LoginPage() {
           <button type="button" onClick={() => { setError(null); setMode("forgot"); }} className="justify-self-center text-sm text-navy-700 hover:underline">
             ลืมรหัสผ่าน?
           </button>
+          {signup && (
+            <p className="border-t border-ink-100 pt-4 text-center text-sm text-ink-600">
+              คลินิกยังไม่มีบัญชี?{" "}
+              <Link href="/signup" className="font-medium text-teal-700 hover:underline">
+                สมัครใช้งาน ทดลองฟรี {signup.trialDays} วัน
+              </Link>
+            </p>
+          )}
         </form>
         {demoMode && <DemoUsers onPick={demoLogin} />}
       </div>
@@ -142,7 +155,7 @@ export function LoginPage() {
   );
 }
 
-function Shell({ title, icon, wide, children }: { title: string; icon?: ReactNode; wide?: boolean; children: ReactNode }) {
+export function Shell({ title, icon, wide, children }: { title: string; icon?: ReactNode; wide?: boolean; children: ReactNode }) {
   return (
     <main className="flex flex-1 items-center justify-center p-6">
       <div className={wide ? "w-full max-w-3xl" : "w-full max-w-md"}>

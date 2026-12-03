@@ -11,6 +11,8 @@
     "db:generate": "drizzle-kit generate",
     "db:import-json": "tsx scripts/import-json.ts",
     "user:password": "tsx scripts/set-password.ts",
+    "clinic": "tsx scripts/clinic.ts",
+    "test:signup": "tsx scripts/test-signup.ts",
     "backup": "tsx scripts/backup.ts",
     "pacs-backup": "tsx scripts/pacs-backup.ts",
     "test:retention": "tsx scripts/test-backup-retention.ts",

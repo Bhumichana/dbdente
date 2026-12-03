@@ -25,6 +25,16 @@ export const config = {
   smtpUrl: process.env.SMTP_URL || "",
   mailFrom: process.env.MAIL_FROM || "DBDenté <no-reply@dbdente.local>",
   dataDir: path.join(root, "data"),
+  /** คลินิกสมัครใช้งานเองผ่านหน้าเว็บ (Cloud) — ปิดไว้เป็นค่าเริ่มต้น (เช่น เครื่อง NAS ของคลินิกเดียว) */
+  signup: {
+    enabled: process.env.SIGNUP_ENABLED === "true",
+    /** จำนวนวันทดลองใช้ หมดแล้วดูข้อมูลได้อย่างเดียวจนกว่าทีม DBD จะต่ออายุ */
+    trialDays: Math.max(1, Number(process.env.TRIAL_DAYS) || 30),
+    /** อีเมลทีม DBD ที่ได้รับแจ้งเมื่อมีคลินิกสมัครใหม่ (เว้นว่าง = ไม่แจ้ง) */
+    notifyEmail: process.env.SIGNUP_NOTIFY_EMAIL || "",
+  },
+  /** token ของทีม DBD สำหรับ /api/admin (ต่ออายุ/ระงับคลินิก — npm run clinic) · เว้นว่าง = ปิด */
+  adminToken: process.env.ADMIN_TOKEN || "",
   /** สำรองข้อมูลอัตโนมัติ (ดู src/backup/) */
   backup: {
     enabled: process.env.BACKUP_ENABLED !== "false",
