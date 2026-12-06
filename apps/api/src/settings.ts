@@ -7,7 +7,7 @@
 import crypto from "node:crypto";
 import type { Express, Response } from "express";
 import { credentialOf, mfaRequiredFor, requireRole, type AuthedRequest } from "./auth.js";
-import type { Chair, Lab, ProcedureItem, Role, StockItem, User } from "./domain.js";
+import type { Chair, EdcTerminal, Lab, ProcedureItem, Role, StockItem, User } from "./domain.js";
 import { notify } from "./realtime.js";
 import { hashPassword, tempPassword } from "./security.js";
 import { audit, getDb, save } from "./store.js";
@@ -167,6 +167,40 @@ export function registerSettingsRoutes(app: Express) {
     audit({ ...ctx(req), action: "SETTINGS", target: `clinic${vatChange}` });
     const { kioskPinHash, ...info } = clinic;
     res.json({ ...info, hasKioskPin: Boolean(kioskPinHash) });
+  });
+
+  // ----- เครื่องรูดบัตร (EDC) — ส่งรายการทั้งชุด · เครื่องที่ถูกลบแต่มีรายการรูดแล้วจะถูกปิดใช้งานแทน -----
+  app.put("/api/settings/edc", owner, async (req: AuthedRequest, res) => {
+    const db = getDb();
+    const clinic = db.clinics.find((c) => c.id === req.user!.clinicId)!;
+    const raw = req.body?.terminals;
+    if (!Array.isArray(raw) || raw.length > 20) return bad(res, 400, "รายการเครื่อง EDC ไม่ถูกต้อง");
+    const prev = clinic.edcTerminals ?? [];
+    const rate = (v: unknown) => {
+      const n = Math.round(Number(v));
+      return Number.isInteger(n) && n >= 0 && n <= 1000 ? n : null; // ไม่เกิน 10%
+    };
+    const out: EdcTerminal[] = [];
+    for (const [i, r] of (raw as Record<string, unknown>[]).entries()) {
+      const name = str(r?.name, 60);
+      if (name.length < 2) return bad(res, 400, `เครื่องที่ ${i + 1}: กรอกชื่อเครื่อง`, `edc.${i}.name`);
+      if (out.some((t) => t.name === name)) return bad(res, 400, `ชื่อเครื่อง "${name}" ซ้ำ`, `edc.${i}.name`);
+      const bank = str(r.bank, 40);
+      if (!bank) return bad(res, 400, `เครื่องที่ ${i + 1}: ระบุธนาคาร`, `edc.${i}.bank`);
+      const mdrCredit = rate(r.mdrCredit);
+      const mdrDebit = rate(r.mdrDebit);
+      if (mdrCredit === null || mdrDebit === null) return bad(res, 400, `เครื่องที่ ${i + 1}: ค่าธรรมเนียมต้องอยู่ระหว่าง 0–10%`, `edc.${i}.mdr`);
+      const id = typeof r.id === "string" && prev.some((t) => t.id === r.id) ? r.id : crypto.randomUUID();
+      if (out.some((t) => t.id === id)) return bad(res, 400, "รายการเครื่อง EDC ซ้ำ");
+      out.push({ id, name, bank, tid: opt(r.tid, 20), mdrCredit, mdrDebit, ...(r.active === false ? { active: false } : {}) });
+    }
+    // เครื่องที่ถูกเอาออกแต่มีประวัติรูดบัตร → เก็บไว้แบบปิดใช้งาน (ใบเสร็จเก่ายังอ้างชื่อเครื่องได้)
+    const used = new Set(db.invoices.filter((x) => x.clinicId === clinic.id).flatMap((x) => x.payments.map((p) => p.card?.terminalId)));
+    for (const t of prev) if (!out.some((o) => o.id === t.id) && used.has(t.id)) out.push({ ...t, active: false });
+    clinic.edcTerminals = out.length ? out : undefined;
+    await save();
+    audit({ ...ctx(req), action: "SETTINGS", target: `edc:${out.filter((t) => t.active !== false).length}` });
+    res.json(out);
   });
 
   app.put("/api/settings/kiosk-pin", owner, async (req: AuthedRequest, res) => {

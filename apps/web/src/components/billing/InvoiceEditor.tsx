@@ -29,8 +29,13 @@ import { baht } from "@/lib/money";
 import { useRole } from "@/lib/session";
 import {
   branchLabel,
+  CARD_BRAND,
+  CARD_TYPE,
+  cardText,
   INVOICE_STATUS,
   PAYMENT_METHOD,
+  type CardBrand,
+  type CardType,
   type Invoice,
   type InvoiceItem,
   type InvoiceParty,
@@ -60,7 +65,7 @@ export function InvoiceEditor({
   const [dirty, setDirty] = useState(false);
   const [cash, setCash] = useState({ amount: 0, received: 0 });
   const [transfer, setTransfer] = useState({ amount: 0, ref: "" });
-  const [card, setCard] = useState({ amount: 0, ref: "" });
+  const [card, setCard] = useState({ amount: 0, terminalId: "", brand: "visa" as CardBrand, type: "credit" as CardType, last4: "", approval: "" });
   const [fromDeposit, setFromDeposit] = useState(0);
   const [depositBal, setDepositBal] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -102,6 +107,12 @@ export function InvoiceEditor({
   const change = Math.max(0, cash.received - cash.amount);
   const cashShort =
     cash.amount > 0 && cash.received > 0 && cash.received < cash.amount;
+  // เครื่อง EDC ที่ใช้งาน (คลินิกที่ยังไม่ตั้งเครื่อง: ไม่ต้องเลือก)
+  const terminals = (inv.clinic?.edcTerminals ?? []).filter((t) => t.active !== false);
+  // มีเครื่องเดียว → เลือกให้เลย
+  const cardTerminal = card.terminalId || (terminals.length === 1 ? terminals[0].id : "");
+  const badCard =
+    card.amount > 0 && (!/^\d{4}$/.test(card.last4) || !/^[A-Za-z0-9]{6}$/.test(card.approval) || (terminals.length > 0 && !cardTerminal));
   const badLine = items.find(
     (i) => !i.name.trim() || i.discount > i.qty * i.unitPrice,
   );
@@ -176,7 +187,12 @@ export function InvoiceEditor({
         amount: transfer.amount,
         ref: transfer.ref.trim() || undefined,
       });
-    if (card.amount > 0) payments.push({ method: "card", amount: card.amount, ref: card.ref.trim() || undefined });
+    if (card.amount > 0)
+      payments.push({
+        method: "card",
+        amount: card.amount,
+        card: { terminalId: cardTerminal || undefined, brand: card.brand, type: card.type, last4: card.last4, approval: card.approval.trim().toUpperCase(), fee: 0 },
+      });
     if (fromDeposit > 0) payments.push({ method: "deposit", amount: fromDeposit });
     setBusy(true);
     setFormError(null);
@@ -677,13 +693,58 @@ export function InvoiceEditor({
                 </div>
                 <MoneyInput aria-label="ชำระด้วยบัตร" value={card.amount} blankZero placeholder="0.00" onValue={(amount) => setCard((c) => ({ ...c, amount }))} />
                 {card.amount > 0 && (
-                  <Input
-                    aria-label="4 หลักท้ายบัตร"
-                    placeholder="4 หลักท้ายบัตร / เลขอนุมัติ (ถ้ามี)"
-                    value={card.ref}
-                    maxLength={20}
-                    onChange={(e) => setCard((c) => ({ ...c, ref: e.target.value }))}
-                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    {terminals.length > 0 && (
+                      <Select
+                        aria-label="เครื่อง EDC"
+                        className="col-span-2"
+                        value={cardTerminal}
+                        aria-invalid={!cardTerminal || undefined}
+                        onChange={(e) => setCard((c) => ({ ...c, terminalId: e.target.value }))}
+                      >
+                        <option value="">— เลือกเครื่อง EDC ที่รูด —</option>
+                        {terminals.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.name}
+                          </option>
+                        ))}
+                      </Select>
+                    )}
+                    <Select aria-label="ประเภทบัตร" value={card.type} onChange={(e) => setCard((c) => ({ ...c, type: e.target.value as CardType }))}>
+                      {Object.entries(CARD_TYPE).map(([k, v]) => (
+                        <option key={k} value={k}>
+                          {v}
+                        </option>
+                      ))}
+                    </Select>
+                    <Select aria-label="เครือข่ายบัตร" value={card.brand} onChange={(e) => setCard((c) => ({ ...c, brand: e.target.value as CardBrand }))}>
+                      {Object.entries(CARD_BRAND).map(([k, v]) => (
+                        <option key={k} value={k}>
+                          {v}
+                        </option>
+                      ))}
+                    </Select>
+                    <Input
+                      aria-label="เลขท้ายบัตร 4 หลัก"
+                      placeholder="เลขท้าย 4 หลัก"
+                      inputMode="numeric"
+                      maxLength={4}
+                      className="font-mono"
+                      value={card.last4}
+                      aria-invalid={(card.last4 !== "" && !/^\d{4}$/.test(card.last4)) || undefined}
+                      onChange={(e) => setCard((c) => ({ ...c, last4: e.target.value.replace(/\D/g, "") }))}
+                    />
+                    <Input
+                      aria-label="รหัสอนุมัติ"
+                      placeholder="Approval code"
+                      maxLength={6}
+                      className="font-mono uppercase"
+                      value={card.approval}
+                      aria-invalid={(card.approval !== "" && !/^[A-Za-z0-9]{6}$/.test(card.approval)) || undefined}
+                      onChange={(e) => setCard((c) => ({ ...c, approval: e.target.value.replace(/[^A-Za-z0-9]/g, "") }))}
+                    />
+                    <p className="col-span-2 text-xs text-ink-500">รูดบัตรที่เครื่อง EDC ก่อน แล้วกรอกจากสลิป</p>
+                  </div>
                 )}
               </div>
               {inv.kind !== "deposit" && (
@@ -748,6 +809,7 @@ export function InvoiceEditor({
               </div>
             )}
             {formError && <Alert>{formError}</Alert>}
+            {badCard && <p className="text-sm text-danger">กรอกข้อมูลจากสลิปบัตร: {terminals.length > 0 && "เครื่อง EDC / "}เลขท้าย 4 หลัก / รหัสอนุมัติ 6 ตัว</p>}
             {badBuyer && <p className="text-sm text-danger">ตรวจข้อมูลผู้ซื้อ: ชื่อ / เลขผู้เสียภาษี 13 หลัก / ที่อยู่ / เลขสาขา 5 หลัก</p>}
             {badLine && (
               <p className="text-sm text-danger">
@@ -763,6 +825,7 @@ export function InvoiceEditor({
                 paid === 0 ||
                 depositOver ||
                 cashShort ||
+                badCard ||
                 !!badLine ||
                 !!badBuyer
               }
@@ -778,7 +841,11 @@ export function InvoiceEditor({
                 <li key={i} className="flex justify-between gap-2">
                   <span>
                     {PAYMENT_METHOD[p.method]}
-                    {p.ref && <span className="text-ink-500"> · {p.ref}</span>}
+                    {p.card ? (
+                      <span className="block text-xs text-ink-500">{cardText(p.card, inv.clinic?.edcTerminals)}</span>
+                    ) : (
+                      p.ref && <span className="text-ink-500"> · {p.ref}</span>
+                    )}
                   </span>
                   <span className="font-mono">{baht(p.amount)}</span>
                 </li>
@@ -866,6 +933,9 @@ function VoidDialog({
           }
         }}
       >
+        {inv.payments.some((p) => p.method === "card") && (
+          <Alert tone="warning">ใบนี้ชำระด้วยบัตร — ยกเลิกรายการ (Void) บนเครื่อง EDC ด้วย ไม่อย่างนั้นยอด settlement จะไม่ตรงตอนปิดยอด</Alert>
+        )}
         <Field label="เหตุผล" error={error}>
           {(p) => (
             <Textarea

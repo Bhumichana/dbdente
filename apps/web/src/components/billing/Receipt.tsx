@@ -9,7 +9,7 @@ import { Alert, Skeleton } from "@/components/ui/feedback";
 import { api, ApiError } from "@/lib/api";
 import { thaiDate } from "@/lib/format";
 import { baht, bahtText } from "@/lib/money";
-import { branchLabel, PAYMENT_METHOD, type Invoice } from "@/lib/types";
+import { branchLabel, CARD_BRAND, PAYMENT_METHOD, type Invoice } from "@/lib/types";
 
 /** ใบเสร็จรับเงิน — พิมพ์จากเบราว์เซอร์ (เลือก "บันทึกเป็น PDF" ได้) */
 export function Receipt() {
@@ -182,7 +182,15 @@ export function Receipt() {
               <span>
                 ชำระด้วย{PAYMENT_METHOD[p.method]}
                 {p.method === "cash" && p.received && p.received !== p.amount && <span className="text-ink-600"> (รับมา {baht(p.received)})</span>}
-                {p.ref && <span className="text-ink-600"> · อ้างอิง {p.ref}</span>}
+                {p.card ? (
+                  // ใบเสร็จให้คนไข้: ไม่แสดงชื่อเครื่อง/ค่าธรรมเนียม
+                  <span className="text-ink-600">
+                    {" "}
+                    · {CARD_BRAND[p.card.brand]} ••{p.card.last4} · อนุมัติ <span className="font-mono">{p.card.approval}</span>
+                  </span>
+                ) : (
+                  p.ref && <span className="text-ink-600"> · อ้างอิง {p.ref}</span>
+                )}
               </span>
               <span className="font-mono">{baht(p.amount)}</span>
             </p>

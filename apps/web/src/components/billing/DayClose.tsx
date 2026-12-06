@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Banknote, CalendarCheck, Landmark, Printer, Receipt } from "lucide-react";
+import { ArrowLeft, Banknote, CalendarCheck, CreditCard, Landmark, Printer, Receipt } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -15,7 +15,7 @@ import { cn } from "@/lib/cn";
 import { thaiDate } from "@/lib/format";
 import { baht } from "@/lib/money";
 import { useSocketEvent } from "@/lib/realtime";
-import { PAYMENT_METHOD, type DayClose as Close, type InvoiceSummary, type Payment, type PaymentMethod } from "@/lib/types";
+import { PAYMENT_METHOD, type CardSettlement, type DayClose as Close, type InvoiceSummary, type Payment, type PaymentMethod } from "@/lib/types";
 import { MoneyInput } from "./inputs";
 
 interface Summary {
@@ -23,6 +23,8 @@ interface Summary {
   voidCount: number;
   total: number;
   byMethod: Record<PaymentMethod, number>;
+  /** ยอดบัตรแยกตามเครื่อง EDC ที่ต้องกระทบกับสลิป settlement */
+  cards: Omit<CardSettlement, "settled">[];
   since?: string;
   receipts: (InvoiceSummary & { payments: Payment[] })[];
   history: Close[];
@@ -38,6 +40,8 @@ export function DayClose() {
   const [counted, setCounted] = useState(0);
   const [countedSet, setCountedSet] = useState(false);
   const [note, setNote] = useState("");
+  /** ยอดจากสลิป settlement ต่อเครื่อง (key = terminalId, "" = ไม่ระบุเครื่อง) — ยังไม่กรอก = ไม่มี key */
+  const [settled, setSettled] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<Close | null>(null);
@@ -52,16 +56,21 @@ export function DayClose() {
 
   const expected = float + s.byMethod.cash;
   const diff = counted - expected;
+  const cardKey = (g: { terminalId?: string }) => g.terminalId ?? "";
+  const cardsFilled = s.cards.every((g) => cardKey(g) in settled);
+  const cardDiff = s.cards.reduce((t, g) => t + (settled[cardKey(g)] ?? g.expected) - g.expected, 0);
+  const needNote = (countedSet && diff !== 0) || (cardsFilled && cardDiff !== 0);
 
   async function submit() {
     setBusy(true);
     setError(null);
     try {
-      const c = await api<Close>("/api/billing/close", { method: "POST", body: JSON.stringify({ float, cashCounted: counted, note }) });
+      const c = await api<Close>("/api/billing/close", { method: "POST", body: JSON.stringify({ float, cashCounted: counted, cardSettled: settled, note }) });
       setDone(c);
       setCounted(0);
       setCountedSet(false);
       setNote("");
+      setSettled({});
       toast("ปิดยอดเรียบร้อย");
       load();
     } catch (e) {
@@ -79,6 +88,10 @@ export function DayClose() {
           รับชำระเงิน
         </Link>
         <span className="flex-1" />
+        <Link href="/billing/cards" className={buttonClass("ghost", "sm")}>
+          <CreditCard />
+          รายงานบัตร
+        </Link>
         <Link href="/billing/sales-tax" className={buttonClass("ghost", "sm")}>
           <Receipt />
           รายงานภาษีขาย
@@ -97,9 +110,19 @@ export function DayClose() {
       </div>
 
       {done && (
-        <Alert tone={done.diff === 0 ? "info" : "warning"}>
+        <Alert tone={done.diff === 0 && !done.cardDiff ? "info" : "warning"}>
           ปิดยอดแล้ว {when(done.closedAt)} โดย {done.closedByName} · รวม ฿{baht(done.total)} ({done.receiptCount} ใบ) · เงินสดส่วนต่าง{" "}
           <span className="font-mono">{done.diff > 0 ? "+" : ""}{baht(done.diff)}</span>
+          {done.cardDiff !== undefined && (
+            <>
+              {" "}
+              · บัตรส่วนต่าง{" "}
+              <span className="font-mono">
+                {done.cardDiff > 0 ? "+" : ""}
+                {baht(done.cardDiff)}
+              </span>
+            </>
+          )}
         </Alert>
       )}
 
@@ -192,13 +215,37 @@ export function DayClose() {
               </span>
             </div>
           )}
-          <Field label={diff !== 0 && countedSet ? "หมายเหตุ (จำเป็นเมื่อยอดไม่ตรง)" : "หมายเหตุ"}>
+          {s.cards.length > 0 && (
+            <div className="grid gap-2 border-t border-ink-100 pt-3">
+              <h3 className="text-sm font-semibold text-ink-900">ยอดบัตรตามสลิป settlement</h3>
+              <p className="text-xs text-ink-500">กดสรุปยอด (Settlement) ที่เครื่อง EDC แล้วกรอกยอดรวมจากสลิปของแต่ละเครื่อง</p>
+              {s.cards.map((g) => {
+                const k = cardKey(g);
+                const d = k in settled ? settled[k] - g.expected : 0;
+                return (
+                  <div key={k} className="grid gap-1">
+                    <Field label={`${g.name} · ระบบ ${g.count} รายการ ฿${baht(g.expected)}`}>
+                      {(p) => (
+                        <MoneyInput {...p} value={settled[k] ?? 0} blankZero placeholder="0.00" onValue={(v) => setSettled((x) => ({ ...x, [k]: v }))} />
+                      )}
+                    </Field>
+                    {k in settled && (
+                      <span className={cn("text-right text-xs font-medium", d === 0 ? "text-success" : "text-warning")}>
+                        {d === 0 ? "ตรงกับระบบ" : `ต่าง ${d > 0 ? "+" : ""}${baht(d)}`}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          <Field label={needNote ? "หมายเหตุ (จำเป็นเมื่อยอดไม่ตรง)" : "หมายเหตุ"}>
             {(p) => <Textarea {...p} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />}
           </Field>
           {error && <Alert>{error}</Alert>}
           <Button
             size="lg"
-            disabled={busy || !countedSet || !s.receipts.length || (diff !== 0 && !note.trim())}
+            disabled={busy || !countedSet || !cardsFilled || !s.receipts.length || (needNote && !note.trim())}
             onClick={submit}
           >
             <CalendarCheck />
@@ -234,9 +281,15 @@ export function DayClose() {
                     <td className="px-4 py-2 text-right font-mono">{baht(c.byMethod.cash)}</td>
                     <td className="px-4 py-2 text-right font-mono">{baht(c.byMethod.transfer + (c.byMethod.card ?? 0))}</td>
                     <td className="px-4 py-2 text-right font-mono">{baht(c.total)}</td>
-                    <td className={cn("px-4 py-2 text-right font-mono", c.diff !== 0 && "text-warning")}>
+                    <td className={cn("px-4 py-2 text-right font-mono", (c.diff !== 0 || !!c.cardDiff) && "text-warning")}>
                       {c.diff > 0 ? "+" : ""}
                       {baht(c.diff)}
+                      {!!c.cardDiff && (
+                        <span className="block text-xs">
+                          บัตร {c.cardDiff > 0 ? "+" : ""}
+                          {baht(c.cardDiff)}
+                        </span>
+                      )}
                     </td>
                     <td className="max-w-56 truncate px-4 py-2 text-ink-600">{c.note ?? "—"}</td>
                   </tr>

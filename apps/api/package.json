@@ -17,6 +17,7 @@
     "test:tenancy": "tsx scripts/test-tenancy.ts",
     "test:treatment": "tsx scripts/test-treatment-plans.ts",
     "test:tax": "tsx scripts/test-tax-invoice.ts",
+    "test:edc": "tsx scripts/test-edc.ts",
     "backup": "tsx scripts/backup.ts",
     "pacs-backup": "tsx scripts/pacs-backup.ts",
     "test:retention": "tsx scripts/test-backup-retention.ts",

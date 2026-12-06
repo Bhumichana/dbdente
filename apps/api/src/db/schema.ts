@@ -60,6 +60,7 @@ export const clinics = pgTable("clinics", {
   address: text("address"),
   vatRegistered: boolean("vat_registered"),
   branchNo: text("branch_no"),
+  edcTerminals: jsonb("edc_terminals").$type<D.EdcTerminal[]>(),
   taxId: text("tax_id"),
   phone: text("phone"),
   kioskPinHash: text("kiosk_pin_hash"),
@@ -287,6 +288,8 @@ export const closes = pgTable("day_closes", {
   float: money("float").notNull(),
   cashCounted: money("cash_counted").notNull(),
   diff: money("diff").notNull(),
+  cardSettlements: jsonb("card_settlements").$type<D.CardSettlement[]>(),
+  cardDiff: money("card_diff"),
   note: text("note"),
 }, (t) => [index().on(t.clinicId, t.closedAt)]);
 

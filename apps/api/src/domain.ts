@@ -14,6 +14,8 @@ export interface Clinic {
   vatRegistered?: boolean;
   /** เลขสาขา 5 หลัก (ไม่มีค่า = สำนักงานใหญ่) */
   branchNo?: string;
+  /** เครื่องรูดบัตร (EDC) ของคลินิก — ใช้บันทึกว่ารูดเครื่องไหน + คิดค่าธรรมเนียม + กระทบยอดตอนปิดยอด */
+  edcTerminals?: EdcTerminal[];
   /** SHA-256 ของ PIN ออกจากโหมด Kiosk (แท็บเล็ตเซ็นเอกสาร) */
   kioskPinHash?: string;
   /**
@@ -327,13 +329,53 @@ export interface InvoiceItem {
 
 /** deposit = ตัดจากมัดจำคงเหลือของคนไข้ */
 export type PaymentMethod = "cash" | "transfer" | "card" | "deposit";
+export interface EdcTerminal {
+  id: string;
+  /** ชื่อที่เคาน์เตอร์เห็น เช่น "KBank เคาน์เตอร์ 1" */
+  name: string;
+  bank: string;
+  /** Terminal ID บนสลิป (ถ้ามี) */
+  tid?: string;
+  /** ค่าธรรมเนียม (MDR) หน่วย 0.01% เช่น 160 = 1.60% */
+  mdrCredit: number;
+  mdrDebit: number;
+  active?: boolean;
+}
+
+export type CardBrand = "visa" | "mastercard" | "jcb" | "unionpay" | "amex" | "thai" | "other";
+export type CardType = "credit" | "debit";
+
+/** รายละเอียดการรูดบัตร (จากสลิป EDC) */
+export interface CardInfo {
+  terminalId?: string;
+  brand: CardBrand;
+  type: CardType;
+  last4: string;
+  /** Approval code บนสลิป */
+  approval: string;
+  /** ค่าธรรมเนียมที่ธนาคารหัก (สตางค์) ณ วันรับชำระ — ไม่กระทบยอดบิล */
+  fee: number;
+}
+
 export interface Payment {
   method: PaymentMethod;
   amount: number; // สตางค์ ที่ตัดยอดบิล
   /** เงินสดที่รับมา (คำนวณเงินทอน) */
   received?: number;
-  /** เลขอ้างอิงการโอน / 4 หลักท้ายบัตร */
+  /** เลขอ้างอิงการโอน (บัตรรุ่นเก่า: 4 หลักท้าย) */
   ref?: string;
+  card?: CardInfo;
+}
+
+/** ยอดบัตรต่อเครื่อง EDC ตอนปิดยอด: ระบบ vs สลิป settlement */
+export interface CardSettlement {
+  /** ไม่มี = รูดโดยไม่ระบุเครื่อง (ข้อมูลเก่า / คลินิกยังไม่ตั้งเครื่อง) */
+  terminalId?: string;
+  name: string;
+  count: number;
+  expected: number;
+  settled: number;
+  fee: number;
 }
 
 /** บิล 1 ใบต่อ 1 visit · draft → paid (ออกเลขใบเสร็จ) → void (เฉพาะเจ้าของ ก่อนปิดยอด) */
@@ -387,6 +429,10 @@ export interface DayClose {
   cashCounted: number;
   /** นับได้ − (เงินทอนตั้งต้น + รับเงินสด) */
   diff: number;
+  /** กระทบยอดบัตรกับสลิป settlement ของแต่ละเครื่อง */
+  cardSettlements?: CardSettlement[];
+  /** รวม (settled − expected) ทุกเครื่อง */
+  cardDiff?: number;
   note?: string;
 }
 

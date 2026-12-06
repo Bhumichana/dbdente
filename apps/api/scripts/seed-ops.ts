@@ -3,7 +3,7 @@
  * งานแล็บ, สต็อกวัสดุ และ Local Bridge — ข้อมูลสมมติทั้งหมด สุ่มแบบกำหนด seed (ได้ผลเดิมทุกครั้ง)
  */
 import crypto from "node:crypto";
-import type { Appointment, Db, Invoice, InvoiceItem, Patient, PaymentMethod, StockItem } from "../src/domain.js";
+import type { Appointment, CardInfo, CardSettlement, Db, Invoice, InvoiceItem, Patient, PaymentMethod, StockItem } from "../src/domain.js";
 
 const sha256 = (s: string) => crypto.createHash("sha256").update(s).digest("hex");
 const TZ = "Asia/Bangkok";
@@ -37,6 +37,21 @@ function mulberry32(seed: number) {
 export function seedOperations(db: Db, opts: { clinicId: string; today: string; uid: (k: string) => string }) {
   const { clinicId, today, uid } = opts;
   const rnd = mulberry32(20261127);
+  // บัตร: ส่วนใหญ่รูดเครื่อง KBank (ตรงกับ edcTerminals ใน seed.ts) ค่าธรรมเนียมตามอัตราของเครื่อง
+  const demoCard = (amount: number): CardInfo => {
+    const terminalId = rnd() < 0.85 ? "edc1" : "edc2";
+    const type = rnd() < 0.7 ? "credit" : "debit";
+    const mdr = terminalId === "edc1" ? (type === "credit" ? 160 : 55) : type === "credit" ? 175 : 60;
+    const brand = (["visa", "visa", "mastercard", "mastercard", "jcb", "unionpay"] as const)[Math.floor(rnd() * 6)];
+    return {
+      terminalId,
+      brand,
+      type,
+      last4: String(1000 + Math.floor(rnd() * 9000)),
+      approval: Math.floor(rnd() * 36 ** 6).toString(36).toUpperCase().padStart(6, "0"),
+      fee: Math.round((amount * mdr) / 10000),
+    };
+  };
   const pick = <T>(xs: readonly T[]) => xs[Math.floor(rnd() * xs.length)];
   const id = (k: string) => uid(k).slice(-16);
   const proc = (code: string) => db.procedures.find((p) => p.code === code)!;
@@ -195,7 +210,7 @@ export function seedOperations(db: Db, opts: { clinicId: string; today: string; 
         appointmentId: a.id,
         status: "paid",
         items: lines,
-        payments: [{ method, amount: total, ...(method === "cash" ? { received: Math.ceil(total / 10000) * 10000 } : method === "card" ? { ref: String(1000 + Math.floor(rnd() * 9000)) } : {}) }],
+        payments: [{ method, amount: total, ...(method === "cash" ? { received: Math.ceil(total / 10000) * 10000 } : method === "card" ? { card: demoCard(total) } : {}) }],
         total,
         paidAt,
         paidBy: "u3",
@@ -350,6 +365,18 @@ export function seedOperations(db: Db, opts: { clinicId: string; today: string; 
     const byMethod = { cash: 0, transfer: 0, card: 0, deposit: 0 };
     for (const i of list) for (const p of i.payments) byMethod[p.method] += p.amount;
     const short = rnd() < 0.1 ? -2000 : 0;
+    const groups = new Map<string, CardSettlement>();
+    for (const i of list)
+      for (const p of i.payments) {
+        if (!p.card) continue;
+        const k = p.card.terminalId ?? "";
+        const g = groups.get(k) ?? { terminalId: k, name: k === "edc1" ? "KBank เคาน์เตอร์" : "SCB สำรอง", count: 0, expected: 0, settled: 0, fee: 0 };
+        g.count++;
+        g.expected += p.amount;
+        g.settled += p.amount;
+        g.fee += p.card.fee;
+        groups.set(k, g);
+      }
     const c = {
       id: id(`close:${d}`),
       clinicId,
@@ -362,6 +389,7 @@ export function seedOperations(db: Db, opts: { clinicId: string; today: string; 
       float: 2000_00,
       cashCounted: 2000_00 + byMethod.cash + short,
       diff: short,
+      ...(groups.size ? { cardSettlements: [...groups.values()], cardDiff: 0 } : {}),
       note: short ? "ทอนเงินเกิน 20 บาท" : undefined,
     };
     db.closes.push(c);

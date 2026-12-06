@@ -8,6 +8,7 @@ import { Card, CardHeader } from "@/components/ui/card";
 import { Alert, Skeleton } from "@/components/ui/feedback";
 import { Field, Input, Textarea } from "@/components/ui/input";
 import { TBody, TD, TH, THead, Table } from "@/components/ui/table";
+import { EdcSettings } from "./EdcSettings";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
 import { api, ApiError } from "@/lib/api";
@@ -218,6 +219,7 @@ function ClinicTab({ clinic, setData }: { clinic: SettingsClinic; setData: SetDa
         </form>
       </Card>
       <BackupCard />
+      <EdcSettings terminals={clinic.edcTerminals ?? []} setData={setData} />
     </div>
   );
 }

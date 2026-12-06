@@ -20,6 +20,53 @@ const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.p
 
 export function registerReportRoutes(app: Express) {
   /**
+   * รายงานบัตรเครดิต/เดบิตรายเดือน: ยอดรูด − ค่าธรรมเนียม (MDR) = ยอดที่ธนาคารโอนเข้า
+   * แยกตามเครื่อง EDC · ใบที่ยกเลิกไม่นับ · รายการทีละใบใช้ตามหาเวลาลูกค้าโต้แย้งรายการ
+   */
+  app.get("/api/reports/cards", requireRole("owner", "receptionist"), (req: AuthedRequest, res) => {
+    const month = String(req.query.month ?? "");
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return bad(res, 400, "ระบุเดือน YYYY-MM");
+    const db = getDb();
+    const clinic = db.clinics.find((c) => c.id === req.user!.clinicId)!;
+    const terminals = clinic.edcTerminals ?? [];
+    const rows = db.invoices
+      .filter((i) => i.clinicId === clinic.id && i.status === "paid" && i.paidAt && localDate(i.paidAt).startsWith(month))
+      .sort((a, b) => a.paidAt!.localeCompare(b.paidAt!))
+      .flatMap((i) =>
+        i.payments
+          .filter((p) => p.method === "card")
+          .map((p) => ({
+            invoiceId: i.id,
+            paidAt: i.paidAt!,
+            receiptNo: i.receiptNo,
+            terminalId: p.card?.terminalId,
+            terminalName: terminals.find((t) => t.id === p.card?.terminalId)?.name ?? "ไม่ระบุเครื่อง",
+            brand: p.card?.brand,
+            type: p.card?.type,
+            last4: p.card?.last4 ?? p.ref,
+            approval: p.card?.approval,
+            amount: p.amount,
+            fee: p.card?.fee ?? 0,
+          })),
+      );
+    const byTerminal = new Map<string, { terminalId?: string; name: string; count: number; amount: number; fee: number; credit: number; debit: number }>();
+    for (const r of rows) {
+      const k = r.terminalId ?? "";
+      const g = byTerminal.get(k) ?? { ...(r.terminalId ? { terminalId: r.terminalId } : {}), name: r.terminalName, count: 0, amount: 0, fee: 0, credit: 0, debit: 0 };
+      g.count++;
+      g.amount += r.amount;
+      g.fee += r.fee;
+      if (r.type === "debit") g.debit += r.amount;
+      else g.credit += r.amount;
+      byTerminal.set(k, g);
+    }
+    const terminalsOut = [...byTerminal.values()].map((g) => ({ ...g, net: g.amount - g.fee }));
+    const amount = rows.reduce((s, r) => s + r.amount, 0);
+    const fee = rows.reduce((s, r) => s + r.fee, 0);
+    res.json({ month, rows, terminals: terminalsOut, totals: { count: rows.length, amount, fee, net: amount - fee } });
+  });
+
+  /**
    * รายงานภาษีขายรายเดือน (คลินิกจด VAT): ใบกำกับภาษีที่ออกในเดือน เรียงตามเลขที่
    * ใบที่ยกเลิกยังแสดง (คงเลขไว้ในชุด) แต่ไม่นับยอด
    */

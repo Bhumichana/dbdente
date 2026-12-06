@@ -190,11 +190,73 @@ export interface InvoiceVat {
 export const branchLabel = (branchNo?: string) => (branchNo ? `สาขาที่ ${branchNo}` : "สำนักงานใหญ่");
 
 export type PaymentMethod = "cash" | "transfer" | "card" | "deposit";
+export type CardBrand = "visa" | "mastercard" | "jcb" | "unionpay" | "amex" | "thai" | "other";
+export type CardType = "credit" | "debit";
+export const CARD_BRAND: Record<CardBrand, string> = {
+  visa: "Visa",
+  mastercard: "Mastercard",
+  jcb: "JCB",
+  unionpay: "UnionPay",
+  amex: "Amex",
+  thai: "บัตรเดบิตไทย (TPN)",
+  other: "อื่น ๆ",
+};
+export const CARD_TYPE: Record<CardType, string> = { credit: "เครดิต", debit: "เดบิต" };
+export interface CardInfo {
+  terminalId?: string;
+  brand: CardBrand;
+  type: CardType;
+  last4: string;
+  approval: string;
+  fee: number;
+}
 export interface Payment {
   method: PaymentMethod;
   amount: number;
   received?: number;
   ref?: string;
+  card?: CardInfo;
+}
+/** เครื่องรูดบัตร · mdr หน่วย 0.01% (160 = 1.60%) */
+export interface EdcTerminal {
+  id: string;
+  name: string;
+  bank: string;
+  tid?: string;
+  mdrCredit: number;
+  mdrDebit: number;
+  active?: boolean;
+}
+/** "Visa เครดิต ••4242 · อนุมัติ A1B2C3 · KBank 1" */
+export function cardText(c: CardInfo, terminals?: Pick<EdcTerminal, "id" | "name">[]) {
+  const t = terminals?.find((x) => x.id === c.terminalId)?.name;
+  return `${CARD_BRAND[c.brand]} ${CARD_TYPE[c.type]} ••${c.last4} · อนุมัติ ${c.approval}${t ? ` · ${t}` : ""}`;
+}
+export interface CardSettlement {
+  terminalId?: string;
+  name: string;
+  count: number;
+  expected: number;
+  settled: number;
+  fee: number;
+}
+export interface CardReport {
+  month: string;
+  rows: {
+    invoiceId: string;
+    paidAt: string;
+    receiptNo?: string;
+    terminalId?: string;
+    terminalName: string;
+    brand?: CardBrand;
+    type?: CardType;
+    last4?: string;
+    approval?: string;
+    amount: number;
+    fee: number;
+  }[];
+  terminals: { terminalId?: string; name: string; count: number; amount: number; fee: number; net: number; credit: number; debit: number }[];
+  totals: { count: number; amount: number; fee: number; net: number };
 }
 export const PAYMENT_METHOD: Record<PaymentMethod, string> = { cash: "เงินสด", transfer: "โอน / PromptPay", card: "บัตรเครดิต/เดบิต", deposit: "ตัดมัดจำ" };
 export type InvoiceKind = "service" | "deposit" | "installment";
@@ -239,7 +301,15 @@ export interface Invoice extends InvoiceSummary {
   vat?: InvoiceVat;
   seller?: InvoiceParty;
   patientAddress?: string;
-  clinic?: { name: string; address?: string; taxId?: string; phone?: string; branchNo?: string; vatRegistered?: boolean };
+  clinic?: {
+    name: string;
+    address?: string;
+    taxId?: string;
+    phone?: string;
+    branchNo?: string;
+    vatRegistered?: boolean;
+    edcTerminals?: Pick<EdcTerminal, "id" | "name" | "bank" | "active">[];
+  };
 }
 
 export interface SalesTaxRow {
@@ -275,6 +345,8 @@ export interface DayClose {
   float: number;
   cashCounted: number;
   diff: number;
+  cardSettlements?: CardSettlement[];
+  cardDiff?: number;
   note?: string;
 }
 
@@ -677,6 +749,7 @@ export interface SettingsClinic {
   phone?: string;
   vatRegistered?: boolean;
   branchNo?: string;
+  edcTerminals?: EdcTerminal[];
   hasKioskPin: boolean;
 }
 export interface SettingsProcedure {

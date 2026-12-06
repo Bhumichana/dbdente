@@ -5,7 +5,7 @@
 import crypto from "node:crypto";
 import type { Express, Response } from "express";
 import { requireRole, type AuthedRequest } from "./auth.js";
-import type { Appointment, Clinic, Db, DayClose, Invoice, InvoiceItem, InvoiceParty, InvoiceVat, Payment, PaymentMethod, ProcedureItem } from "./domain.js";
+import type { Appointment, CardBrand, CardSettlement, CardType, Clinic, Db, DayClose, Invoice, InvoiceItem, InvoiceParty, InvoiceVat, Payment, PaymentMethod, ProcedureItem } from "./domain.js";
 import { notify } from "./realtime.js";
 import { deductForInvoice, reverseForInvoice } from "./stock.js";
 import { audit, getDb, save } from "./store.js";
@@ -213,6 +213,8 @@ function detail(inv: Invoice) {
       phone: clinic.phone,
       branchNo: clinic.branchNo,
       vatRegistered: !!clinic.vatRegistered,
+      // ใบเสร็จเก่าอ้างชื่อเครื่องที่ปิดใช้งานแล้วได้ · หน้ารับชำระกรองเฉพาะที่ใช้งาน
+      edcTerminals: (clinic.edcTerminals ?? []).map(({ id, name, bank, active }) => ({ id, name, bank, ...(active === false ? { active } : {}) })),
     },
     patientAddress: db.patients.find((x) => x.id === inv.patientId)?.address,
   };
@@ -261,8 +263,14 @@ export function depositBalance(patientId: string) {
 }
 
 const METHODS: PaymentMethod[] = ["cash", "transfer", "card", "deposit"];
+const BRANDS: CardBrand[] = ["visa", "mastercard", "jcb", "unionpay", "amex", "thai", "other"];
+const CARD_TYPES: CardType[] = ["credit", "debit"];
+
+/** ค่าธรรมเนียมบัตร (MDR หน่วย 0.01%) ปัดเป็นสตางค์ */
+export const cardFee = (amount: number, mdr: number) => Math.round((amount * mdr) / 10000);
 
 function parsePayments(raw: unknown, total: number, inv: Invoice): { ok: Payment[] } | { error: string } {
+  const terminals = (getDb().clinics.find((c) => c.id === inv.clinicId)?.edcTerminals ?? []).filter((t) => t.active !== false);
   if (!Array.isArray(raw) || raw.length > 4) return { error: "ช่องทางชำระไม่ถูกต้อง" };
   const out: Payment[] = [];
   for (const r of raw as Record<string, unknown>[]) {
@@ -275,6 +283,24 @@ function parsePayments(raw: unknown, total: number, inv: Invoice): { ok: Payment
       const received = r.received == null || r.received === "" ? amount : Number(r.received);
       if (!isMoney(received) || received < amount) return { error: "เงินสดที่รับมาน้อยกว่ายอดที่ชำระ" };
       p.received = received;
+    } else if (method === "card") {
+      // รายละเอียดจากสลิป EDC: ใช้ตามหาธุรกรรมตอนกระทบยอด / ลูกค้าโต้แย้งรายการ
+      const c = (r.card ?? {}) as Record<string, unknown>;
+      const last4 = String(c.last4 ?? "").trim();
+      const approval = String(c.approval ?? "").trim().toUpperCase();
+      const brand = (BRANDS.includes(c.brand as CardBrand) ? c.brand : "other") as CardBrand;
+      const type = (CARD_TYPES.includes(c.type as CardType) ? c.type : "credit") as CardType;
+      if (!/^\d{4}$/.test(last4)) return { error: "กรอกเลขท้ายบัตร 4 หลัก (จากสลิป EDC)" };
+      if (!/^[A-Z0-9]{6}$/.test(approval)) return { error: "กรอกรหัสอนุมัติ (Approval code) 6 ตัวจากสลิป EDC" };
+      let terminalId: string | undefined;
+      let mdr = 0;
+      if (terminals.length) {
+        const t = terminals.find((x) => x.id === c.terminalId);
+        if (!t) return { error: "เลือกเครื่อง EDC ที่รูดบัตร" };
+        terminalId = t.id;
+        mdr = type === "debit" ? t.mdrDebit : t.mdrCredit;
+      }
+      p.card = { ...(terminalId ? { terminalId } : {}), brand, type, last4, approval, fee: cardFee(amount, mdr) };
     } else if (method !== "deposit") {
       const ref = String(r.ref ?? "").trim().slice(0, 50);
       if (ref) p.ref = ref;
@@ -295,7 +321,7 @@ function parsePayments(raw: unknown, total: number, inv: Invoice): { ok: Payment
 /** ใบเสร็จที่ยังไม่ถูกปิดยอด */
 const unclosed = (clinicId: string) => getDb().invoices.filter((i) => i.clinicId === clinicId && i.receiptNo && !i.closeId);
 
-function closeTotals(list: Invoice[]) {
+function closeTotals(list: Invoice[], clinicId: string) {
   const paid = list.filter((i) => i.status === "paid");
   const byMethod: Record<PaymentMethod, number> = { cash: 0, transfer: 0, card: 0, deposit: 0 };
   for (const i of paid) for (const p of i.payments) byMethod[p.method] += p.amount;
@@ -305,7 +331,36 @@ function closeTotals(list: Invoice[]) {
     // เงินที่รับเข้าจริง (ไม่นับส่วนที่ตัดจากมัดจำ ซึ่งนับไปแล้วตอนรับมัดจำ)
     total: byMethod.cash + byMethod.transfer + byMethod.card,
     byMethod,
+    cards: cardGroups(paid, clinicId),
   };
+}
+
+/** ยอดบัตรแยกตามเครื่อง EDC (ใบที่ยกเลิกไม่นับ — ต้องยกเลิกรายการบนเครื่อง EDC ด้วย) */
+function cardGroups(paid: Invoice[], clinicId: string) {
+  const terminals = getDb().clinics.find((c) => c.id === clinicId)?.edcTerminals ?? [];
+  const groups = new Map<string, Omit<CardSettlement, "settled">>();
+  for (const i of paid)
+    for (const p of i.payments) {
+      if (p.method !== "card") continue;
+      const key = p.card?.terminalId ?? "";
+      const g = groups.get(key) ?? {
+        ...(key ? { terminalId: key } : {}),
+        name: terminals.find((t) => t.id === key)?.name ?? "ไม่ระบุเครื่อง",
+        count: 0,
+        expected: 0,
+        fee: 0,
+      };
+      g.count++;
+      g.expected += p.amount;
+      g.fee += p.card?.fee ?? 0;
+      groups.set(key, g);
+    }
+  // ตามลำดับเครื่องในหน้าตั้งค่า · "ไม่ระบุเครื่อง" ไว้ท้าย
+  const rank = (g: { terminalId?: string }) => {
+    const i = terminals.findIndex((t) => t.id === g.terminalId);
+    return i < 0 ? terminals.length : i;
+  };
+  return [...groups.values()].sort((a, b) => rank(a) - rank(b));
 }
 
 const FRONT = ["owner", "receptionist"] as const;
@@ -481,7 +536,7 @@ export function registerBillingRoutes(app: Express) {
       .slice(0, 20)
       .map((c) => ({ ...c, closedByName: userName(c.closedBy) }));
     res.json({
-      ...closeTotals(list),
+      ...closeTotals(list, clinicId),
       since: closes[0]?.closedAt,
       receipts: list.sort((a, b) => a.paidAt!.localeCompare(b.paidAt!)).map((i) => ({ ...summary(i), payments: i.payments })),
       history: closes,
@@ -495,7 +550,17 @@ export function registerBillingRoutes(app: Express) {
     if (!isMoney(float) || !isMoney(cashCounted)) return bad(res, 400, "กรอกจำนวนเงินให้ถูกต้อง");
     const list = unclosed(clinicId);
     if (!list.length) return bad(res, 409, "ไม่มีใบเสร็จที่ต้องปิดยอด");
-    const t = closeTotals(list);
+    const { cards, ...t } = closeTotals(list, clinicId);
+    // ยอดจากสลิป settlement ของแต่ละเครื่อง (key = terminalId, "" = ไม่ระบุเครื่อง)
+    const settledRaw = (req.body?.cardSettled ?? {}) as Record<string, unknown>;
+    const cardSettlements: CardSettlement[] = [];
+    for (const g of cards) {
+      const v = settledRaw[g.terminalId ?? ""];
+      const settled = Number(v);
+      if (v === undefined || v === null || v === "" || !isMoney(settled)) return bad(res, 400, `กรอกยอด settlement ของเครื่อง ${g.name} (จากสลิปสรุปยอดบนเครื่อง EDC)`);
+      cardSettlements.push({ ...g, settled });
+    }
+    const cardDiff = cardSettlements.reduce((s, g) => s + g.settled - g.expected, 0);
     const c: DayClose = {
       id: crypto.randomUUID(),
       clinicId,
@@ -505,13 +570,15 @@ export function registerBillingRoutes(app: Express) {
       float,
       cashCounted,
       diff: cashCounted - (float + t.byMethod.cash),
+      ...(cardSettlements.length ? { cardSettlements, cardDiff } : {}),
       note: String(req.body?.note ?? "").trim().slice(0, 500) || undefined,
     };
     if (c.diff !== 0 && !c.note) return bad(res, 400, "ยอดเงินสดไม่ตรง ระบุหมายเหตุก่อนปิดยอด");
+    if (cardSettlements.some((g) => g.settled !== g.expected) && !c.note) return bad(res, 400, "ยอดบัตรไม่ตรงกับสลิป settlement ระบุหมายเหตุก่อนปิดยอด");
     for (const i of list) i.closeId = c.id;
     getDb().closes.push(c);
     await save();
-    audit({ ...ctx(req), action: "DAY_CLOSE", target: `${c.id}:${c.total}:${c.diff}` });
+    audit({ ...ctx(req), action: "DAY_CLOSE", target: `${c.id}:${c.total}:${c.diff}${c.cardSettlements ? `:card ${c.cardDiff}` : ""}` });
     notify(clinicId, { type: "billing:changed" });
     res.status(201).json({ ...c, closedByName: userName(c.closedBy) });
   });

@@ -49,6 +49,10 @@ const clinic: Clinic = {
   address: "99/9 ถนนสุขุมวิท แขวงคลองตันเหนือ เขตวัฒนา กรุงเทพฯ 10110",
   taxId: "0000000000000",
   phone: "02-000-0000",
+  edcTerminals: [
+    { id: "edc1", name: "KBank เคาน์เตอร์", bank: "กสิกรไทย", tid: "71234567", mdrCredit: 160, mdrDebit: 55 },
+    { id: "edc2", name: "SCB สำรอง", bank: "ไทยพาณิชย์", mdrCredit: 175, mdrDebit: 60 },
+  ],
   kioskPinHash: sha256("2468"), // PIN เดโมสำหรับออกจากโหมด Kiosk
 };
 
