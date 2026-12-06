@@ -339,6 +339,18 @@ export const dfRules = pgTable("df_rules", {
   updatedBy: text("updated_by").notNull(),
 }, (t) => [primaryKey({ columns: [t.clinicId, t.dentistId] })]);
 
+export const payeeAccounts = pgTable("payee_accounts", {
+  seq: seq(),
+  clinicId: clinicId(),
+  dentistId: text("dentist_id").notNull(),
+  bank: text("bank"),
+  accountNo: text("account_no"),
+  accountName: text("account_name"),
+  promptpay: text("promptpay"),
+  updatedAt: isoTs("updated_at").notNull(),
+  updatedBy: text("updated_by").notNull(),
+}, (t) => [primaryKey({ columns: [t.clinicId, t.dentistId] })]);
+
 export const dfPayouts = pgTable("df_payouts", {
   seq: seq(),
   id: text("id").primaryKey(),
@@ -363,6 +375,7 @@ export const dfPayouts = pgTable("df_payouts", {
   paidBy: text("paid_by"),
   payMethod: text("pay_method").$type<D.DfPayout["payMethod"]>(),
   payRef: text("pay_ref"),
+  paidTo: jsonb("paid_to").$type<D.PayeeDetails>(),
   note: text("note"),
 }, (t) => [uniqueIndex().on(t.clinicId, t.dentistId, t.month)]);
 
@@ -535,7 +548,7 @@ type Cols<T extends { $inferSelect: object }> = keyof T["$inferSelect"];
 type Covers<Dom, Tbl extends { $inferSelect: object }> = Exclude<keyof Dom, Cols<Tbl>> extends never ? true : Exclude<keyof Dom, Cols<Tbl>>;
 const covered: {
   [K in keyof typeof checks]: (typeof checks)[K]; // ถ้าขาดคอลัมน์ จะ error ว่า true ใส่ในชื่อฟิลด์ที่ขาดไม่ได้
-} = { clinics: true, users: true, credentials: true, passwordResets: true, signups: true, patients: true, toothRecords: true, imageLinks: true, notes: true, chairs: true, appointments: true, procedures: true, invoices: true, closes: true, consentTemplates: true, consents: true, dfRules: true, dfPayouts: true, plans: true, treatmentPlans: true, labs: true, labCases: true, stockItems: true, stockMoves: true, bridges: true, bridgeFiles: true, auditLog: true };
+} = { clinics: true, users: true, credentials: true, passwordResets: true, signups: true, patients: true, toothRecords: true, imageLinks: true, notes: true, chairs: true, appointments: true, procedures: true, invoices: true, closes: true, consentTemplates: true, consents: true, dfRules: true, payeeAccounts: true, dfPayouts: true, plans: true, treatmentPlans: true, labs: true, labCases: true, stockItems: true, stockMoves: true, bridges: true, bridgeFiles: true, auditLog: true };
 declare const checks: {
   clinics: Covers<D.Clinic, typeof clinics>;
   users: Covers<D.User, typeof users>;
@@ -554,6 +567,7 @@ declare const checks: {
   consentTemplates: Covers<D.ConsentTemplate, typeof consentTemplates>;
   consents: Covers<D.Consent, typeof consents>;
   dfRules: Covers<D.DfRule, typeof dfRules>;
+  payeeAccounts: Covers<D.PayeeAccount, typeof payeeAccounts>;
   dfPayouts: Covers<D.DfPayout, typeof dfPayouts>;
   plans: Covers<D.InstallmentPlan, typeof plans>;
   treatmentPlans: Covers<D.TreatmentPlan, typeof treatmentPlans>;

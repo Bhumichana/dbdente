@@ -187,6 +187,7 @@ export interface AuditEntry {
     | "KIOSK_UNLOCK"
     | "DF_RULE"
     | "DF_PAYOUT"
+    | "DF_ACCOUNT"
     | "VIEW_DF"
     | "CREATE_PLAN"
     | "CANCEL_PLAN"
@@ -496,6 +497,21 @@ export interface DfRule {
   updatedBy: string;
 }
 
+/** บัญชีรับค่ามือหมอ (เจ้าของเห็นทุกคน · หมอเห็น/แก้ของตัวเอง) — แยกจาก User เพื่อไม่ให้หลุดไปกับ API อื่น */
+export interface PayeeAccount {
+  clinicId: string;
+  dentistId: string;
+  bank?: string;
+  /** เลขบัญชี (ตัวเลขล้วน) */
+  accountNo?: string;
+  accountName?: string;
+  /** พร้อมเพย์: เบอร์มือถือ 10 หลัก / เลขบัตรประชาชน 13 หลัก / e-Wallet 15 หลัก */
+  promptpay?: string;
+  updatedAt: string;
+  updatedBy: string;
+}
+export type PayeeDetails = Pick<PayeeAccount, "bank" | "accountNo" | "accountName" | "promptpay">;
+
 /** รายการในรอบ DF ที่ปิดแล้ว (เก็บตัวเลข ณ ตอนปิด) */
 export interface DfPayoutLine {
   date: string;
@@ -541,6 +557,8 @@ export interface DfPayout {
   paidBy?: string;
   payMethod?: "cash" | "transfer";
   payRef?: string;
+  /** บัญชีที่โอนเข้า ณ วันบันทึกจ่าย (แก้บัญชีทีหลังไม่กระทบ) */
+  paidTo?: PayeeDetails;
   note?: string;
 }
 
@@ -778,6 +796,7 @@ export interface Db {
   consentTemplates: ConsentTemplate[];
   consents: Consent[];
   dfRules: DfRule[];
+  payeeAccounts: PayeeAccount[];
   dfPayouts: DfPayout[];
   plans: InstallmentPlan[];
   treatmentPlans: TreatmentPlan[];

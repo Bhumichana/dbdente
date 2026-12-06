@@ -288,6 +288,12 @@ export function seedOperations(db: Db, opts: { clinicId: string; today: string; 
     { clinicId, dentistId: "u5", defaultPercent: 40, byCategory: { "จัดฟัน": 50 }, dailyMinimum: 1000_00, updatedAt: ruleAt, updatedBy: "u1" },
   ];
 
+  // บัญชีรับค่ามือหมอ (สมมติ) · u5 ยังไม่ใส่บัญชี ไว้ดูหน้าตอนไม่มีบัญชี
+  db.payeeAccounts = [
+    { clinicId, dentistId: "u1", bank: "กสิกรไทย", accountNo: "0000000001", accountName: "ทพ. ธนา (เดโม)", updatedAt: ruleAt, updatedBy: "u1" },
+    { clinicId, dentistId: "u2", bank: "ไทยพาณิชย์", accountNo: "0000000002", accountName: "ทพญ. ปริยา (เดโม)", promptpay: "0800000002", updatedAt: at(addDays(today, -3), "21:10"), updatedBy: "u2" },
+  ];
+
   // ---------- งานแล็บ ----------
   db.labs = [
     { id: "lab1", clinicId, name: "แล็บรุ่งเรืองทันตกรรม", phone: "02-000-1111" },

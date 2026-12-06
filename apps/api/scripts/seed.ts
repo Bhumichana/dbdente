@@ -173,6 +173,7 @@ const db: Db = {
   consentTemplates: [],
   consents: [],
   dfRules: [],
+  payeeAccounts: [],
   dfPayouts: [],
   plans: [],
   treatmentPlans: [],

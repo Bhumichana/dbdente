@@ -11,7 +11,8 @@
 import type { Express, Response } from "express";
 import { requireRole, type AuthedRequest } from "./auth.js";
 import crypto from "node:crypto";
-import type { DfPayout, DfRule } from "./domain.js";
+import type { DfPayout, DfRule, PayeeAccount, PayeeDetails } from "./domain.js";
+import { promptPayKind, promptPayPayload, promptPaySvg } from "./promptpay.js";
 import { audit, getDb, save } from "./store.js";
 
 const TZ = "Asia/Bangkok";
@@ -207,6 +208,32 @@ export function periodState(clinicId: string, month: string) {
   };
 }
 
+// ---------- บัญชีรับค่ามือหมอ ----------
+const accountOf = (clinicId: string, dentistId: string) => getDb().payeeAccounts.find((a) => a.clinicId === clinicId && a.dentistId === dentistId);
+const detailsOf = (a?: PayeeAccount): PayeeDetails | undefined =>
+  a && { ...(a.bank ? { bank: a.bank } : {}), ...(a.accountNo ? { accountNo: a.accountNo } : {}), ...(a.accountName ? { accountName: a.accountName } : {}), ...(a.promptpay ? { promptpay: a.promptpay } : {}) };
+const accountView = (a: PayeeAccount | undefined, d: { id: string; name: string }) => ({
+  dentistId: d.id,
+  name: d.name,
+  ...detailsOf(a),
+  updatedAt: a?.updatedAt,
+  updatedByName: a ? userName(a.updatedBy) : undefined,
+  /** หมอแก้บัญชีเอง (เจ้าของควรตรวจกับหมอก่อนโอนครั้งแรกหลังแก้) */
+  selfEdited: a ? a.updatedBy === d.id : undefined,
+});
+
+function parseAccount(b: Record<string, unknown>): { ok: PayeeDetails } | { error: string } {
+  const clean = (v: unknown, max: number) => String(v ?? "").trim().replace(/\s+/g, " ").slice(0, max);
+  const bank = clean(b.bank, 60);
+  const accountName = clean(b.accountName, 120);
+  const accountNo = String(b.accountNo ?? "").replace(/[\s-]/g, "");
+  const promptpay = String(b.promptpay ?? "").replace(/[\s-]/g, "");
+  if (accountNo && !/^\d{10,15}$/.test(accountNo)) return { error: "เลขบัญชีต้องเป็นตัวเลข 10–15 หลัก" };
+  if (accountNo && (!bank || accountName.length < 2)) return { error: "ใส่ธนาคารและชื่อบัญชีให้ครบ" };
+  if (promptpay && !promptPayKind(promptpay)) return { error: "พร้อมเพย์ต้องเป็นเบอร์มือถือ 10 หลัก เลขบัตรประชาชน 13 หลัก หรือ e-Wallet 15 หลัก" };
+  return { ok: { ...(accountNo ? { bank, accountNo, accountName } : {}), ...(promptpay ? { promptpay } : {}) } };
+}
+
 const validMonth = (m: unknown): m is string => typeof m === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(m);
 
 export function registerDfRoutes(app: Express) {
@@ -227,6 +254,39 @@ export function registerDfRoutes(app: Express) {
     await save();
     audit({ ...ctx(req), action: "DF_RULE", target: `${d.id}:${r.ok.defaultPercent}` });
     res.json({ ...rule, name: d.name });
+  });
+
+  /** บัญชีรับเงินของทันตแพทย์ทุกคน (เจ้าของ) */
+  app.get("/api/df/accounts", requireRole("owner"), (req: AuthedRequest, res) => {
+    const clinicId = req.user!.clinicId;
+    res.json(dentistsOf(clinicId).filter((d) => d.active !== false).map((d) => accountView(accountOf(clinicId, d.id), d)));
+  });
+
+  /** บัญชีของคนเดียว: เจ้าของดู/แก้ได้ทุกคน · ทันตแพทย์ดู/แก้ของตัวเอง */
+  const accountTarget = (req: AuthedRequest, res: Response) => {
+    const d = dentistsOf(req.user!.clinicId).find((u) => u.id === req.params.dentistId);
+    if (!d || (req.user!.role !== "owner" && d.id !== req.user!.id)) return bad(res, 404, "ไม่พบทันตแพทย์"), undefined;
+    return d;
+  };
+  app.get("/api/df/accounts/:dentistId", requireRole("owner", "dentist"), (req: AuthedRequest, res) => {
+    const d = accountTarget(req, res);
+    if (d) res.json(accountView(accountOf(req.user!.clinicId, d.id), d));
+  });
+  app.put("/api/df/accounts/:dentistId", requireRole("owner", "dentist"), async (req: AuthedRequest, res) => {
+    const d = accountTarget(req, res);
+    if (!d) return;
+    const r = parseAccount(req.body ?? {});
+    if ("error" in r) return bad(res, 400, r.error);
+    const clinicId = req.user!.clinicId;
+    const db = getDb();
+    db.payeeAccounts = db.payeeAccounts.filter((a) => !(a.clinicId === clinicId && a.dentistId === d.id));
+    const empty = !r.ok.accountNo && !r.ok.promptpay;
+    if (!empty) db.payeeAccounts.push({ clinicId, dentistId: d.id, ...r.ok, updatedAt: new Date().toISOString(), updatedBy: req.user!.id });
+    await save();
+    // ไม่เก็บเลขบัญชีเต็มใน audit — เก็บแค่ 4 หลักท้าย
+    const tail = (v?: string) => (v ? `…${v.slice(-4)}` : "-");
+    audit({ ...ctx(req), action: "DF_ACCOUNT", target: `${d.id}:acct ${tail(r.ok.accountNo)}:pp ${tail(r.ok.promptpay)}` });
+    res.json(accountView(accountOf(clinicId, d.id), d));
   });
 
   /** ทดลองคำนวณด้วยกฎที่ยังไม่บันทึก */
@@ -337,7 +397,28 @@ export function registerDfRoutes(app: Express) {
     if (!p) return;
     const clinic = getDb().clinics.find((c) => c.id === p.clinicId)!;
     audit({ ...ctx(req), action: "VIEW_DF", target: `${p.month}:${p.dentistId}:slip` });
-    res.json({ ...payoutView(p), clinic: { name: clinic.name, address: clinic.address, taxId: clinic.taxId, phone: clinic.phone } });
+    const acct = accountOf(p.clinicId, p.dentistId);
+    res.json({
+      ...payoutView(p),
+      clinic: { name: clinic.name, address: clinic.address, taxId: clinic.taxId, phone: clinic.phone },
+      // บัญชีปัจจุบัน (จ่ายแล้วดู paidTo แทน)
+      account: detailsOf(acct),
+      accountUpdatedAt: acct?.updatedAt,
+      accountSelfEdited: acct ? acct.updatedBy === p.dentistId : undefined,
+    });
+  });
+
+  /** QR พร้อมเพย์ใส่ยอดของรอบนี้ — เจ้าของสแกนด้วยแอปธนาคารแล้วตรวจชื่อผู้รับก่อนโอน */
+  app.get("/api/df/payouts/:id/promptpay", requireRole("owner"), async (req: AuthedRequest, res) => {
+    const p = payoutFor(req, res);
+    if (!p) return;
+    if (p.status === "paid") return bad(res, 409, "รอบนี้บันทึกจ่ายแล้ว");
+    if (p.total <= 0) return bad(res, 409, "รอบนี้ไม่มียอดต้องจ่าย");
+    const target = accountOf(p.clinicId, p.dentistId)?.promptpay;
+    if (!target) return bad(res, 409, "ทันตแพทย์ยังไม่ได้ตั้งพร้อมเพย์");
+    const payload = promptPayPayload(target, p.total);
+    audit({ ...ctx(req), action: "DF_PAYOUT", target: `${p.month}:${p.dentistId}:qr:${p.total}` });
+    res.json({ payload, svg: await promptPaySvg(payload), amount: p.total, promptpay: target });
   });
 
   app.post("/api/df/payouts/:id/pay", requireRole("owner"), async (req: AuthedRequest, res) => {
@@ -351,7 +432,9 @@ export function registerDfRoutes(app: Express) {
     if (method !== "cash" && method !== "transfer") return bad(res, 400, "เลือกวิธีจ่าย");
     const ref = String(req.body?.ref ?? "").trim().slice(0, 100) || undefined;
     const note = String(req.body?.note ?? "").trim().slice(0, 500) || undefined;
-    Object.assign(p, { status: "paid", paidAt, paidBy: req.user!.id, payMethod: method, payRef: ref, note });
+    // โอน → เก็บบัญชีปลายทาง ณ วันจ่ายไว้ในรอบ (ใบสรุปจะแสดงบัญชีนี้แม้หมอเปลี่ยนบัญชีภายหลัง)
+    const paidTo = method === "transfer" ? detailsOf(accountOf(p.clinicId, p.dentistId)) : undefined;
+    Object.assign(p, { status: "paid", paidAt, paidBy: req.user!.id, payMethod: method, payRef: ref, note, paidTo });
     await save();
     audit({ ...ctx(req), action: "DF_PAYOUT", target: `${p.month}:${p.dentistId}:pay:${p.total}:${method}` });
     res.json(payoutView(p));
@@ -363,7 +446,7 @@ export function registerDfRoutes(app: Express) {
     if (!p) return;
     if (p.status !== "paid") return bad(res, 409, "ยังไม่ได้บันทึกจ่าย");
     const was = `${p.paidAt}:${p.payMethod}`;
-    Object.assign(p, { status: "closed", paidAt: undefined, paidBy: undefined, payMethod: undefined, payRef: undefined, note: undefined });
+    Object.assign(p, { status: "closed", paidAt: undefined, paidBy: undefined, payMethod: undefined, payRef: undefined, note: undefined, paidTo: undefined });
     await save();
     audit({ ...ctx(req), action: "DF_PAYOUT", target: `${p.month}:${p.dentistId}:unpay:${was}` });
     res.json(payoutView(p));

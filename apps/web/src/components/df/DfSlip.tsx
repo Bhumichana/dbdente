@@ -9,7 +9,7 @@ import { Alert, Skeleton } from "@/components/ui/feedback";
 import { api, ApiError } from "@/lib/api";
 import { thaiDate } from "@/lib/format";
 import { baht } from "@/lib/money";
-import { DF_PAY_METHOD, type DfPayout } from "@/lib/types";
+import { DF_PAY_METHOD, formatAccountNo, formatPromptPay, type DfPayout } from "@/lib/types";
 
 /** ใบสรุปค่ามือหมอรายเดือน (รอบที่ปิดแล้ว) — พิมพ์ให้ทันตแพทย์เซ็นรับ */
 export function DfSlip() {
@@ -127,6 +127,14 @@ export function DfSlip() {
               จ่ายแล้วเมื่อ {thaiDate(p.paidAt!)} · {DF_PAY_METHOD[p.payMethod!]}
               {p.payRef ? ` · อ้างอิง ${p.payRef}` : ""}
               {p.note ? ` · ${p.note}` : ""}
+              {p.paidTo && (
+                <span className="block text-ink-600">
+                  โอนเข้า{" "}
+                  {p.paidTo.accountNo
+                    ? `${p.paidTo.bank} ${formatAccountNo(p.paidTo.accountNo)} (${p.paidTo.accountName})`
+                    : p.paidTo.promptpay && `พร้อมเพย์ ${formatPromptPay(p.paidTo.promptpay)}`}
+                </span>
+              )}
             </p>
           ) : (
             <p className="text-ink-500">ยังไม่ได้บันทึกจ่าย</p>

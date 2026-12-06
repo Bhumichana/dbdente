@@ -577,7 +577,38 @@ export interface DfPayout extends Omit<DfSummary, "payout"> {
   payMethod?: DfPayMethod;
   payRef?: string;
   note?: string;
+  /** บัญชีที่โอนเข้า ณ วันบันทึกจ่าย */
+  paidTo?: PayeeDetails;
   clinic?: { name: string; address?: string; taxId?: string; phone?: string };
+  /** บัญชีปัจจุบันของทันตแพทย์ */
+  account?: PayeeDetails;
+  accountUpdatedAt?: string;
+  accountSelfEdited?: boolean;
+}
+
+/** บัญชีรับค่ามือหมอ */
+export interface PayeeDetails {
+  bank?: string;
+  accountNo?: string;
+  accountName?: string;
+  /** เบอร์มือถือ 10 หลัก / เลขบัตรประชาชน 13 หลัก / e-Wallet 15 หลัก */
+  promptpay?: string;
+}
+export interface PayeeAccount extends PayeeDetails {
+  dentistId: string;
+  name: string;
+  updatedAt?: string;
+  updatedByName?: string;
+  selfEdited?: boolean;
+}
+/** 123-4-56789-0 (บัญชี 10 หลัก) · 081-234-5678 · 1-2345-67890-12-3 */
+export function formatAccountNo(n: string) {
+  return n.length === 10 ? `${n.slice(0, 3)}-${n.slice(3, 4)}-${n.slice(4, 9)}-${n.slice(9)}` : n;
+}
+export function formatPromptPay(n: string) {
+  if (n.length === 10) return `${n.slice(0, 3)}-${n.slice(3, 6)}-${n.slice(6)}`;
+  if (n.length === 13) return `${n[0]}-${n.slice(1, 5)}-${n.slice(5, 10)}-${n.slice(10, 12)}-${n[12]}`;
+  return n;
 }
 
 export type LabStatus = "sent" | "received" | "fitted" | "remake" | "cancelled";

@@ -1,6 +1,6 @@
 "use client";
 
-import { Banknote, Download, Lock, LockOpen, Printer, Settings2, Undo2 } from "lucide-react";
+import { Banknote, Download, Landmark, Lock, LockOpen, Printer, Settings2, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { MoneyInput } from "@/components/billing/inputs";
@@ -16,7 +16,8 @@ import { cn } from "@/lib/cn";
 import { thaiDate, todayTH } from "@/lib/format";
 import { baht } from "@/lib/money";
 import { useRole } from "@/lib/session";
-import { DF_PAY_METHOD, type DfPayMethod, type DfPayoutMeta, type DfPeriod, type DfRule, type DfSummary } from "@/lib/types";
+import { DF_PAY_METHOD, type DfPayMethod, type DfPayoutMeta, type DfPeriod, type DfRule, type DfSummary, type PayeeAccount } from "@/lib/types";
+import { AccountLines, AccountsDialog, MyAccountCard } from "./PayeeAccounts";
 
 const monthLabel = (m: string) => thaiDate(`${m}-01`, { month: "long", year: "numeric" });
 
@@ -31,6 +32,7 @@ export function DfPage() {
   const [rulesOpen, setRulesOpen] = useState(false);
   const [period, setPeriod] = useState<DfPeriod | null>(null);
   const [closeOpen, setCloseOpen] = useState(false);
+  const [accountsOpen, setAccountsOpen] = useState(false);
 
   // เพิ่มค่าเพื่อโหลดใหม่ (หลังปิดรอบ/บันทึกจ่าย/แก้กฎ)
   const [tick, setTick] = useState(0);
@@ -95,6 +97,12 @@ export function DfPage() {
           คิดจากใบเสร็จที่ชำระแล้วใน{monthLabel(month)} · ฐาน = ยอดสุทธิ − ค่าวัสดุ − ค่าแล็บที่ผูกกับรายการ
         </p>
         {owner && (
+          <Button variant="secondary" onClick={() => setAccountsOpen(true)}>
+            <Landmark />
+            บัญชีรับเงิน
+          </Button>
+        )}
+        {owner && (
           <Button variant="secondary" onClick={() => setRulesOpen(true)}>
             <Settings2 />
             ตั้งกฎ DF
@@ -107,6 +115,7 @@ export function DfPage() {
       </div>
 
       {!list && <Skeleton className="h-40" />}
+      {!owner && list?.[0] && <MyAccountCard dentistId={list[0].dentistId} />}
 
       {owner && period && <PeriodBar period={period} onClose={() => setCloseOpen(true)} />}
 
@@ -178,6 +187,10 @@ export function DfPage() {
             }}
           />
         )}
+      </Dialog>
+
+      <Dialog open={accountsOpen} onOpenChange={setAccountsOpen}>
+        {accountsOpen && <AccountsDialog />}
       </Dialog>
 
       <Dialog open={closeOpen} onOpenChange={setCloseOpen}>
@@ -582,6 +595,7 @@ function PayoutPanel({ d, owner, onChanged }: { d: DfSummary; owner: boolean; on
         {payOpen && (
           <PayDialog
             id={p.id}
+            dentistId={d.dentistId}
             name={d.name}
             total={d.total}
             onDone={() => {
@@ -595,12 +609,48 @@ function PayoutPanel({ d, owner, onChanged }: { d: DfSummary; owner: boolean; on
   );
 }
 
-function PayDialog({ id, name, total, onDone }: { id: string; name?: string; total: number; onDone: () => void }) {
+function PayDialog({ id, dentistId, name, total, onDone }: { id: string; dentistId: string; name?: string; total: number; onDone: () => void }) {
   const [form, setForm] = useState<{ paidAt: string; method: DfPayMethod; ref: string; note: string }>({ paidAt: todayTH(), method: "transfer", ref: "", note: "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [account, setAccount] = useState<PayeeAccount | null>(null);
+  const [qr, setQr] = useState<{ svg: string; promptpay: string } | null>(null);
+  // หมอแก้บัญชีเองภายใน 30 วัน → เตือนให้ยืนยันก่อนโอน
+  const [recentSelfEdit, setRecentSelfEdit] = useState(false);
+  useEffect(() => {
+    api<PayeeAccount>(`/api/df/accounts/${dentistId}`).then((a) => {
+      setAccount(a);
+      setRecentSelfEdit(!!a.selfEdited && !!a.updatedAt && Date.now() - Date.parse(a.updatedAt) < 30 * 864e5);
+      if (a.promptpay && total > 0) api<{ svg: string; promptpay: string }>(`/api/df/payouts/${id}/promptpay`).then(setQr, () => undefined);
+    }, () => undefined);
+  }, [dentistId, id, total]);
   return (
     <DialogContent title="บันทึกจ่ายค่ามือหมอ" description={`${name ?? ""} · ฿${baht(total)}`}>
+      {form.method === "transfer" && account && (
+        <div className="grid gap-3 border-b border-ink-100 px-5 pt-4 pb-4">
+          {account.accountNo || account.promptpay ? (
+            <>
+              <AccountLines a={account} copy />
+              {qr && (
+                <div className="flex flex-wrap items-center gap-4">
+                  {/* SVG สร้างจาก API ของเราเอง (ไลบรารี qrcode) */}
+                  <div className="size-44 shrink-0 rounded-lg border border-ink-200 bg-white p-1 [&>svg]:size-full" dangerouslySetInnerHTML={{ __html: qr.svg }} />
+                  <p className="min-w-0 flex-1 text-xs text-ink-600">
+                    สแกนด้วยแอปธนาคาร — ยอด <b className="font-mono">฿{baht(total)}</b> ใส่ไว้แล้ว ตรวจชื่อผู้รับในแอปให้ตรงกับ {name} ก่อนกดโอน แล้วกลับมาบันทึกจ่ายพร้อมเลขอ้างอิง
+                  </p>
+                </div>
+              )}
+              {recentSelfEdit && (
+                <Alert tone="warning">
+                  ทันตแพทย์แก้บัญชีเองเมื่อ {thaiDate(account.updatedAt!, { dateStyle: "medium", timeStyle: "short" })} — ยืนยันกับทันตแพทย์ก่อนโอน
+                </Alert>
+              )}
+            </>
+          ) : (
+            <p className="text-sm text-ink-500">ทันตแพทย์ยังไม่ได้ใส่บัญชีรับเงิน (ใส่ได้ที่ปุ่ม “บัญชีรับเงิน”)</p>
+          )}
+        </div>
+      )}
       <form
         className="grid gap-4 p-5"
         onSubmit={async (e) => {

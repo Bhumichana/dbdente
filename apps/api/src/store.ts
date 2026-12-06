@@ -43,7 +43,7 @@ export class StoreConflictError extends StoreError {
   }
 }
 
-const empty = (): Db => ({ clinics: [], users: [], credentials: [], passwordResets: [], signups: [], patients: [], charts: {}, imageLinks: {}, notes: [], chairs: [], appointments: [], procedures: [], invoices: [], closes: [], consentTemplates: [], consents: [], dfRules: [], dfPayouts: [], plans: [], treatmentPlans: [], labs: [], labCases: [], stockItems: [], stockMoves: [], bridges: [], bridgeFiles: [] });
+const empty = (): Db => ({ clinics: [], users: [], credentials: [], passwordResets: [], signups: [], patients: [], charts: {}, imageLinks: {}, notes: [], chairs: [], appointments: [], procedures: [], invoices: [], closes: [], consentTemplates: [], consents: [], dfRules: [], payeeAccounts: [], dfPayouts: [], plans: [], treatmentPlans: [], labs: [], labCases: [], stockItems: [], stockMoves: [], bridges: [], bridgeFiles: [] });
 
 // ---------- การจับคู่ collection ใน Db ↔ ตาราง ----------
 
@@ -133,6 +133,7 @@ const CLINIC_SPECS: Spec[] = [
   list("consentTemplates", s.consentTemplates),
   list("consents", s.consents),
   list("dfRules", s.dfRules, (o) => `${o.clinicId}:${o.dentistId}`),
+  list("payeeAccounts", s.payeeAccounts, (o) => `${o.clinicId}:${o.dentistId}`),
   list("dfPayouts", s.dfPayouts),
   list("plans", s.plans),
   list("treatmentPlans", s.treatmentPlans),
