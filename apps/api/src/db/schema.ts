@@ -367,6 +367,7 @@ export const plans = pgTable("installment_plans", {
   downPayment: money("down_payment").notNull(),
   count: integer("count").notNull(),
   firstDue: day("first_due").notNull(),
+  treatmentPlanId: text("treatment_plan_id"),
   status: text("status").$type<D.InstallmentPlan["status"]>().notNull(),
   note: text("note"),
   createdBy: text("created_by").notNull(),

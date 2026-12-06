@@ -86,6 +86,7 @@ export function PatientBilling({ patient }: { patient: Patient }) {
             <div className="flex flex-wrap items-center gap-2">
               <b className="text-ink-900">{p.title}</b>
               <span className="text-sm text-ink-500">{p.dentistName}</span>
+              {p.treatmentQuoteNo && <Badge tone="navy">ตามแผน {p.treatmentQuoteNo}</Badge>}
               {p.overdue.length > 0 && <Badge tone="danger">ค้าง {p.overdue.length} งวด</Badge>}
               {p.status !== "active" && <Badge tone={p.status === "completed" ? "success" : "neutral"}>{p.status === "completed" ? "ผ่อนครบแล้ว" : "ยกเลิก"}</Badge>}
             </div>

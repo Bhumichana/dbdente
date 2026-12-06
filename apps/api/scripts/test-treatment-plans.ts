@@ -170,6 +170,42 @@ try {
   assert.equal(chart2.find((r) => r.tooth === 46)!.whole, "completed");
   ok("ทำครบทุกรายการ → แผนเสร็จสิ้น · bill:false ไม่ออกบิล");
 
+  // ===== จับคู่ราคาอุดหลายด้าน (คำจับคู่ยาวที่สุดชนะ) =====
+  const q = (await call("POST", "/api/patients", { fullName: "คนไข้ ผ่อนชำระ", birthDate: "1990-02-02", sex: "M" }, O)).body;
+  await call("PUT", `/api/patients/${q.id}/chart/26`, { surfaces: { M: "planned", O: "planned" } }, O);
+  await call("PUT", `/api/patients/${q.id}/chart/16`, { surfaces: { O: "planned" } }, O);
+  await call("PUT", `/api/patients/${q.id}/chart/47`, { surfaces: {}, whole: "planned", procedure: "Composite MOD" }, O);
+  const qs = (await call("GET", `/api/patients/${q.id}/treatment-plans/suggestions`, undefined, O)).body as { teeth: number[]; procedureId: string }[];
+  const pid = (t: number) => qs.find((x) => x.teeth[0] === t)!.procedureId;
+  assert.equal(pid(26), by("COMP2").id);
+  assert.equal(pid(16), by("COMP1").id);
+  assert.equal(pid(47), by("COMP2").id);
+  ok("จับคู่ราคา: อุด 2 ด้าน / Composite MOD → COMP2 · อุด 1 ด้าน → COMP1");
+
+  // ===== แผนผ่อนจากแผนการรักษา =====
+  const qp = (await call("POST", `/api/patients/${q.id}/treatment-plans`, { fromChart: true }, O)).body;
+  const lin = { patientId: q.id, dentistId: me.id, title: "ผ่อนค่ารักษา", total: qp.total, downPayment: 0, count: 3, firstDue: "2027-01-15", treatmentPlanId: qp.id };
+  assert.equal((await call("POST", "/api/plans", lin, R)).status, 409, "แผนยังไม่ตกลง → ผ่อนไม่ได้");
+  assert.equal((await call("POST", `/api/treatment-plans/${qp.id}/accept`, { agree: true, via: "paper" }, R)).status, 200);
+  assert.equal((await call("POST", "/api/plans", { ...lin, patientId: P }, R)).status, 400, "คนละคนไข้");
+  const inst = await call("POST", "/api/plans", lin, R);
+  assert.equal(inst.status, 201, JSON.stringify(inst.body));
+  assert.equal(inst.body.plan.treatmentQuoteNo, qp.quoteNo);
+  assert.equal((await call("POST", "/api/plans", lin, R)).status, 409, "ผูกซ้ำไม่ได้");
+  const qv = (await call("GET", `/api/treatment-plans/${qp.id}`, undefined, R)).body;
+  assert.equal(qv.installment.id, inst.body.plan.id);
+  const qd = await call("POST", `/api/treatment-plans/${qp.id}/done`, { itemIds: [qv.items[0].id] }, O);
+  assert.equal(qd.status, 200, JSON.stringify(qd.body));
+  assert.equal(qd.body.invoiceId, undefined, "มีแผนผ่อน → ไม่ออกบิลรายการ");
+  const qd2 = await call("POST", `/api/treatment-plans/${qp.id}/done`, { itemIds: [qv.items[1].id], bill: true }, O);
+  assert.ok(qd2.body.invoiceId, "สั่ง bill: true → ออกบิลได้");
+  // ฉบับแก้ไขที่ตกลงแล้ว → แผนผ่อนย้ายมาผูกฉบับใหม่
+  const qr = (await call("POST", `/api/treatment-plans/${qp.id}/revise`, {}, O)).body;
+  assert.equal((await call("POST", `/api/treatment-plans/${qr.id}/accept`, { agree: true, via: "paper" }, O)).status, 200);
+  assert.equal((await call("GET", `/api/treatment-plans/${qr.id}`, undefined, O)).body.installment?.id, inst.body.plan.id);
+  assert.equal((await call("GET", `/api/treatment-plans/${qp.id}`, undefined, O)).body.installment, undefined);
+  ok("แผนผ่อนผูกแผนการรักษา: ต้องตกลงก่อน · ผูกได้แผนเดียว · ทำเสร็จไม่ออกบิลซ้ำ · ฉบับแก้ไขรับแผนผ่อนต่อ");
+
   // ===== ยกเลิก / หมดอายุ / สิทธิ์ =====
   const p3 = (await call("POST", `/api/patients/${P}/treatment-plans`, { items: [{ name: "ฟอกสีฟัน", unitPrice: 500000 }] }, O)).body;
   assert.equal((await call("POST", `/api/treatment-plans/${p3.id}/cancel`, {}, R)).status, 403);
@@ -188,7 +224,7 @@ try {
   const other = await h.signupOwner({ clinicName: "คลินิกอื่น", email: "other@example.com" });
   assert.equal((await call("GET", `/api/treatment-plans/${v2.id}`, undefined, other.token)).status, 404);
   const rows = await h.sql("select count(*)::int as n from treatment_plans");
-  assert.equal(rows.rows[0].n, 4);
+  assert.equal(rows.rows[0].n, 6);
   ok("คลินิกอื่นมองไม่เห็นแผน · บันทึกลง PostgreSQL ครบ");
 
   console.log("\nผ่านทุกข้อ");

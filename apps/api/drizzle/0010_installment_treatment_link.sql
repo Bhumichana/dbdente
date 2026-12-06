@@ -1,0 +1,1 @@
+ALTER TABLE "installment_plans" ADD COLUMN "treatment_plan_id" text;

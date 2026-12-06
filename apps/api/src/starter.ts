@@ -12,8 +12,9 @@ const PROCEDURES: [string, string, string, number, string[]][] = [
   ["SCALE", "ป้องกัน", "ขูดหินปูนและขัดฟัน", 800, ["ขูดหินปูน", "scaling"]],
   ["FLUOR", "ป้องกัน", "เคลือบฟลูออไรด์", 400, ["ฟลูออไรด์", "fluoride"]],
   ["SEAL", "ป้องกัน", "เคลือบหลุมร่องฟัน (Sealant)", 500, ["sealant"]],
-  ["COMP1", "อุดฟัน", "อุดฟัน Composite 1 ด้าน", 900, ["composite", "อุด"]],
-  ["COMP2", "อุดฟัน", "อุดฟัน Composite 2 ด้าน", 1200, []],
+  ["COMP1", "อุดฟัน", "อุดฟัน Composite 1 ด้าน", 900, ["composite", "อุด", "1 ด้าน"]],
+  // หลายด้าน: "Composite MO/DO/MOD" หรือ "อุด 2 ด้าน" (คำจับคู่ที่ยาวกว่าชนะ "composite"/"อุด" ของ COMP1)
+  ["COMP2", "อุดฟัน", "อุดฟัน Composite 2 ด้าน", 1200, ["2 ด้าน", "3 ด้าน", "composite mo", "composite do", "composite od", "composite om", "composite mod"]],
   ["EXT", "ศัลยกรรม", "ถอนฟัน", 800, ["ถอน", "extraction"]],
   ["SURG", "ศัลยกรรม", "ผ่าฟันคุด", 3500, ["ผ่าฟันคุด", "impact"]],
   ["RCTM", "รักษารากฟัน", "รักษารากฟัน (ฟันกราม)", 7000, ["rct", "รักษาราก", "root canal"]],

@@ -294,12 +294,8 @@ seedOperations(db, { clinicId: clinic.id, today, uid });
   const p2 = patients.find((p) => p.id === "p2")!;
   const items = [
     { id: uid("tp:p2:scale"), procedureId: "pr-scale", name: "ขูดหินปูนและขัดฟัน", teeth: [], visit: 1, qty: 1, unitPrice: 800_00, discount: 0, status: "planned" as const },
-    // ครั้งที่ 1 อุดฟัน · ครั้งที่ 2 ผ่าฟันคุด · อุด 2 ด้านใช้ราคา COMP2 (รายการตั้งต้นไม่มีคำจับคู่ให้)
-    ...chartSuggestions(db, p2).map((i, k) => {
-      const surgery = i.teeth.includes(38);
-      const two = db.procedures.find((x) => x.id === "pr-comp2")!;
-      return { ...i, id: uid(`tp:p2:${k}`), visit: surgery ? 2 : 1, ...(surgery ? {} : { procedureId: two.id, name: `${two.name} (DO)`, unitPrice: two.price }) };
-    }),
+    // ครั้งที่ 1 อุดฟัน · ครั้งที่ 2 ผ่าฟันคุด
+    ...chartSuggestions(db, p2).map((i, k) => ({ ...i, id: uid(`tp:p2:${k}`), visit: i.teeth.includes(38) ? 2 : 1 })),
   ];
   const [y, m] = today.split("-");
   db.treatmentPlans.push({

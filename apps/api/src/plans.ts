@@ -61,6 +61,7 @@ function planView(plan: InstallmentPlan) {
     ...plan,
     patient: p && { id: p.id, hn: p.hn, fullName: p.fullName, phone: p.phone },
     dentistName: db.users.find((u) => u.id === plan.dentistId)?.name,
+    treatmentQuoteNo: plan.treatmentPlanId ? db.treatmentPlans.find((t) => t.id === plan.treatmentPlanId)?.quoteNo : undefined,
     rows,
     paid: rows.filter((r) => r.status === "paid").reduce((s, r) => s + r.amount, 0),
     paidCount: rows.filter((r) => r.status === "paid" && r.no > 0).length,
@@ -170,6 +171,15 @@ export function registerPlanRoutes(app: Express) {
     if (!Number.isInteger(total) || total <= 0 || total > MAX) return bad(res, 400, "ยอดรวมไม่ถูกต้อง");
     if (!Number.isInteger(downPayment) || downPayment < 0 || downPayment >= total) return bad(res, 400, "เงินดาวน์ต้องน้อยกว่ายอดรวม");
     if (!Number.isInteger(count) || count < 1 || count > 60) return bad(res, 400, "จำนวนงวดต้องเป็น 1–60");
+    // ผ่อนค่ารักษาของแผนการรักษา (คนไข้ตกลงแล้ว) — 1 แผนการรักษาผูกแผนผ่อนที่ใช้อยู่ได้ 1 แผน
+    let treatmentPlanId: string | undefined;
+    if (b.treatmentPlanId) {
+      const tp = db.treatmentPlans.find((x) => x.id === b.treatmentPlanId && x.patientId === p.id);
+      if (!tp) return bad(res, 400, "ไม่พบแผนการรักษาของคนไข้นี้");
+      if (tp.status !== "accepted" && tp.status !== "completed") return bad(res, 409, "แผนการรักษายังไม่ได้รับการตกลงจากคนไข้");
+      if (db.plans.some((x) => x.treatmentPlanId === tp.id && x.status !== "cancelled")) return bad(res, 409, `แผนการรักษา ${tp.quoteNo} มีแผนผ่อนอยู่แล้ว`);
+      treatmentPlanId = tp.id;
+    }
     const firstDue = String(b.firstDue ?? "");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(firstDue) || Number.isNaN(Date.parse(firstDue))) return bad(res, 400, "วันครบกำหนดงวดแรกไม่ถูกต้อง");
     const plan: InstallmentPlan = {
@@ -183,6 +193,7 @@ export function registerPlanRoutes(app: Express) {
       downPayment,
       count,
       firstDue,
+      treatmentPlanId,
       status: "active",
       note: String(b.note ?? "").trim().slice(0, 300) || undefined,
       createdBy: req.user!.id,
@@ -191,8 +202,9 @@ export function registerPlanRoutes(app: Express) {
     db.plans.push(plan);
     const down = downPayment > 0 ? billRow(req, plan, 0) : undefined;
     await save();
-    audit({ ...ctx(req), action: "CREATE_PLAN", patientId: p.id, target: `${plan.id}:${total}:${count}` });
+    audit({ ...ctx(req), action: "CREATE_PLAN", patientId: p.id, target: `${plan.id}:${total}:${count}${treatmentPlanId ? `:tp:${treatmentPlanId}` : ""}` });
     notify(clinicId, { type: "billing:changed" });
+    if (treatmentPlanId) notify(clinicId, { type: "treatment:changed", patientId: p.id, planId: treatmentPlanId });
     res.status(201).json({ plan: planView(plan), invoiceId: down && "invoiceId" in down ? down.invoiceId : undefined });
   });
 
@@ -222,6 +234,7 @@ export function registerPlanRoutes(app: Express) {
     await save();
     audit({ ...ctx(req), action: "CANCEL_PLAN", patientId: plan.patientId, target: `${plan.id}:${reason}` });
     notify(plan.clinicId, { type: "billing:changed" });
+    if (plan.treatmentPlanId) notify(plan.clinicId, { type: "treatment:changed", patientId: plan.patientId, planId: plan.treatmentPlanId });
     res.json(planView(plan));
   });
 }

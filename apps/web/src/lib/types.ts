@@ -332,6 +332,8 @@ export interface TreatmentPlan {
   cancelReason?: string;
   cancelledAt?: string;
   cancelledByName?: string;
+  /** แผนผ่อนที่ผูกอยู่ (ยังไม่ยกเลิก) */
+  installment?: { id: string; title: string; total: number; count: number; status: "active" | "completed" | "cancelled" };
   doneTotal: number;
   doneCount: number;
   paidTotal: number;
@@ -363,6 +365,8 @@ export interface InstallmentPlan {
   firstDue: string;
   status: "active" | "completed" | "cancelled";
   note?: string;
+  treatmentPlanId?: string;
+  treatmentQuoteNo?: string;
   createdAt: string;
   patient?: Pick<Patient, "id" | "hn" | "fullName" | "phone">;
   dentistName?: string;

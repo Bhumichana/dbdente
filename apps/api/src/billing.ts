@@ -29,9 +29,21 @@ export const validTooth = (t: number) => {
 export const teethIn = (text: string) =>
   [...new Set([...text.matchAll(/(?<![\d/])([1-8][1-8])(?![\d/])/g)].map((m) => Number(m[1])))].filter(validTooth);
 
+/** หัตถการที่คำจับคู่ยาวที่สุดตรงกับข้อความ (เช่น "อุด 2 ด้าน" ชนะ "อุด") · ยาวเท่ากัน = ตัวที่อยู่ก่อนในรายการ */
 export function matchProcedure(procs: ProcedureItem[], text: string) {
   const t = text.toLowerCase();
-  return procs.find((p) => p.keywords.some((k) => t.includes(k.toLowerCase())));
+  let best: ProcedureItem | undefined;
+  let len = 0;
+  for (const p of procs) {
+    for (const k of p.keywords) {
+      const kw = k.toLowerCase();
+      if (kw.length > len && t.includes(kw)) {
+        best = p;
+        len = kw.length;
+      }
+    }
+  }
+  return best;
 }
 
 export const lineTotal = (i: Pick<InvoiceItem, "qty" | "unitPrice" | "discount">) => i.qty * i.unitPrice - i.discount;

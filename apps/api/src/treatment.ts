@@ -90,6 +90,10 @@ function billing(plan: TreatmentPlan) {
   return out;
 }
 
+/** แผนผ่อนที่ผูกกับแผนการรักษานี้ (ยังไม่ยกเลิก) */
+export const installmentOf = (plan: TreatmentPlan) =>
+  getDb().plans.find((x) => x.treatmentPlanId === plan.id && x.patientId === plan.patientId && x.status !== "cancelled");
+
 function view(plan: TreatmentPlan, withSignature = false) {
   const db = getDb();
   const p = db.patients.find((x) => x.id === plan.patientId);
@@ -97,6 +101,7 @@ function view(plan: TreatmentPlan, withSignature = false) {
   const bill = billing(plan);
   const { signature, ...rest } = plan;
   const done = plan.items.filter((i) => i.status === "done");
+  const inst = installmentOf(plan);
   return {
     ...rest,
     ...(withSignature ? { signature } : {}),
@@ -112,6 +117,7 @@ function view(plan: TreatmentPlan, withSignature = false) {
     createdByName: userName(plan.createdBy),
     acceptedByName: userName(plan.acceptedBy),
     cancelledByName: userName(plan.cancelledBy),
+    installment: inst && { id: inst.id, title: inst.title, total: inst.total, count: inst.count, status: inst.status },
     replacesQuoteNo: plan.replaces ? db.treatmentPlans.find((x) => x.id === plan.replaces)?.quoteNo : undefined,
     replacedBy: db.treatmentPlans.find((x) => x.replaces === plan.id && x.status !== "cancelled")?.quoteNo,
     clinic: clinic && { name: clinic.name, address: clinic.address, taxId: clinic.taxId, phone: clinic.phone },
@@ -133,7 +139,7 @@ export function chartSuggestions(db: Db, patient: Patient): TreatmentPlanItem[] 
     .sort((a, b) => a.tooth - b.tooth)
     .map((r) => {
       const planned = (Object.entries(r.surfaces) as [string, string][]).filter(([, st]) => st === "planned").map(([s]) => s);
-      const text = r.procedure?.trim() || (planned.length ? `อุดฟัน ${planned.join("")}` : "");
+      const text = r.procedure?.trim() || (planned.length ? `อุดฟัน ${planned.length} ด้าน (${planned.join("")})` : "");
       const proc = text ? matchProcedure(procs, text) : undefined;
       return {
         id: crypto.randomUUID(),
@@ -363,6 +369,9 @@ export function registerTreatmentRoutes(app: Express) {
     if (old && (old.status === "draft" || old.status === "accepted")) {
       Object.assign(old, { status: "cancelled", cancelReason: `แทนที่ด้วยฉบับแก้ไข ${plan.quoteNo}`, cancelledAt: now, cancelledBy: req.user!.id, updatedAt: now });
     }
+    // แผนผ่อนของฉบับเดิม → ย้ายมาผูกกับฉบับแก้ไข (ยอดผ่อนไม่เปลี่ยน — ปรับเองที่หน้าการเงินถ้าจำเป็น)
+    const inst = old && installmentOf(old);
+    if (inst) inst.treatmentPlanId = plan.id;
     await save();
     audit({ ...ctx(req), action: "ACCEPT_TREATMENT_PLAN", patientId: plan.patientId, target: `${plan.id}:${via}:${plan.hash.slice(0, 12)}` });
     changed(plan);
@@ -419,7 +428,7 @@ export function registerTreatmentRoutes(app: Express) {
 
   /**
    * บันทึกว่าทำรายการเสร็จ (วันนี้) → ผังฟัน planned → completed · ใส่รายการลงบิลร่างของ visit วันนี้
-   * bill: false = ไม่ออกบิล (เช่น รวมอยู่ในแผนผ่อนแล้ว)
+   * bill: false = ไม่ออกบิล · ไม่ส่งมา = ออกบิล ยกเว้นแผนนี้มีแผนผ่อนผูกอยู่ (เก็บเงินผ่านงวดผ่อนแทน)
    */
   app.post("/api/treatment-plans/:id/done", requireRole(...DOCTOR), async (req: AuthedRequest, res) => {
     const db = getDb();
@@ -437,7 +446,8 @@ export function registerTreatmentRoutes(app: Express) {
     for (const i of items) teeth.push(...markChartDone(db, plan, i, req.user!.id));
 
     let invoiceId: string | undefined;
-    if (req.body?.bill !== false) {
+    const bill = typeof req.body?.bill === "boolean" ? req.body.bill : !installmentOf(plan);
+    if (bill) {
       const already = billing(plan);
       const toBill = items.filter((i) => !already.has(i.id));
       if (toBill.length) {

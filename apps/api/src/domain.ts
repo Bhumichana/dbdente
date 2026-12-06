@@ -473,6 +473,8 @@ export interface InstallmentPlan {
   count: number;
   /** วันครบกำหนดงวดแรก YYYY-MM-DD งวดถัดไป +1 เดือน */
   firstDue: string;
+  /** ผ่อนค่ารักษาของแผนการรักษานี้ → บันทึก "ทำเสร็จ" ในแผนไม่ออกบิลซ้ำ (ค่าตั้งต้น) */
+  treatmentPlanId?: string;
   status: "active" | "completed" | "cancelled";
   note?: string;
   createdBy: string;

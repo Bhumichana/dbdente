@@ -1,9 +1,11 @@
 "use client";
 
-import { CheckCheck, ClipboardList, FilePenLine, Printer, Sparkles, Tablet, Trash2, Undo2, X } from "lucide-react";
+import { CalendarClock, CheckCheck, ClipboardList, FilePenLine, Printer, Sparkles, Tablet, Trash2, Undo2, Wallet, X } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { MoneyInput, ProcedurePicker, TeethInput } from "@/components/billing/inputs";
+import { CreatePlanDialog, DepositDialog } from "@/components/finance/PlanParts";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -367,12 +369,23 @@ function DraftActions({ plan, role, onChanged }: { plan: TreatmentPlan; role: Ro
 
 /** แผนที่เซ็นแล้ว / จบแล้ว (หรือแผนร่างสำหรับคนที่แก้ไม่ได้) */
 function PlanCard({ plan, role, onChanged }: { plan: TreatmentPlan; role: Role; onChanged: () => void }) {
+  const router = useRouter();
   const doctor = role === "owner" || role === "dentist";
+  const front = role === "owner" || role === "receptionist";
   const working = plan.status === "accepted" && doctor;
   const [picked, setPicked] = useState<string[]>([]);
-  const [bill, setBill] = useState(true);
+  // มีแผนผ่อนผูกอยู่ → ค่าตั้งต้นไม่ออกบิลรายการ (เก็บเงินผ่านงวดผ่อน)
+  const [billChoice, setBillChoice] = useState<boolean | null>(null);
+  const bill = billChoice ?? !plan.installment;
   const [busy, setBusy] = useState(false);
-  const [dialog, setDialog] = useState<"cancel" | null>(null);
+  const [dialog, setDialog] = useState<"cancel" | "deposit" | "installment" | null>(null);
+  const finance = front && (plan.status === "accepted" || plan.status === "completed");
+  const unpaid = plan.total - plan.paidTotal;
+  const afterFinance = (invoiceId?: string) => {
+    setDialog(null);
+    if (invoiceId) router.push(`/billing?id=${invoiceId}`);
+    else onChanged();
+  };
   const pct = plan.total ? Math.round((plan.doneTotal / plan.total) * 100) : 0;
 
   async function done() {
@@ -492,6 +505,38 @@ function PlanCard({ plan, role, onChanged }: { plan: TreatmentPlan; role: Role; 
           </div>
         )}
 
+        {plan.installment && (
+          <p className="flex flex-wrap items-center gap-2 rounded-lg bg-navy-50 px-3 py-2 text-sm text-navy-800">
+            <CalendarClock className="size-4" />
+            ผ่อนชำระ: {plan.installment.title} · ฿{baht(plan.installment.total)} · {plan.installment.count} งวด
+            {plan.installment.status === "completed" && <Badge tone="success">ผ่อนครบแล้ว</Badge>}
+            {front && (
+              <Link href={`/patients/${plan.patientId}?tab=billing`} className="ml-auto text-teal-700 hover:underline">
+                ดูตารางงวด
+              </Link>
+            )}
+          </p>
+        )}
+
+        {finance && (
+          <div className="flex flex-wrap items-center gap-2 border-t border-ink-100 pt-3">
+            <span className="text-sm text-ink-500">
+              ยังไม่ชำระตามแผน <b className="font-mono text-ink-900">฿{baht(unpaid)}</b>
+            </span>
+            <span className="flex-1" />
+            <Button variant="secondary" size="sm" onClick={() => setDialog("deposit")}>
+              <Wallet />
+              รับมัดจำ
+            </Button>
+            {!plan.installment && unpaid > 0 && (
+              <Button variant="secondary" size="sm" onClick={() => setDialog("installment")}>
+                <CalendarClock />
+                ผ่อนชำระตามแผนนี้
+              </Button>
+            )}
+          </div>
+        )}
+
         {working && (
           <div className="flex flex-wrap items-center gap-2 border-t border-ink-100 pt-3">
             <Button disabled={!picked.length || busy} onClick={done}>
@@ -499,8 +544,9 @@ function PlanCard({ plan, role, onChanged }: { plan: TreatmentPlan; role: Role; 
               บันทึกว่าทำเสร็จวันนี้{picked.length ? ` (${picked.length})` : ""}
             </Button>
             <label className="flex items-center gap-2 text-sm text-ink-700">
-              <input type="checkbox" className="size-4 accent-navy-700" checked={bill} onChange={(e) => setBill(e.target.checked)} />
+              <input type="checkbox" className="size-4 accent-navy-700" checked={bill} onChange={(e) => setBillChoice(e.target.checked)} />
               ใส่ในบิลวันนี้
+              {plan.installment && !bill && <span className="text-xs text-ink-500">(ผ่อนชำระอยู่)</span>}
             </label>
             <span className="flex-1" />
             {!plan.replacedBy && (
@@ -517,6 +563,18 @@ function PlanCard({ plan, role, onChanged }: { plan: TreatmentPlan; role: Role; 
       </div>
       <Dialog open={dialog === "cancel"} onOpenChange={(o) => !o && setDialog(null)}>
         {dialog === "cancel" && <CancelDialog plan={plan} onDone={() => (setDialog(null), onChanged())} />}
+      </Dialog>
+      <Dialog open={dialog === "deposit"} onOpenChange={(o) => !o && setDialog(null)}>
+        {dialog === "deposit" && <DepositDialog patientId={plan.patientId} defaultNote={`ตามแผน ${plan.quoteNo}`} onCreated={afterFinance} />}
+      </Dialog>
+      <Dialog open={dialog === "installment"} onOpenChange={(o) => !o && setDialog(null)}>
+        {dialog === "installment" && plan.patient && (
+          <CreatePlanDialog
+            patient={{ id: plan.patient.id, hn: plan.patient.hn, fullName: plan.patient.fullName, allergies: [] }}
+            prefill={{ treatmentPlanId: plan.id, quoteNo: plan.quoteNo, title: plan.title, total: unpaid, dentistId: plan.dentistId }}
+            onCreated={afterFinance}
+          />
+        )}
       </Dialog>
     </Card>
   );

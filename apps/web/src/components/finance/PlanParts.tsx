@@ -106,17 +106,34 @@ export function PlanSchedule({ plan, canBill }: { plan: InstallmentPlan; canBill
   );
 }
 
+/** ค่าตั้งต้นเมื่อสร้างจากแผนการรักษา */
+export interface PlanPrefill {
+  treatmentPlanId: string;
+  quoteNo: string;
+  title: string;
+  total: number;
+  dentistId: string;
+}
+
 /** สร้างแผนผ่อนชำระ (เงินดาวน์จะถูกออกบิลให้ทันที) */
-export function CreatePlanDialog({ patient: preset, onCreated }: { patient?: PickedPatient; onCreated: (invoiceId?: string) => void }) {
+export function CreatePlanDialog({
+  patient: preset,
+  prefill,
+  onCreated,
+}: {
+  patient?: PickedPatient;
+  prefill?: PlanPrefill;
+  onCreated: (invoiceId?: string) => void;
+}) {
   const { dentists } = useClinicRefs();
   const [procedures, setProcedures] = useState<ProcedureItem[]>([]);
   const [patient, setPatient] = useState<PickedPatient | null>(preset ?? null);
-  const [dentistId, setDentistId] = useState("");
+  const [dentistId, setDentistId] = useState(prefill?.dentistId ?? "");
   const [procedureId, setProcedureId] = useState("");
-  const [title, setTitle] = useState("");
-  const [total, setTotal] = useState(0);
+  const [title, setTitle] = useState(prefill?.title ?? "");
+  const [total, setTotal] = useState(prefill?.total ?? 0);
   const [down, setDown] = useState(0);
-  const [count, setCount] = useState(12);
+  const [count, setCount] = useState(prefill ? 6 : 12);
   const [firstDue, setFirstDue] = useState(addDays(todayTH(), 30));
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -128,7 +145,15 @@ export function CreatePlanDialog({ patient: preset, onCreated }: { patient?: Pic
   const last = total - down - per * (count - 1);
 
   return (
-    <DialogContent title="สร้างแผนผ่อนชำระ" description="เช่น จัดฟัน หรือรากฟันเทียม · ยอดต่องวดปัดเป็นบาท เศษไปรวมงวดสุดท้าย" className="max-w-xl">
+    <DialogContent
+      title="สร้างแผนผ่อนชำระ"
+      description={
+        prefill
+          ? `ผ่อนค่ารักษาตามแผน ${prefill.quoteNo} · เมื่อหมอบันทึกว่าทำเสร็จ รายการจะไม่ถูกออกบิลซ้ำ (เก็บเงินผ่านงวดผ่อน)`
+          : "เช่น จัดฟัน หรือรากฟันเทียม · ยอดต่องวดปัดเป็นบาท เศษไปรวมงวดสุดท้าย"
+      }
+      className="max-w-xl"
+    >
       <form
         className="grid gap-4 overflow-y-auto p-5"
         onSubmit={async (e) => {
@@ -138,7 +163,18 @@ export function CreatePlanDialog({ patient: preset, onCreated }: { patient?: Pic
           try {
             const r = await api<{ invoiceId?: string }>("/api/plans", {
               method: "POST",
-              body: JSON.stringify({ patientId: patient?.id, dentistId, procedureId: procedureId || undefined, title, total, downPayment: down, count, firstDue, note }),
+              body: JSON.stringify({
+                patientId: patient?.id,
+                dentistId,
+                procedureId: procedureId || undefined,
+                title,
+                total,
+                downPayment: down,
+                count,
+                firstDue,
+                note,
+                treatmentPlanId: prefill?.treatmentPlanId,
+              }),
             });
             toast(r.invoiceId ? "สร้างแผนแล้ว — ไปรับเงินดาวน์" : "สร้างแผนแล้ว");
             onCreated(r.invoiceId);
@@ -219,9 +255,17 @@ export function CreatePlanDialog({ patient: preset, onCreated }: { patient?: Pic
 }
 
 /** รับมัดจำ → เปิดบิลมัดจำแล้วไปรับเงินที่หน้าการเงิน */
-export function DepositDialog({ patientId, onCreated }: { patientId: string; onCreated: (invoiceId: string) => void }) {
+export function DepositDialog({
+  patientId,
+  defaultNote = "",
+  onCreated,
+}: {
+  patientId: string;
+  defaultNote?: string;
+  onCreated: (invoiceId: string) => void;
+}) {
   const [amount, setAmount] = useState(0);
-  const [note, setNote] = useState("");
+  const [note, setNote] = useState(defaultNote);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   return (

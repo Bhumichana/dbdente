@@ -71,6 +71,13 @@
       "when": 1796532634947,
       "tag": "0009_treatment_plans",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796538729676,
+      "tag": "0010_installment_treatment_link",
+      "breakpoints": true
     }
   ]
 }
