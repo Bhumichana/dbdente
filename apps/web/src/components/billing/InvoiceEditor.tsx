@@ -28,10 +28,12 @@ import { thaiDate } from "@/lib/format";
 import { baht } from "@/lib/money";
 import { useRole } from "@/lib/session";
 import {
+  branchLabel,
   INVOICE_STATUS,
   PAYMENT_METHOD,
   type Invoice,
   type InvoiceItem,
+  type InvoiceParty,
   type Payment,
   type ProcedureItem,
 } from "@/lib/types";
@@ -64,12 +66,15 @@ export function InvoiceEditor({
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [voiding, setVoiding] = useState(false);
+  /** ออกใบเสร็จในนาม (null = คนไข้) */
+  const [buyer, setBuyer] = useState<InvoiceParty | null>(null);
 
   useEffect(() => {
     api<Invoice>(`/api/invoices/${id}`)
       .then((x) => {
         setInv(x);
         setItems(x.items);
+        setBuyer(x.buyer ?? null);
         // มัดจำคงเหลือของคนไข้ (ใช้จ่ายบิลนี้ได้ ยกเว้นบิลรับมัดจำเอง)
         if (x.status === "draft" && x.kind !== "deposit")
           api<{ depositBalance: number }>(`/api/patients/${x.patientId}/finance`).then((f) => setDepositBal(f.depositBalance));
@@ -100,6 +105,17 @@ export function InvoiceEditor({
   const badLine = items.find(
     (i) => !i.name.trim() || i.discount > i.qty * i.unitPrice,
   );
+  const vatClinic = !!inv.clinic?.vatRegistered;
+  // รายการที่มี VAT: จากหัตถการ → ตามหัตถการ · พิมพ์เอง → ตามที่ติ๊ก (ราคารวม VAT แล้ว)
+  const procVat = (i: InvoiceItem) => (i.procedureId ? !!procedures.find((p) => p.id === i.procedureId)?.vat : !!i.vat);
+  const taxable = vatClinic ? items.filter(procVat).reduce((s, i) => s + lineTotal(i), 0) : 0;
+  const vatAmount = Math.round((taxable * 7) / 107);
+  const badBuyer = buyer && (buyer.name.trim().length < 2 || (!!buyer.taxId && (!/^\d{13}$/.test(buyer.taxId) || !buyer.address?.trim())) || (!!buyer.branchNo && !/^\d{5}$/.test(buyer.branchNo)));
+  const setBuyerField = (patch: Partial<InvoiceParty>) => {
+    setBuyer((b) => ({ name: "", ...b, ...patch }));
+    setDirty(true);
+    setFormError(null);
+  };
 
   function edit(idx: number, patch: Partial<InvoiceItem>) {
     setItems((list) =>
@@ -132,10 +148,11 @@ export function InvoiceEditor({
     try {
       const x = await api<Invoice>(`/api/invoices/${id}`, {
         method: "PUT",
-        body: JSON.stringify({ items: strip(items) }),
+        body: JSON.stringify({ items: strip(items), buyer }),
       });
       setInv(x);
       setItems(x.items);
+      setBuyer(x.buyer ?? null);
       setDirty(false);
       toast("บันทึกรายการแล้ว");
     } catch (e) {
@@ -166,7 +183,7 @@ export function InvoiceEditor({
     try {
       const x = await api<Invoice>(`/api/invoices/${id}/pay`, {
         method: "POST",
-        body: JSON.stringify({ items: strip(items), payments }),
+        body: JSON.stringify({ items: strip(items), payments, buyer }),
       });
       toast(`รับชำระแล้ว · ใบเสร็จ ${x.receiptNo}`);
       onPaid(x);
@@ -227,6 +244,12 @@ export function InvoiceEditor({
             <span className="text-sm text-ink-500">
               ใบเสร็จ{" "}
               <span className="font-mono text-ink-900">{inv.receiptNo}</span>
+              {inv.taxInvoiceNo && (
+                <>
+                  {" "}
+                  · ใบกำกับภาษี <span className="font-mono text-ink-900">{inv.taxInvoiceNo}</span>
+                </>
+              )}
             </span>
           )}
         </Card>
@@ -289,6 +312,15 @@ export function InvoiceEditor({
                         onChange={(e) => edit(idx, { name: e.target.value })}
                         className="h-9"
                       />
+                      {vatClinic &&
+                        (it.procedureId ? (
+                          procVat(it) && <Badge tone="navy" className="mt-1">VAT 7%</Badge>
+                        ) : (
+                          <label className="mt-1 flex items-center gap-1.5 text-xs text-ink-600">
+                            <input type="checkbox" className="size-3.5 accent-navy-700" checked={!!it.vat} onChange={(e) => edit(idx, { vat: e.target.checked || undefined })} />
+                            มี VAT 7% (สินค้า — ราคารวม VAT)
+                          </label>
+                        ))}
                     </td>
                     <td className="px-2 py-2">
                       <Select
@@ -372,7 +404,10 @@ export function InvoiceEditor({
                     <td className="px-3 py-2.5 font-mono text-navy-700">
                       {it.teeth.join(", ") || "—"}
                     </td>
-                    <td className="px-3 py-2.5">{it.name}</td>
+                    <td className="px-3 py-2.5">
+                      {it.name}
+                      {it.vat && <Badge tone="navy" className="ml-1.5">VAT</Badge>}
+                    </td>
                     <td className="px-3 py-2.5 text-ink-600">
                       {it.dentistName ?? "—"}
                     </td>
@@ -430,7 +465,7 @@ export function InvoiceEditor({
             {dirty && (
               <Button
                 variant="ghost"
-                disabled={busy || !!badLine}
+                disabled={busy || !!badLine || !!badBuyer}
                 onClick={saveDraft}
               >
                 <Save />
@@ -438,6 +473,92 @@ export function InvoiceEditor({
               </Button>
             )}
           </div>
+        )}
+
+        {/* ผู้ซื้อ / ออกใบเสร็จในนาม */}
+        {draft ? (
+          <Card className="grid gap-3 p-4">
+            <div className="flex flex-wrap items-center gap-3 text-sm">
+              <span className="font-medium text-ink-900">ออกใบเสร็จในนาม</span>
+              <label className="flex items-center gap-1.5">
+                <input
+                  type="radio"
+                  className="accent-navy-700"
+                  checked={!buyer}
+                  onChange={() => {
+                    setBuyer(null);
+                    setDirty(true);
+                  }}
+                />
+                คนไข้ ({inv.patient?.fullName})
+              </label>
+              <label className="flex items-center gap-1.5">
+                <input type="radio" className="accent-navy-700" checked={!!buyer} onChange={() => setBuyerField({})} />
+                บริษัท / บุคคลอื่น (เช่น เบิกค่ารักษา)
+              </label>
+            </div>
+            {buyer && (
+              <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
+                <Field label="ชื่อ / ชื่อบริษัท">
+                  {(p) => <Input {...p} value={buyer.name} maxLength={200} onChange={(e) => setBuyerField({ name: e.target.value })} aria-invalid={buyer.name.trim().length < 2 || undefined} />}
+                </Field>
+                <Field label="เลขประจำตัวผู้เสียภาษี" hint="13 หลัก (ถ้ามี)">
+                  {(p) => (
+                    <Input
+                      {...p}
+                      inputMode="numeric"
+                      maxLength={17}
+                      className="font-mono"
+                      value={buyer.taxId ?? ""}
+                      onChange={(e) => setBuyerField({ taxId: e.target.value.replace(/[^\d]/g, "") || undefined })}
+                      aria-invalid={(!!buyer.taxId && !/^\d{13}$/.test(buyer.taxId)) || undefined}
+                    />
+                  )}
+                </Field>
+                <Field label="สาขา" hint="ว่าง = สำนักงานใหญ่">
+                  {(p) => (
+                    <Input
+                      {...p}
+                      inputMode="numeric"
+                      maxLength={5}
+                      placeholder="สำนักงานใหญ่"
+                      className="font-mono"
+                      disabled={!buyer.taxId}
+                      value={buyer.branchNo ?? ""}
+                      onChange={(e) => setBuyerField({ branchNo: e.target.value.replace(/\D/g, "") || undefined })}
+                    />
+                  )}
+                </Field>
+                <Field label={buyer.taxId ? "ที่อยู่ (จำเป็นเมื่อมีเลขผู้เสียภาษี)" : "ที่อยู่"} className="sm:col-span-3">
+                  {(p) => (
+                    <Input
+                      {...p}
+                      maxLength={300}
+                      value={buyer.address ?? ""}
+                      onChange={(e) => setBuyerField({ address: e.target.value || undefined })}
+                      aria-invalid={(!!buyer.taxId && !buyer.address?.trim()) || undefined}
+                    />
+                  )}
+                </Field>
+              </div>
+            )}
+            {!buyer && taxable > 0 && !inv.patientAddress && (
+              <p className="text-xs text-warning">คนไข้ยังไม่มีที่อยู่ในระบบ — ใบกำกับภาษีเต็มรูปควรมีที่อยู่ผู้ซื้อ (แก้ที่ข้อมูลคนไข้ หรือกรอกด้านบน)</p>
+            )}
+          </Card>
+        ) : (
+          inv.buyer && (
+            <Card className="grid gap-0.5 px-4 py-3 text-sm">
+              <span className="text-xs text-ink-500">ออกใบเสร็จในนาม</span>
+              <span className="font-medium text-ink-900">{inv.buyer.name}</span>
+              {inv.buyer.taxId && (
+                <span className="text-ink-600">
+                  เลขผู้เสียภาษี <span className="font-mono">{inv.buyer.taxId}</span> · {branchLabel(inv.buyer.branchNo)}
+                </span>
+              )}
+              {inv.buyer.address && <span className="text-ink-600">{inv.buyer.address}</span>}
+            </Card>
+          )
         )}
       </div>
 
@@ -612,7 +733,22 @@ export function InvoiceEditor({
               <span className="font-mono">{baht(Math.abs(remaining))}</span>
             </div>
 
+            {taxable > 0 && (
+              <div className="grid gap-0.5 rounded-lg bg-navy-50 px-3 py-2 text-xs text-navy-800">
+                <span className="font-medium">จะออกเป็นใบเสร็จรับเงิน/ใบกำกับภาษี</span>
+                <span className="flex justify-between">
+                  รายการยกเว้น VAT <span className="font-mono">{baht(total - taxable)}</span>
+                </span>
+                <span className="flex justify-between">
+                  มูลค่าก่อน VAT <span className="font-mono">{baht(taxable - vatAmount)}</span>
+                </span>
+                <span className="flex justify-between">
+                  VAT 7% (รวมในยอดแล้ว) <span className="font-mono">{baht(vatAmount)}</span>
+                </span>
+              </div>
+            )}
             {formError && <Alert>{formError}</Alert>}
+            {badBuyer && <p className="text-sm text-danger">ตรวจข้อมูลผู้ซื้อ: ชื่อ / เลขผู้เสียภาษี 13 หลัก / ที่อยู่ / เลขสาขา 5 หลัก</p>}
             {badLine && (
               <p className="text-sm text-danger">
                 ตรวจรายการ: ชื่อรายการว่าง หรือส่วนลดมากกว่าราคา
@@ -627,7 +763,8 @@ export function InvoiceEditor({
                 paid === 0 ||
                 depositOver ||
                 cashShort ||
-                !!badLine
+                !!badLine ||
+                !!badBuyer
               }
               onClick={pay}
             >

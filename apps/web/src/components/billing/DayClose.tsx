@@ -79,6 +79,10 @@ export function DayClose() {
           รับชำระเงิน
         </Link>
         <span className="flex-1" />
+        <Link href="/billing/sales-tax" className={buttonClass("ghost", "sm")}>
+          <Receipt />
+          รายงานภาษีขาย
+        </Link>
         <Button variant="secondary" size="sm" onClick={() => window.print()}>
           <Printer />
           พิมพ์สรุป

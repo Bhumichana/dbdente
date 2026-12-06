@@ -9,13 +9,14 @@ import { Alert, Skeleton } from "@/components/ui/feedback";
 import { api, ApiError } from "@/lib/api";
 import { thaiDate } from "@/lib/format";
 import { baht, bahtText } from "@/lib/money";
-import { PAYMENT_METHOD, type Invoice } from "@/lib/types";
+import { branchLabel, PAYMENT_METHOD, type Invoice } from "@/lib/types";
 
 /** ใบเสร็จรับเงิน — พิมพ์จากเบราว์เซอร์ (เลือก "บันทึกเป็น PDF" ได้) */
 export function Receipt() {
   const { id } = useParams<{ id: string }>();
   const [inv, setInv] = useState<Invoice | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [copy, setCopy] = useState(false);
   useEffect(() => {
     api<Invoice>(`/api/invoices/${id}?print=1`).then(setInv, (e: ApiError) => setError(e.message));
   }, [id]);
@@ -26,6 +27,13 @@ export function Receipt() {
 
   const change = inv.payments.reduce((s, p) => s + Math.max(0, (p.received ?? p.amount) - p.amount), 0);
   const discount = inv.items.reduce((s, i) => s + i.discount, 0);
+  const tax = !!inv.taxInvoiceNo && !!inv.vat;
+  // ใบกำกับภาษีใช้ข้อมูลผู้ขาย ณ วันที่ออก · ใบเสร็จธรรมดาใช้ข้อมูลคลินิกปัจจุบัน
+  const seller = (tax && inv.seller) || inv.clinic;
+  const print = (asCopy: boolean) => {
+    setCopy(asCopy);
+    setTimeout(() => window.print(), 50);
+  };
 
   return (
     <div className="mx-auto grid max-w-2xl gap-4 p-4 sm:p-6 print:max-w-none print:p-0">
@@ -35,9 +43,12 @@ export function Receipt() {
           กลับหน้ารับชำระ
         </Link>
         <span className="flex-1" />
-        <Button onClick={() => window.print()}>
+        <Button variant="secondary" onClick={() => print(true)}>
+          พิมพ์สำเนา
+        </Button>
+        <Button onClick={() => print(false)}>
           <Printer />
-          พิมพ์ / บันทึก PDF
+          พิมพ์ต้นฉบับ / PDF
         </Button>
       </div>
 
@@ -50,26 +61,57 @@ export function Receipt() {
 
         <header className="flex flex-wrap items-start justify-between gap-4 border-b border-ink-200 pb-4">
           <div>
-            <h1 className="text-base font-semibold">{inv.clinic?.name}</h1>
-            {inv.clinic?.address && <p className="max-w-sm text-ink-600">{inv.clinic.address}</p>}
+            <h1 className="text-base font-semibold">{seller?.name}</h1>
+            {seller?.address && <p className="max-w-sm text-ink-600">{seller.address}</p>}
             <p className="text-ink-600">
               {inv.clinic?.phone && <>โทร {inv.clinic.phone}</>}
-              {inv.clinic?.taxId && <> · เลขประจำตัวผู้เสียภาษี <span className="font-mono">{inv.clinic.taxId}</span></>}
+              {seller?.taxId && (
+                <>
+                  {inv.clinic?.phone && " · "}เลขประจำตัวผู้เสียภาษี <span className="font-mono">{seller.taxId}</span>
+                  {tax && <> · {branchLabel(seller.branchNo)}</>}
+                </>
+              )}
             </p>
           </div>
           <div className="ml-auto text-right">
-            <h2 className="text-xl font-semibold text-navy-900">ใบเสร็จรับเงิน</h2>
+            <p className="text-xs font-medium tracking-wide text-ink-500">{copy ? "สำเนา" : "ต้นฉบับ"}</p>
+            <h2 className="text-xl font-semibold text-navy-900">{tax ? "ใบเสร็จรับเงิน/ใบกำกับภาษี" : "ใบเสร็จรับเงิน"}</h2>
+            {tax && (
+              <p>
+                เลขที่ใบกำกับภาษี <span className="font-mono">{inv.taxInvoiceNo}</span>
+              </p>
+            )}
             <p>
-              เลขที่ <span className="font-mono">{inv.receiptNo}</span>
+              {tax ? "เลขที่ใบเสร็จ" : "เลขที่"} <span className="font-mono">{inv.receiptNo}</span>
             </p>
             <p className="text-ink-600">{inv.paidAt && thaiDate(inv.paidAt, { dateStyle: "long", timeStyle: "short" })}</p>
           </div>
         </header>
 
         <section className="grid gap-0.5 border-b border-ink-200 py-3">
-          <p>
-            ได้รับเงินจาก <b>{inv.patient?.fullName}</b> <span className="font-mono text-ink-600">({inv.patient?.hn})</span>
-          </p>
+          {inv.buyer ? (
+            <>
+              <p>
+                {tax ? "ผู้ซื้อ / ผู้รับบริการ" : "ได้รับเงินจาก"} <b>{inv.buyer.name}</b>
+                {inv.buyer.taxId && (
+                  <span className="text-ink-600">
+                    {" "}
+                    · เลขประจำตัวผู้เสียภาษี <span className="font-mono">{inv.buyer.taxId}</span> · {branchLabel(inv.buyer.branchNo)}
+                  </span>
+                )}
+              </p>
+              {inv.buyer.address && <p className="text-ink-600">{inv.buyer.address}</p>}
+              {inv.buyer.name !== inv.patient?.fullName && (
+                <p className="text-ink-600">
+                  ผู้รับการรักษา {inv.patient?.fullName} <span className="font-mono">({inv.patient?.hn})</span>
+                </p>
+              )}
+            </>
+          ) : (
+            <p>
+              ได้รับเงินจาก <b>{inv.patient?.fullName}</b> <span className="font-mono text-ink-600">({inv.patient?.hn})</span>
+            </p>
+          )}
           <p className="text-ink-600">
             วันที่รับการรักษา {thaiDate(inv.visitDate, { dateStyle: "long" })}
             {inv.dentistName && <> · {inv.dentistName}</>}
@@ -90,6 +132,7 @@ export function Receipt() {
             {inv.items.map((i) => (
               <tr key={i.id}>
                 <td className="py-2 pr-2">
+                  {tax && <span className="mr-1 font-mono text-xs text-ink-500">{i.vat ? "V" : "E"}</span>}
                   {i.name}
                   {i.teeth.length > 0 && <span className="text-ink-500"> · ซี่ <span className="font-mono">{i.teeth.join(", ")}</span></span>}
                 </td>
@@ -107,6 +150,25 @@ export function Receipt() {
             <p className="flex justify-between text-ink-600">
               ส่วนลดรวม <span className="font-mono">{baht(discount)}</span>
             </p>
+          )}
+          {tax && inv.vat && (
+            <>
+              <p className="flex justify-between text-ink-600">
+                <span>
+                  <span className="font-mono text-xs">E</span> มูลค่าที่ได้รับยกเว้นภาษีมูลค่าเพิ่ม
+                </span>
+                <span className="font-mono">{baht(inv.vat.exempt)}</span>
+              </p>
+              <p className="flex justify-between text-ink-600">
+                <span>
+                  <span className="font-mono text-xs">V</span> มูลค่าสินค้า/บริการที่ต้องเสียภาษี (ก่อน VAT)
+                </span>
+                <span className="font-mono">{baht(inv.vat.base)}</span>
+              </p>
+              <p className="flex justify-between text-ink-600">
+                ภาษีมูลค่าเพิ่ม {inv.vat.rate}% <span className="font-mono">{baht(inv.vat.amount)}</span>
+              </p>
+            </>
           )}
           <p className="flex items-baseline justify-between text-base font-semibold">
             รวมทั้งสิ้น <span className="font-mono text-lg">{baht(inv.total)}</span>
@@ -145,7 +207,11 @@ export function Receipt() {
           </div>
         </footer>
       </article>
-      <p className="text-center text-xs text-ink-400 print:hidden">เดโม: ใบเสร็จนี้ยังไม่ใช่ใบกำกับภาษี</p>
+      {!tax && (
+        <p className="text-center text-xs text-ink-400 print:hidden">
+          {inv.clinic?.vatRegistered ? "ใบเสร็จนี้ไม่มีรายการที่ต้องเสีย VAT จึงไม่ใช่ใบกำกับภาษี" : "คลินิกไม่ได้จดทะเบียน VAT — ใบเสร็จนี้ไม่ใช่ใบกำกับภาษี"}
+        </p>
+      )}
     </div>
   );
 }

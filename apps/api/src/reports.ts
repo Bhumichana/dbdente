@@ -19,6 +19,45 @@ const addDays = (d: string, n: number) => {
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 
 export function registerReportRoutes(app: Express) {
+  /**
+   * รายงานภาษีขายรายเดือน (คลินิกจด VAT): ใบกำกับภาษีที่ออกในเดือน เรียงตามเลขที่
+   * ใบที่ยกเลิกยังแสดง (คงเลขไว้ในชุด) แต่ไม่นับยอด
+   */
+  app.get("/api/reports/sales-tax", requireRole("owner", "receptionist"), (req: AuthedRequest, res) => {
+    const month = String(req.query.month ?? "");
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return bad(res, 400, "ระบุเดือน YYYY-MM");
+    const db = getDb();
+    const clinic = db.clinics.find((c) => c.id === req.user!.clinicId)!;
+    const rows = db.invoices
+      .filter((i) => i.clinicId === clinic.id && i.taxInvoiceNo && i.paidAt && localDate(i.paidAt).startsWith(month))
+      .sort((a, b) => a.taxInvoiceNo!.localeCompare(b.taxInvoiceNo!))
+      .map((i) => {
+        const counted = i.status !== "void";
+        return {
+          id: i.id,
+          date: localDate(i.paidAt!),
+          taxInvoiceNo: i.taxInvoiceNo!,
+          receiptNo: i.receiptNo,
+          buyerName: i.buyer?.name ?? "",
+          buyerTaxId: i.buyer?.taxId,
+          buyerBranchNo: i.buyer?.branchNo,
+          status: i.status,
+          base: counted ? i.vat!.base : 0,
+          vat: counted ? i.vat!.amount : 0,
+          exempt: counted ? i.vat!.exempt : 0,
+          total: counted ? i.total : 0,
+        };
+      });
+    const sum = (k: "base" | "vat" | "exempt" | "total") => rows.reduce((s, r) => s + r[k], 0);
+    res.json({
+      month,
+      vatRegistered: !!clinic.vatRegistered,
+      seller: { name: clinic.name, taxId: clinic.taxId, branchNo: clinic.branchNo, address: clinic.address },
+      rows,
+      totals: { base: sum("base"), vat: sum("vat"), exempt: sum("exempt"), total: sum("total"), count: rows.filter((r) => r.status !== "void").length, voided: rows.filter((r) => r.status === "void").length },
+    });
+  });
+
   app.get("/api/reports/summary", requireRole("owner", "dentist"), (req: AuthedRequest, res) => {
     const { from, to } = req.query;
     if (!isDate(from) || !isDate(to) || to < from || daysBetween(from, to) > 366) return bad(res, 400, "ช่วงวันที่ไม่ถูกต้อง (ไม่เกิน 1 ปี)");

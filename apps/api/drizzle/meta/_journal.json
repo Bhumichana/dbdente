@@ -78,6 +78,13 @@
       "when": 1796538729676,
       "tag": "0010_installment_treatment_link",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796539749052,
+      "tag": "0011_tax_invoice",
+      "breakpoints": true
     }
   ]
 }

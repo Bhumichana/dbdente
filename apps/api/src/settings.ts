@@ -64,6 +64,7 @@ function parseProcedure(b: Record<string, unknown>, clinicId: string, selfId?: s
       keywords,
       materialCost: materialCost || undefined,
       materials: materials.length ? materials : undefined,
+      vat: b.vat === true ? true : undefined,
       active: b.active === false ? false : undefined,
     },
   };
@@ -147,9 +148,23 @@ export function registerSettingsRoutes(app: Express) {
     if (taxId && !/^\d{13}$/.test(taxId)) return bad(res, 400, "เลขประจำตัวผู้เสียภาษีต้องเป็นตัวเลข 13 หลัก", "taxId");
     const phone = String(b.phone ?? "").replace(/[\s-]/g, "");
     if (phone && !/^0\d{8,9}$/.test(phone)) return bad(res, 400, "เบอร์โทรต้องเป็นตัวเลข 9–10 หลัก ขึ้นต้นด้วย 0", "phone");
-    Object.assign(clinic, { name, address: opt(b.address, 300), taxId: taxId || undefined, phone: phone || undefined });
+    const vatRegistered = b.vatRegistered === true;
+    if (vatRegistered && !taxId) return bad(res, 400, "คลินิกที่จด VAT ต้องมีเลขประจำตัวผู้เสียภาษี", "taxId");
+    const address = opt(b.address, 300);
+    if (vatRegistered && !address) return bad(res, 400, "ใบกำกับภาษีต้องมีที่อยู่ผู้ขาย", "address");
+    const branchNo = String(b.branchNo ?? "").trim();
+    if (branchNo && !/^\d{5}$/.test(branchNo)) return bad(res, 400, "เลขสาขาต้องเป็นตัวเลข 5 หลัก (สำนักงานใหญ่เว้นว่าง)", "branchNo");
+    const vatChange = vatRegistered !== Boolean(clinic.vatRegistered) ? `:vat ${vatRegistered ? "on" : "off"}` : "";
+    Object.assign(clinic, {
+      name,
+      address,
+      taxId: taxId || undefined,
+      phone: phone || undefined,
+      vatRegistered: vatRegistered || undefined,
+      branchNo: branchNo && branchNo !== "00000" ? branchNo : undefined,
+    });
     await save();
-    audit({ ...ctx(req), action: "SETTINGS", target: "clinic" });
+    audit({ ...ctx(req), action: "SETTINGS", target: `clinic${vatChange}` });
     const { kioskPinHash, ...info } = clinic;
     res.json({ ...info, hasKioskPin: Boolean(kioskPinHash) });
   });
@@ -185,7 +200,7 @@ export function registerSettingsRoutes(app: Express) {
     if ("error" in r) return bad(res, 400, r.error, r.field);
     const priceChange = r.ok.price !== p.price ? `:price ${p.price}→${r.ok.price}` : "";
     // เขียนทับทุกฟิลด์ (ฟิลด์ที่เป็น undefined = ล้างค่า) — บิลเก่าเก็บชื่อ/ราคาไว้ในตัวเองแล้ว ไม่กระทบ
-    Object.assign(p, { keywords: [], materialCost: undefined, materials: undefined, active: undefined }, r.ok);
+    Object.assign(p, { keywords: [], materialCost: undefined, materials: undefined, vat: undefined, active: undefined }, r.ok);
     await save();
     audit({ ...ctx(req), action: "SETTINGS", target: `procedure:${p.code}${priceChange}` });
     res.json(p);

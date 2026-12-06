@@ -90,14 +90,15 @@ export function SettingsPage() {
 
 // ---------- ข้อมูลคลินิก + PIN Kiosk ----------
 function ClinicTab({ clinic, setData }: { clinic: SettingsClinic; setData: SetData }) {
-  const [form, setForm] = useState({ name: clinic.name, address: clinic.address ?? "", taxId: clinic.taxId ?? "", phone: clinic.phone ?? "" });
+  const formOf = (c: SettingsClinic) => ({ name: c.name, address: c.address ?? "", taxId: c.taxId ?? "", phone: c.phone ?? "", vatRegistered: !!c.vatRegistered, branchNo: c.branchNo ?? "" });
+  const [form, setForm] = useState(() => formOf(clinic));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<{ message: string; field?: string } | null>(null);
   const [pin, setPin] = useState({ a: "", b: "" });
   const [pinErr, setPinErr] = useState<string | null>(null);
-  const dirty = form.name !== clinic.name || form.address !== (clinic.address ?? "") || form.taxId !== (clinic.taxId ?? "") || form.phone !== (clinic.phone ?? "");
+  const dirty = JSON.stringify(form) !== JSON.stringify(formOf(clinic));
   const fe = (f: string) => (err?.field === f ? err.message : null);
-  const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });
+  const set = (k: Exclude<keyof typeof form, "vatRegistered">) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });
 
   return (
     <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
@@ -113,7 +114,7 @@ function ClinicTab({ clinic, setData }: { clinic: SettingsClinic; setData: SetDa
             try {
               const c = await api<SettingsClinic>("/api/settings/clinic", { method: "PUT", body: JSON.stringify(form) });
               setData((d) => d && { ...d, clinic: c });
-              setForm({ name: c.name, address: c.address ?? "", taxId: c.taxId ?? "", phone: c.phone ?? "" });
+              setForm(formOf(c));
               // ชื่อคลินิกในเมนูด้านข้างมาจาก session
               useSession.setState((s) => (s.user ? { user: { ...s.user, clinicName: c.name } } : s));
               toast("บันทึกข้อมูลคลินิกแล้ว");
@@ -138,6 +139,27 @@ function ClinicTab({ clinic, setData }: { clinic: SettingsClinic; setData: SetDa
               {(p) => <Input {...p} value={form.phone} onChange={set("phone")} inputMode="tel" className="font-mono" />}
             </Field>
           </div>
+          <fieldset className="grid gap-3 rounded-lg border border-ink-200 p-3">
+            <legend className="px-1 text-sm font-medium text-ink-700">ภาษีมูลค่าเพิ่ม</legend>
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="mt-0.5 size-4 accent-navy-700"
+                checked={form.vatRegistered}
+                onChange={(e) => setForm({ ...form, vatRegistered: e.target.checked })}
+              />
+              <span>
+                จดทะเบียนภาษีมูลค่าเพิ่ม (VAT)
+                <span className="block text-xs text-ink-500">
+                  บิลที่มีรายการ VAT จะออกเป็น “ใบเสร็จรับเงิน/ใบกำกับภาษี” (เลขชุด TX) · กำหนดรายการที่มี VAT ที่แท็บหัตถการและราคา — ค่ารักษาพยาบาลโดยทั่วไปได้รับยกเว้น VAT
+                  ควรให้นักบัญชียืนยัน
+                </span>
+              </span>
+            </label>
+            <Field label="สาขา" hint="เว้นว่าง = สำนักงานใหญ่ · หรือเลขสาขา 5 หลัก เช่น 00001" error={fe("branchNo")} className="sm:max-w-xs">
+              {(p) => <Input {...p} value={form.branchNo} onChange={set("branchNo")} inputMode="numeric" maxLength={5} placeholder="สำนักงานใหญ่" className="font-mono" />}
+            </Field>
+          </fieldset>
           <p className="text-xs text-ink-500">
             รหัสคลินิก <span className="font-mono text-ink-700">{clinic.code}</span> ใช้นำหน้า PatientID ใน PACS — เปลี่ยนไม่ได้ เพื่อไม่ให้ภาพ X-ray เดิมหลุดจากคนไข้
           </p>

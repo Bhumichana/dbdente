@@ -3,6 +3,7 @@
 import { Pencil, Plus, X } from "lucide-react";
 import { Fragment, useId, useState } from "react";
 import { MoneyInput } from "@/components/billing/inputs";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/feedback";
 import { Field, Input, Select } from "@/components/ui/input";
@@ -43,10 +44,11 @@ type ProcForm = {
   materialCost: number;
   keywords: string;
   materials: { itemId: string; qty: string }[];
+  vat: boolean;
   active: boolean;
 };
 
-const blankProc = (category = ""): ProcForm => ({ code: "", name: "", category, price: 0, materialCost: 0, keywords: "", materials: [], active: true });
+const blankProc = (category = ""): ProcForm => ({ code: "", name: "", category, price: 0, materialCost: 0, keywords: "", materials: [], vat: false, active: true });
 
 export function ProcedureSettings({ data, setData }: { data: SettingsData; setData: SetData }) {
   const [q, setQ] = useState("");
@@ -74,6 +76,7 @@ export function ProcedureSettings({ data, setData }: { data: SettingsData; setDa
             materialCost: p.materialCost ?? 0,
             keywords: p.keywords.join(", "),
             materials: (p.materials ?? []).map((m) => ({ itemId: m.itemId, qty: String(m.qty) })),
+            vat: !!p.vat,
             active: isActive(p),
           },
     );
@@ -124,6 +127,11 @@ export function ProcedureSettings({ data, setData }: { data: SettingsData; setDa
                       <TD className="min-w-56">
                         <span className="font-medium">{p.name}</span>
                         <ActiveBadge active={isActive(p)} />
+                        {p.vat && (
+                          <Badge tone="navy" className="ml-1.5">
+                            VAT 7%
+                          </Badge>
+                        )}
                         {p.keywords.length > 0 && <span className="block text-xs text-ink-500">คำจับคู่: {p.keywords.join(", ")}</span>}
                       </TD>
                       <TD num>{baht(p.price)}</TD>
@@ -188,6 +196,15 @@ export function ProcedureSettings({ data, setData }: { data: SettingsData; setDa
                 {(p) => <MoneyInput {...p} value={form.materialCost} onValue={(materialCost) => setForm({ ...form, materialCost })} blankZero placeholder="0" />}
               </Field>
             </div>
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" className="mt-0.5 size-4 accent-navy-700" checked={form.vat} onChange={(e) => setForm({ ...form, vat: e.target.checked })} />
+              <span>
+                ต้องเสีย VAT 7% (ราคาข้างบนรวม VAT แล้ว)
+                <span className="block text-xs text-ink-500">
+                  เช่น สินค้าที่ขาย (แปรงสีฟัน ชุดฟอกสีฟันกลับบ้าน) · ไม่ติ๊ก = ยกเว้น VAT (ค่ารักษาพยาบาล) · มีผลเมื่อคลินิกจด VAT{data.clinic.vatRegistered ? "" : " (ตอนนี้ยังไม่ได้จด)"}
+                </span>
+              </span>
+            </label>
             <Field label="คำจับคู่อัตโนมัติ" hint="คั่นด้วยจุลภาค — ถ้าหัตถการในผังฟัน/นัดมีคำเหล่านี้ ระบบดึงรายการนี้เข้าบิลให้เอง" error={fe("keywords")}>
               {(p) => <Input {...p} value={form.keywords} onChange={(e) => setForm({ ...form, keywords: e.target.value })} placeholder="เช่น อุด, filling" />}
             </Field>

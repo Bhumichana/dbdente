@@ -10,6 +10,10 @@ export interface Clinic {
   address?: string;
   taxId?: string;
   phone?: string;
+  /** จดทะเบียนภาษีมูลค่าเพิ่ม → ใบเสร็จที่มีรายการ VAT เป็นใบเสร็จรับเงิน/ใบกำกับภาษี (ต้องมี taxId) */
+  vatRegistered?: boolean;
+  /** เลขสาขา 5 หลัก (ไม่มีค่า = สำนักงานใหญ่) */
+  branchNo?: string;
   /** SHA-256 ของ PIN ออกจากโหมด Kiosk (แท็บเล็ตเซ็นเอกสาร) */
   kioskPinHash?: string;
   /**
@@ -277,8 +281,33 @@ export interface ProcedureItem {
   materialCost?: number;
   /** วัสดุที่ตัดสต็อกเมื่อรับชำระ (ต่อ 1 หน่วยของรายการ) */
   materials?: { itemId: string; qty: number }[];
+  /** ต้องเสีย VAT 7% (ราคารวม VAT แล้ว) · ไม่มีค่า = ยกเว้น VAT (ค่ารักษาพยาบาล) — มีผลเมื่อคลินิกจด VAT */
+  vat?: boolean;
   /** false = ปิดใช้งาน (ไม่ลบ เพราะเอกสารเก่ายังอ้างถึง) */
   active?: boolean;
+}
+
+/** ผู้ซื้อ/ผู้รับใบเสร็จ (เช่น บริษัทที่เบิกค่ารักษา) — ไม่มีค่า = คนไข้ */
+export interface InvoiceParty {
+  name: string;
+  address?: string;
+  /** เลขประจำตัวผู้เสียภาษี 13 หลัก */
+  taxId?: string;
+  /** เลขสาขา 5 หลัก (ไม่มีค่า = สำนักงานใหญ่ เมื่อมี taxId) */
+  branchNo?: string;
+}
+
+/** สรุป VAT ของใบกำกับภาษี (สตางค์) — คำนวณตอนรับชำระ ราคารวม VAT แล้ว */
+export interface InvoiceVat {
+  rate: number;
+  /** ยอดรายการที่ต้องเสีย VAT (รวม VAT) */
+  taxable: number;
+  /** มูลค่าก่อน VAT */
+  base: number;
+  /** ภาษีมูลค่าเพิ่ม */
+  amount: number;
+  /** ยอดรายการที่ยกเว้น VAT */
+  exempt: number;
 }
 
 export interface InvoiceItem {
@@ -292,6 +321,8 @@ export interface InvoiceItem {
   dentistId?: string;
   /** มาจากรายการในแผนการรักษา (กันออกบิลซ้ำ + แสดงสถานะการเงินในแผน) */
   planItemId?: string;
+  /** รายการนี้ต้องเสีย VAT (ตั้งตอนรับชำระ จากหัตถการ หรือที่เคาน์เตอร์ติ๊กสำหรับรายการพิมพ์เอง) */
+  vat?: boolean;
 }
 
 /** deposit = ตัดจากมัดจำคงเหลือของคนไข้ */
@@ -329,6 +360,13 @@ export interface Invoice {
   closeId?: string;
   /** ออกแทนใบที่ถูกยกเลิก */
   replaces?: string;
+  /** ออกใบเสร็จในนาม (ไม่มีค่า = คนไข้) · แก้ได้เฉพาะตอนเป็นร่าง — ใบที่ออกแล้วต้องยกเลิกแล้วออกใหม่ */
+  buyer?: InvoiceParty;
+  /** เลขที่ใบกำกับภาษี TX{ปี พ.ศ. 2 หลัก}{เดือน}-{ลำดับ} (เฉพาะคลินิกจด VAT และบิลมีรายการ VAT) */
+  taxInvoiceNo?: string;
+  vat?: InvoiceVat;
+  /** ผู้ขาย ณ วันที่ออกใบกำกับภาษี (แก้ข้อมูลคลินิกทีหลังไม่กระทบ) */
+  seller?: InvoiceParty;
   createdBy: string;
   createdAt: string;
   updatedAt: string;

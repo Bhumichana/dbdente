@@ -153,6 +153,7 @@ export interface ProcedureItem {
   name: string;
   category: string;
   price: number;
+  vat?: boolean;
 }
 
 export interface InvoiceItem {
@@ -167,7 +168,26 @@ export interface InvoiceItem {
   dentistName?: string;
   /** มาจากรายการในแผนการรักษา */
   planItemId?: string;
+  /** รายการนี้มี VAT (ร่าง: ตามหัตถการปัจจุบัน · ใบที่ออกแล้ว: ค่าที่บันทึกไว้) */
+  vat?: boolean;
 }
+
+/** ผู้ซื้อ/ผู้ขายบนใบเสร็จ-ใบกำกับภาษี */
+export interface InvoiceParty {
+  name: string;
+  address?: string;
+  taxId?: string;
+  branchNo?: string;
+}
+export interface InvoiceVat {
+  rate: number;
+  taxable: number;
+  base: number;
+  amount: number;
+  exempt: number;
+}
+/** "สำนักงานใหญ่" / "สาขาที่ 00001" */
+export const branchLabel = (branchNo?: string) => (branchNo ? `สาขาที่ ${branchNo}` : "สำนักงานใหญ่");
 
 export type PaymentMethod = "cash" | "transfer" | "card" | "deposit";
 export interface Payment {
@@ -192,6 +212,8 @@ export interface InvoiceSummary {
   kind: InvoiceKind;
   total: number;
   receiptNo?: string;
+  taxInvoiceNo?: string;
+  buyerName?: string;
   paidAt?: string;
   createdAt: string;
   closed: boolean;
@@ -213,7 +235,33 @@ export interface Invoice extends InvoiceSummary {
   voidedAt?: string;
   voidedByName?: string;
   replaces?: string;
-  clinic?: { name: string; address?: string; taxId?: string; phone?: string };
+  buyer?: InvoiceParty;
+  vat?: InvoiceVat;
+  seller?: InvoiceParty;
+  patientAddress?: string;
+  clinic?: { name: string; address?: string; taxId?: string; phone?: string; branchNo?: string; vatRegistered?: boolean };
+}
+
+export interface SalesTaxRow {
+  id: string;
+  date: string;
+  taxInvoiceNo: string;
+  receiptNo?: string;
+  buyerName: string;
+  buyerTaxId?: string;
+  buyerBranchNo?: string;
+  status: InvoiceStatus;
+  base: number;
+  vat: number;
+  exempt: number;
+  total: number;
+}
+export interface SalesTaxReport {
+  month: string;
+  vatRegistered: boolean;
+  seller: InvoiceParty;
+  rows: SalesTaxRow[];
+  totals: { base: number; vat: number; exempt: number; total: number; count: number; voided: number };
 }
 
 export interface DayClose {
@@ -627,6 +675,8 @@ export interface SettingsClinic {
   address?: string;
   taxId?: string;
   phone?: string;
+  vatRegistered?: boolean;
+  branchNo?: string;
   hasKioskPin: boolean;
 }
 export interface SettingsProcedure {
@@ -638,6 +688,7 @@ export interface SettingsProcedure {
   keywords: string[];
   materialCost?: number;
   materials?: { itemId: string; qty: number }[];
+  vat?: boolean;
   active?: boolean;
 }
 export interface SettingsMaterial {

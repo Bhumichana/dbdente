@@ -58,6 +58,8 @@ export const clinics = pgTable("clinics", {
   code: text("code").notNull().unique(),
   name: text("name").notNull(),
   address: text("address"),
+  vatRegistered: boolean("vat_registered"),
+  branchNo: text("branch_no"),
   taxId: text("tax_id"),
   phone: text("phone"),
   kioskPinHash: text("kiosk_pin_hash"),
@@ -232,6 +234,7 @@ export const procedures = pgTable("procedures", {
   keywords: text("keywords").array().notNull(),
   materialCost: money("material_cost"),
   materials: jsonb("materials").$type<D.ProcedureItem["materials"]>(),
+  vat: boolean("vat"),
   active: boolean("active"),
 }, (t) => [index().on(t.clinicId)]);
 
@@ -256,12 +259,17 @@ export const invoices = pgTable("invoices", {
   voidedBy: text("voided_by"),
   closeId: text("close_id"),
   replaces: text("replaces"),
+  buyer: jsonb("buyer").$type<D.InvoiceParty>(),
+  taxInvoiceNo: text("tax_invoice_no"),
+  vat: jsonb("vat").$type<D.InvoiceVat>(),
+  seller: jsonb("seller").$type<D.InvoiceParty>(),
   createdBy: text("created_by").notNull(),
   createdAt: isoTs("created_at").notNull(),
   updatedAt: isoTs("updated_at").notNull(),
 }, (t) => [
   // เลขใบเสร็จห้ามซ้ำภายในคลินิก (ใบที่ยังไม่ออกเลขเป็น null ได้หลายใบ)
   uniqueIndex().on(t.clinicId, t.receiptNo),
+  uniqueIndex().on(t.clinicId, t.taxInvoiceNo),
   index().on(t.clinicId, t.paidAt),
   index().on(t.patientId),
 ]);

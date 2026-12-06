@@ -5,7 +5,7 @@
 import crypto from "node:crypto";
 import type { Express, Response } from "express";
 import { requireRole, type AuthedRequest } from "./auth.js";
-import type { Appointment, Db, DayClose, Invoice, InvoiceItem, Payment, PaymentMethod, ProcedureItem } from "./domain.js";
+import type { Appointment, Clinic, Db, DayClose, Invoice, InvoiceItem, InvoiceParty, InvoiceVat, Payment, PaymentMethod, ProcedureItem } from "./domain.js";
 import { notify } from "./realtime.js";
 import { deductForInvoice, reverseForInvoice } from "./stock.js";
 import { audit, getDb, save } from "./store.js";
@@ -116,6 +116,51 @@ function nextReceiptNo(clinicId: string, at: Date) {
   return `${prefix}${String(n + 1).padStart(4, "0")}`;
 }
 
+/** เลขใบกำกับภาษี TX{ปี พ.ศ. 2 หลัก}{เดือน}-{ลำดับ} — ชุดแยกจากใบเสร็จ เรียงต่อเนื่อง (ใบที่ยกเลิกยังคงเลขไว้) */
+function nextTaxInvoiceNo(clinicId: string, at: Date) {
+  const [y, m] = localDate(at).split("-");
+  const prefix = `TX${String(Number(y) + 543).slice(2)}${m}-`;
+  const used = getDb()
+    .invoices.filter((i) => i.clinicId === clinicId && i.taxInvoiceNo?.startsWith(prefix))
+    .map((i) => Number(i.taxInvoiceNo!.slice(prefix.length)) || 0);
+  return `${prefix}${String(Math.max(0, ...used) + 1).padStart(4, "0")}`;
+}
+
+export const VAT_RATE = 7;
+
+/** รายการนี้ต้องเสีย VAT ไหม: มาจากหัตถการ → ตามหัตถการ · พิมพ์เอง → ตามที่เคาน์เตอร์ติ๊ก */
+export function lineHasVat(db: Db, line: InvoiceItem) {
+  if (line.procedureId) return db.procedures.some((p) => p.id === line.procedureId && p.vat === true);
+  return line.vat === true;
+}
+
+/** ราคารวม VAT แล้ว → ถอด VAT ออก (ปัดเศษสตางค์ต่อใบ) */
+export function vatOf(items: InvoiceItem[], rate = VAT_RATE): InvoiceVat {
+  const taxable = items.filter((i) => i.vat).reduce((s, i) => s + lineTotal(i), 0);
+  const amount = Math.round((taxable * rate) / (100 + rate));
+  return { rate, taxable, base: taxable - amount, amount, exempt: invoiceTotal(items) - taxable };
+}
+
+export const partyOfClinic = (c: Clinic): InvoiceParty => ({ name: c.name, address: c.address, taxId: c.taxId, branchNo: c.branchNo });
+
+/** ข้อมูลผู้ซื้อ: null / ว่างทั้งหมด = ล้าง (ออกในนามคนไข้) */
+export function parseParty(raw: unknown): { ok: InvoiceParty | undefined } | { error: string } {
+  if (raw === null || raw === undefined || raw === "") return { ok: undefined };
+  if (typeof raw !== "object") return { error: "ข้อมูลผู้ซื้อไม่ถูกต้อง" };
+  const b = raw as Record<string, unknown>;
+  const clean = (v: unknown, max: number) => String(v ?? "").trim().replace(/\s+/g, " ").slice(0, max);
+  const name = clean(b.name, 200);
+  const address = clean(b.address, 300) || undefined;
+  const taxId = String(b.taxId ?? "").replace(/[\s-]/g, "");
+  const branchNo = String(b.branchNo ?? "").trim();
+  if (!name && !address && !taxId) return { ok: undefined };
+  if (name.length < 2) return { error: "กรอกชื่อผู้ซื้อ / ชื่อบริษัท" };
+  if (taxId && !/^\d{13}$/.test(taxId)) return { error: "เลขประจำตัวผู้เสียภาษีของผู้ซื้อต้องเป็นตัวเลข 13 หลัก" };
+  if (branchNo && !/^\d{5}$/.test(branchNo)) return { error: "เลขสาขาของผู้ซื้อต้องเป็นตัวเลข 5 หลัก (สำนักงานใหญ่เว้นว่าง)" };
+  if (taxId && !address) return { error: "ใส่ที่อยู่ของผู้ซื้อที่มีเลขประจำตัวผู้เสียภาษี" };
+  return { ok: { name, address, taxId: taxId || undefined, branchNo: taxId && branchNo && branchNo !== "00000" ? branchNo : undefined } };
+}
+
 export function invoiceForAppointment(appointmentId: string) {
   const list = getDb().invoices.filter((i) => i.appointmentId === appointmentId && i.status !== "void");
   return list.find((i) => i.status === "draft") ?? list[0];
@@ -133,6 +178,8 @@ function summary(inv: Invoice) {
     kind: inv.kind ?? "service",
     total: inv.total,
     receiptNo: inv.receiptNo,
+    taxInvoiceNo: inv.taxInvoiceNo,
+    buyerName: inv.buyer?.name,
     paidAt: inv.paidAt,
     createdAt: inv.createdAt,
     closed: !!inv.closeId,
@@ -151,10 +198,23 @@ function detail(inv: Invoice) {
   return {
     ...inv,
     ...summary(inv),
-    items: inv.items.map((i) => ({ ...i, dentistName: userName(i.dentistId) })),
+    // บิลร่างของคลินิกจด VAT: แสดงว่ารายการไหนจะมี VAT (ตามหัตถการปัจจุบัน) — ใบที่ออกแล้วใช้ค่าที่บันทึกไว้
+    items: inv.items.map((i) => ({
+      ...i,
+      dentistName: userName(i.dentistId),
+      vat: inv.status === "draft" ? (clinic?.vatRegistered ? lineHasVat(db, i) || undefined : undefined) : i.vat,
+    })),
     paidByName: userName(inv.paidBy),
     voidedByName: userName(inv.voidedBy),
-    clinic: clinic && { name: clinic.name, address: clinic.address, taxId: clinic.taxId, phone: clinic.phone },
+    clinic: clinic && {
+      name: clinic.name,
+      address: clinic.address,
+      taxId: clinic.taxId,
+      phone: clinic.phone,
+      branchNo: clinic.branchNo,
+      vatRegistered: !!clinic.vatRegistered,
+    },
+    patientAddress: db.patients.find((x) => x.id === inv.patientId)?.address,
   };
 }
 
@@ -182,7 +242,9 @@ function parseItems(raw: unknown, clinicId: string, prev: InvoiceItem[] = []): {
       return { error: `${at}ไม่พบทันตแพทย์` };
     const id = typeof r.id === "string" && /^[\w-]{1,64}$/.test(r.id) ? r.id : crypto.randomUUID();
     const planItemId = prev.find((x) => x.id === id)?.planItemId;
-    items.push({ id, procedureId, name, teeth, qty, unitPrice, discount, dentistId, ...(planItemId ? { planItemId } : {}) });
+    // VAT ของรายการพิมพ์เอง (ไม่มีหัตถการ) ติ๊กที่เคาน์เตอร์ได้ · รายการจากหัตถการใช้ค่าตามหัตถการตอนรับชำระ
+    const vat = !procedureId && r.vat === true ? true : undefined;
+    items.push({ id, procedureId, name, teeth, qty, unitPrice, discount, dentistId, ...(planItemId ? { planItemId } : {}), ...(vat ? { vat } : {}) });
   }
   return { ok: items };
 }
@@ -290,8 +352,13 @@ export function registerBillingRoutes(app: Express) {
     const inv = find(req);
     if (!inv) return bad(res, 404, "ไม่พบบิล");
     if (inv.status !== "draft") return bad(res, 409, "บิลนี้ชำระแล้ว แก้ไขไม่ได้");
-    const r = parseItems(req.body?.items, inv.clinicId, inv.items);
+    const r = parseItems(req.body?.items ?? inv.items, inv.clinicId, inv.items);
     if ("error" in r) return bad(res, 400, r.error);
+    if (req.body?.buyer !== undefined) {
+      const b = parseParty(req.body.buyer);
+      if ("error" in b) return bad(res, 400, b.error);
+      inv.buyer = b.ok;
+    }
     Object.assign(inv, { items: r.ok, total: invoiceTotal(r.ok), updatedAt: new Date().toISOString() });
     await save();
     audit({ ...ctx(req), action: "UPDATE_INVOICE", patientId: inv.patientId, target: inv.id });
@@ -311,12 +378,36 @@ export function registerBillingRoutes(app: Express) {
       items = r.ok;
     }
     if (!items.length) return bad(res, 400, "ยังไม่มีรายการในบิล");
+    let buyer = inv.buyer;
+    if (req.body?.buyer !== undefined) {
+      const b = parseParty(req.body.buyer);
+      if ("error" in b) return bad(res, 400, b.error);
+      buyer = b.ok;
+    }
     const total = invoiceTotal(items);
     const p = parsePayments(req.body?.payments ?? [], total, inv);
     if ("error" in p) return bad(res, 400, p.error);
 
     const now = new Date();
+    // คลินิกจด VAT: บันทึกว่ารายการไหนมี VAT ณ วันออก · มีรายการ VAT → ใบเสร็จรับเงิน/ใบกำกับภาษี (เลขชุด TX)
+    const db = getDb();
+    const clinic = db.clinics.find((c) => c.id === inv.clinicId)!;
+    items = items.map((i) => {
+      const { vat: _v, ...rest } = i; // eslint-disable-line @typescript-eslint/no-unused-vars
+      return clinic.vatRegistered && lineHasVat(db, i) ? { ...rest, vat: true } : rest;
+    });
+    const vat = clinic.vatRegistered ? vatOf(items) : undefined;
+    const taxInvoice = !!vat && vat.taxable > 0;
+    if (taxInvoice && (!clinic.taxId || !clinic.address))
+      return bad(res, 409, "คลินิกจด VAT แต่ยังไม่มีเลขประจำตัวผู้เสียภาษี/ที่อยู่ — ตั้งค่าที่หน้าตั้งค่าคลินิก");
+    if (taxInvoice && !buyer) {
+      // ใบกำกับภาษีเต็มรูปต้องมีชื่อ-ที่อยู่ผู้ซื้อ → ใช้ข้อมูลคนไข้
+      const pt = db.patients.find((x) => x.id === inv.patientId)!;
+      buyer = { name: pt.fullName, address: pt.address };
+    }
     Object.assign(inv, {
+      buyer,
+      ...(taxInvoice ? { taxInvoiceNo: nextTaxInvoiceNo(inv.clinicId, now), vat, seller: partyOfClinic(clinic) } : {}),
       items,
       total,
       payments: p.ok,
@@ -331,7 +422,7 @@ export function registerBillingRoutes(app: Express) {
     if (inv.kind !== "deposit") deductForInvoice(inv, req.user!.id);
     if (inv.planId) completePlanIfDone(inv.planId);
     await save();
-    audit({ ...ctx(req), action: "PAYMENT", patientId: inv.patientId, target: `${inv.receiptNo}:${total}` });
+    audit({ ...ctx(req), action: "PAYMENT", patientId: inv.patientId, target: `${inv.receiptNo}:${total}${inv.taxInvoiceNo ? `:${inv.taxInvoiceNo}:vat ${inv.vat!.amount}` : ""}` });
     notify(inv.clinicId, { type: "billing:changed" });
     notify(inv.clinicId, { type: "queue:changed" });
     res.json(detail(inv));
@@ -363,6 +454,11 @@ export function registerBillingRoutes(app: Express) {
       voidReason: undefined,
       voidedAt: undefined,
       voidedBy: undefined,
+      taxInvoiceNo: undefined,
+      vat: undefined,
+      seller: undefined,
+      // รายการจากหัตถการคิด VAT ใหม่ตอนรับชำระ · รายการพิมพ์เองคงค่าที่ติ๊กไว้
+      items: inv.items.map((i) => (i.procedureId && i.vat ? (({ vat: _v, ...rest }) => rest)(i) : i)), // eslint-disable-line @typescript-eslint/no-unused-vars
       replaces: inv.id,
       createdBy: req.user!.id,
       createdAt: now,
