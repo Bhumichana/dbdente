@@ -14,6 +14,7 @@ import { registerPlanRoutes } from "./plans.js";
 import { registerReportRoutes } from "./reports.js";
 import { registerSettingsRoutes } from "./settings.js";
 import { registerStockRoutes } from "./stock.js";
+import { registerTreatmentRoutes } from "./treatment.js";
 import {
   dicomPatientId,
   type FilmType,
@@ -377,6 +378,7 @@ registerClinicRoutes(app);
 registerBillingRoutes(app);
 registerConsentRoutes(app);
 registerPlanRoutes(app);
+registerTreatmentRoutes(app);
 registerDfRoutes(app);
 registerLabRoutes(app);
 registerStockRoutes(app);

@@ -21,6 +21,7 @@ import {
   type ToothRecord,
 } from "../src/domain.js";
 import { draftItems, invoiceTotal } from "../src/billing.js";
+import { addDays as plusDays, chartSuggestions, itemTotal, QUOTE_DAYS } from "../src/treatment.js";
 import { sha256 } from "../src/consent.js";
 import { seedOperations } from "./seed-ops.js";
 import { createImageSource } from "../src/imaging/index.js";
@@ -170,6 +171,7 @@ const db: Db = {
   dfRules: [],
   dfPayouts: [],
   plans: [],
+  treatmentPlans: [],
   labs: [],
   labCases: [],
   stockItems: [],
@@ -286,6 +288,37 @@ for (const [pid, method] of [["p4", "cash"], ["p5", "transfer"]] as const) {
 
 // ---------- Phase 2–3: ประวัติย้อนหลัง, แผนผ่อน, มัดจำ, DF, แล็บ, สต็อก, Bridge (+ ออกเลขใบเสร็จ/ปิดยอดวันก่อนๆ) ----------
 seedOperations(db, { clinicId: clinic.id, today, uid });
+
+// ---------- แผนการรักษา: p2 = แผนร่างจากผังฟัน รอคนไข้เซ็น (p1 ยังไม่มีแผน — ไว้เดโมปุ่ม "สร้างแผนจากผังฟัน") ----------
+{
+  const p2 = patients.find((p) => p.id === "p2")!;
+  const items = [
+    { id: uid("tp:p2:scale"), procedureId: "pr-scale", name: "ขูดหินปูนและขัดฟัน", teeth: [], visit: 1, qty: 1, unitPrice: 800_00, discount: 0, status: "planned" as const },
+    // ครั้งที่ 1 อุดฟัน · ครั้งที่ 2 ผ่าฟันคุด · อุด 2 ด้านใช้ราคา COMP2 (รายการตั้งต้นไม่มีคำจับคู่ให้)
+    ...chartSuggestions(db, p2).map((i, k) => {
+      const surgery = i.teeth.includes(38);
+      const two = db.procedures.find((x) => x.id === "pr-comp2")!;
+      return { ...i, id: uid(`tp:p2:${k}`), visit: surgery ? 2 : 1, ...(surgery ? {} : { procedureId: two.id, name: `${two.name} (DO)`, unitPrice: two.price }) };
+    }),
+  ];
+  const [y, m] = today.split("-");
+  db.treatmentPlans.push({
+    id: uid("tp:p2"),
+    clinicId: clinic.id,
+    patientId: "p2",
+    dentistId: "u2",
+    quoteNo: `QT${String(Number(y) + 543).slice(2)}${m}-0001`,
+    title: "แผนการรักษา: อุดฟัน + ผ่าฟันคุด",
+    status: "draft",
+    items,
+    total: items.reduce((s, i) => s + itemTotal(i), 0),
+    validUntil: plusDays(today, QUOTE_DAYS),
+    note: "ผ่าฟันคุดซี่ 38 หลังอุดฟันเสร็จ · งดยาละลายลิ่มเลือดตามคำแนะนำแพทย์ก่อนผ่า",
+    createdBy: "u2",
+    createdAt: now,
+    updatedAt: now,
+  });
+}
 
 // ---------- เทมเพลตเอกสารยินยอม (ชุดเดียวกับคลินิกที่สมัครใหม่) ----------
 db.consentTemplates = starterConsentTemplates(clinic.id, (key) => `ct-${key}`);

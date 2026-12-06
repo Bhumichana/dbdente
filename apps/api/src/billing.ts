@@ -69,7 +69,7 @@ export function draftItems(db: Db, a: Appointment): InvoiceItem[] {
   return p ? [item(p, a.procedure, teethIn(a.procedure), a.dentistId)] : [];
 }
 
-function newInvoice(db: Db, a: Appointment, userId: string, items = draftItems(db, a)): Invoice {
+export function newInvoice(db: Db, a: Appointment, userId: string, items = draftItems(db, a)): Invoice {
   const now = new Date().toISOString();
   return {
     id: crypto.randomUUID(),
@@ -146,7 +146,8 @@ function detail(inv: Invoice) {
   };
 }
 
-function parseItems(raw: unknown, clinicId: string): { ok: InvoiceItem[] } | { error: string } {
+/** prev = รายการเดิมของบิล — planItemId คงไว้ได้เฉพาะบรรทัดเดิม (id เดิม) ไม่รับค่าที่ส่งมาใหม่ */
+function parseItems(raw: unknown, clinicId: string, prev: InvoiceItem[] = []): { ok: InvoiceItem[] } | { error: string } {
   if (!Array.isArray(raw) || raw.length > 50) return { error: "รายการไม่ถูกต้อง" };
   const db = getDb();
   const items: InvoiceItem[] = [];
@@ -168,7 +169,8 @@ function parseItems(raw: unknown, clinicId: string): { ok: InvoiceItem[] } | { e
     if (dentistId && !db.users.some((u) => u.id === dentistId && u.clinicId === clinicId && (u.role === "dentist" || u.role === "owner")))
       return { error: `${at}ไม่พบทันตแพทย์` };
     const id = typeof r.id === "string" && /^[\w-]{1,64}$/.test(r.id) ? r.id : crypto.randomUUID();
-    items.push({ id, procedureId, name, teeth, qty, unitPrice, discount, dentistId });
+    const planItemId = prev.find((x) => x.id === id)?.planItemId;
+    items.push({ id, procedureId, name, teeth, qty, unitPrice, discount, dentistId, ...(planItemId ? { planItemId } : {}) });
   }
   return { ok: items };
 }
@@ -276,7 +278,7 @@ export function registerBillingRoutes(app: Express) {
     const inv = find(req);
     if (!inv) return bad(res, 404, "ไม่พบบิล");
     if (inv.status !== "draft") return bad(res, 409, "บิลนี้ชำระแล้ว แก้ไขไม่ได้");
-    const r = parseItems(req.body?.items, inv.clinicId);
+    const r = parseItems(req.body?.items, inv.clinicId, inv.items);
     if ("error" in r) return bad(res, 400, r.error);
     Object.assign(inv, { items: r.ok, total: invoiceTotal(r.ok), updatedAt: new Date().toISOString() });
     await save();
@@ -292,7 +294,7 @@ export function registerBillingRoutes(app: Express) {
     if (inv.status !== "draft") return bad(res, 409, "บิลนี้ชำระแล้ว");
     let items = inv.items;
     if (req.body?.items !== undefined) {
-      const r = parseItems(req.body.items, inv.clinicId);
+      const r = parseItems(req.body.items, inv.clinicId, inv.items);
       if ("error" in r) return bad(res, 400, r.error);
       items = r.ok;
     }

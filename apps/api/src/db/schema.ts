@@ -373,6 +373,35 @@ export const plans = pgTable("installment_plans", {
   createdAt: isoTs("created_at").notNull(),
 }, (t) => [index().on(t.clinicId)]);
 
+export const treatmentPlans = pgTable("treatment_plans", {
+  seq: seq(),
+  id: text("id").primaryKey(),
+  clinicId: clinicId(),
+  patientId: patientId(),
+  dentistId: text("dentist_id").notNull(),
+  quoteNo: text("quote_no").notNull(),
+  title: text("title").notNull(),
+  status: text("status").$type<D.TreatmentPlan["status"]>().notNull(),
+  items: jsonb("items").$type<D.TreatmentPlanItem[]>().notNull(),
+  total: money("total").notNull(),
+  validUntil: day("valid_until").notNull(),
+  note: text("note"),
+  replaces: text("replaces"),
+  createdBy: text("created_by").notNull(),
+  createdAt: isoTs("created_at").notNull(),
+  updatedAt: isoTs("updated_at").notNull(),
+  acceptedVia: text("accepted_via").$type<D.TreatmentPlan["acceptedVia"]>(),
+  acceptedAt: isoTs("accepted_at"),
+  acceptedBy: text("accepted_by"),
+  signerName: text("signer_name"),
+  signerRelation: text("signer_relation").$type<D.TreatmentPlan["signerRelation"]>(),
+  signature: text("signature"),
+  hash: text("hash"),
+  cancelReason: text("cancel_reason"),
+  cancelledAt: isoTs("cancelled_at"),
+  cancelledBy: text("cancelled_by"),
+}, (t) => [index().on(t.patientId), uniqueIndex().on(t.clinicId, t.quoteNo)]);
+
 export const labs = pgTable("labs", {
   seq: seq(),
   id: text("id").primaryKey(),
@@ -494,7 +523,7 @@ type Cols<T extends { $inferSelect: object }> = keyof T["$inferSelect"];
 type Covers<Dom, Tbl extends { $inferSelect: object }> = Exclude<keyof Dom, Cols<Tbl>> extends never ? true : Exclude<keyof Dom, Cols<Tbl>>;
 const covered: {
   [K in keyof typeof checks]: (typeof checks)[K]; // ถ้าขาดคอลัมน์ จะ error ว่า true ใส่ในชื่อฟิลด์ที่ขาดไม่ได้
-} = { clinics: true, users: true, credentials: true, passwordResets: true, signups: true, patients: true, toothRecords: true, imageLinks: true, notes: true, chairs: true, appointments: true, procedures: true, invoices: true, closes: true, consentTemplates: true, consents: true, dfRules: true, dfPayouts: true, plans: true, labs: true, labCases: true, stockItems: true, stockMoves: true, bridges: true, bridgeFiles: true, auditLog: true };
+} = { clinics: true, users: true, credentials: true, passwordResets: true, signups: true, patients: true, toothRecords: true, imageLinks: true, notes: true, chairs: true, appointments: true, procedures: true, invoices: true, closes: true, consentTemplates: true, consents: true, dfRules: true, dfPayouts: true, plans: true, treatmentPlans: true, labs: true, labCases: true, stockItems: true, stockMoves: true, bridges: true, bridgeFiles: true, auditLog: true };
 declare const checks: {
   clinics: Covers<D.Clinic, typeof clinics>;
   users: Covers<D.User, typeof users>;
@@ -515,6 +544,7 @@ declare const checks: {
   dfRules: Covers<D.DfRule, typeof dfRules>;
   dfPayouts: Covers<D.DfPayout, typeof dfPayouts>;
   plans: Covers<D.InstallmentPlan, typeof plans>;
+  treatmentPlans: Covers<D.TreatmentPlan, typeof treatmentPlans>;
   labs: Covers<D.Lab, typeof labs>;
   labCases: Covers<D.LabCase, typeof labCases>;
   stockItems: Covers<D.StockItem, typeof stockItems>;

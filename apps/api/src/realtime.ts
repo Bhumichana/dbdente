@@ -31,7 +31,10 @@ export type RealtimeEvent =
   /** เอกสารยินยอมของคนไข้เปลี่ยน (สร้าง/เซ็น/ยกเลิก) */
   | { type: "consent:changed"; patientId: string }
   /** ส่งเอกสารไปเปิดบนแท็บเล็ต Kiosk (ส่งแค่ id — แท็บเล็ตดึงเนื้อหาผ่าน API) */
-  | { type: "kiosk:open"; consentId: string };
+  | { type: "kiosk:open"; consentId: string }
+  | { type: "kiosk:open"; planId: string }
+  /** แผนการรักษาเปลี่ยน · chart = ผังฟันถูกปรับตาม (บันทึกว่าทำเสร็จ) */
+  | { type: "treatment:changed"; patientId: string; planId: string; chart?: boolean };
 
 export function notify(clinicId: string, e: RealtimeEvent) {
   io?.to(`clinic:${clinicId}`).emit(e.type, e);

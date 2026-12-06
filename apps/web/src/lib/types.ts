@@ -165,6 +165,8 @@ export interface InvoiceItem {
   discount: number;
   dentistId?: string;
   dentistName?: string;
+  /** มาจากรายการในแผนการรักษา */
+  planItemId?: string;
 }
 
 export type PaymentMethod = "cash" | "transfer" | "card" | "deposit";
@@ -276,6 +278,67 @@ export interface Consent {
   verified?: boolean;
 }
 export const SIGNER_RELATION = { self: "ผู้รับการรักษา", parent: "บิดา/มารดา", guardian: "ผู้ปกครองตามกฎหมาย" } as const;
+
+// ---------- แผนการรักษา / ใบเสนอราคา ----------
+export type TreatmentPlanStatus = "draft" | "accepted" | "completed" | "cancelled";
+export const TREATMENT_STATUS: Record<TreatmentPlanStatus, { label: string; tone: "warning" | "navy" | "success" | "neutral" }> = {
+  draft: { label: "ร่าง · รอคนไข้ตกลง", tone: "warning" },
+  accepted: { label: "คนไข้ตกลงแล้ว", tone: "navy" },
+  completed: { label: "รักษาครบแล้ว", tone: "success" },
+  cancelled: { label: "ยกเลิก", tone: "neutral" },
+};
+export interface TreatmentPlanItem {
+  id: string;
+  procedureId?: string;
+  name: string;
+  teeth: number[];
+  visit: number;
+  qty: number;
+  unitPrice: number;
+  discount: number;
+  status: "planned" | "done";
+  doneAt?: string;
+  doneByName?: string;
+  total?: number;
+  billing?: { invoiceId: string; status: InvoiceStatus; receiptNo?: string };
+}
+export interface TreatmentPlan {
+  id: string;
+  patientId: string;
+  dentistId: string;
+  dentistName?: string;
+  quoteNo: string;
+  title: string;
+  status: TreatmentPlanStatus;
+  items: TreatmentPlanItem[];
+  total: number;
+  validUntil: string;
+  note?: string;
+  replaces?: string;
+  replacesQuoteNo?: string;
+  replacedBy?: string;
+  createdAt: string;
+  updatedAt: string;
+  createdByName?: string;
+  acceptedVia?: "kiosk" | "paper";
+  acceptedAt?: string;
+  acceptedByName?: string;
+  signerName?: string;
+  signerRelation?: "self" | "parent" | "guardian";
+  signature?: string;
+  hasSignature?: boolean;
+  hash?: string;
+  verified?: boolean;
+  cancelReason?: string;
+  cancelledAt?: string;
+  cancelledByName?: string;
+  doneTotal: number;
+  doneCount: number;
+  paidTotal: number;
+  expired: boolean;
+  patient?: Pick<Patient, "id" | "hn" | "fullName" | "birthDate" | "phone">;
+  clinic?: { name: string; address?: string; taxId?: string; phone?: string };
+}
 
 // ---------- Phase 2–3 ----------
 export type PlanRowStatus = "paid" | "billed" | "overdue" | "due" | "upcoming";

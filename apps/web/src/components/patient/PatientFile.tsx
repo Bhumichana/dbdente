@@ -16,7 +16,8 @@ import { useSession } from "@/lib/session";
 import type { Appointment, Patient, Role, SoapNote, ToothRecord, XrayImage } from "@/lib/types";
 import { PatientBilling } from "@/components/billing/PatientBilling";
 import { PatientConsents } from "@/components/consent/PatientConsents";
-import { OverviewTab, SoapTab, SoonPanel, TodayNotePanel } from "./panels";
+import { TreatmentPlans } from "@/components/plan/TreatmentPlans";
+import { OverviewTab, SoapTab, TodayNotePanel } from "./panels";
 import { TreatmentWorkspace } from "./TreatmentWorkspace";
 
 const CLINICAL: Role[] = ["owner", "dentist", "assistant"];
@@ -25,7 +26,7 @@ const TABS = [
   { value: "overview", label: "ภาพรวม", icon: LayoutDashboard, roles: ["owner", "dentist", "receptionist", "assistant"] },
   { value: "chart", label: "ผังฟัน & ฟิล์ม", icon: ScanLine, roles: CLINICAL },
   { value: "soap", label: "บันทึกการรักษา", icon: NotebookPen, roles: CLINICAL },
-  { value: "plan", label: "แผนการรักษา", icon: ClipboardList, roles: CLINICAL },
+  { value: "plan", label: "แผนการรักษา", icon: ClipboardList, roles: ["owner", "dentist", "receptionist", "assistant"] },
   { value: "billing", label: "การเงิน", icon: Receipt, roles: ["owner", "receptionist"] },
   { value: "consent", label: "เอกสารยินยอม", icon: FileSignature, roles: ["owner", "dentist", "receptionist", "assistant"] },
 ] as const satisfies { value: string; label: string; icon: unknown; roles: Role[] }[];
@@ -70,6 +71,11 @@ export function PatientFile() {
     [id],
   );
 
+  const loadChart = useCallback(() => {
+    if (!clinical) return;
+    api<ToothRecord[]>(`/api/patients/${id}/chart`).then((list) => setChart(Object.fromEntries(list.map((r) => [r.tooth, r]))));
+  }, [id, clinical]);
+
   useEffect(() => {
     api<Patient>(`/api/patients/${id}`)
       .then((p) => {
@@ -81,10 +87,10 @@ export function PatientFile() {
     api<{ readOnly: boolean }>("/api/health").then((h) => setPacsReadOnly(h.readOnly));
     api<Appointment[]>(`/api/appointments?patientId=${id}`).then(setAppointments);
     if (!clinical) return;
-    api<ToothRecord[]>(`/api/patients/${id}/chart`).then((list) => setChart(Object.fromEntries(list.map((r) => [r.tooth, r]))));
+    loadChart();
     api<SoapNote[]>(`/api/patients/${id}/notes`).then(setNotes);
     loadImages();
-  }, [id, clinical, loadImages]);
+  }, [id, clinical, loadImages, loadChart]);
 
   // แตะซี่ฟัน → เปิดฟิล์มล่าสุดของซี่นั้นอัตโนมัติ
   function selectTooth(t: number | null) {
@@ -221,17 +227,6 @@ export function PatientFile() {
             <TabsContent value="soap" className="overflow-y-auto">
               <SoapTab patientId={id} notes={notes} draft={draft} canWrite={canWrite} onSaved={upsertNote} />
             </TabsContent>
-            <TabsContent value="plan" className="overflow-y-auto">
-              <SoonPanel
-                title="แผนการรักษาและใบเสนอราคา"
-                phase="Phase 1"
-                items={[
-                  "รวมรายการ “แผนการรักษา” จากผังฟัน เรียงลำดับเป็น visit",
-                  "ราคาตามรายการหัตถการของคลินิก และใบเสนอราคา",
-                  "ให้คนไข้เซ็นรับแผนบนแท็บเล็ต",
-                ]}
-              />
-            </TabsContent>
           </>
         )}
 
@@ -240,6 +235,11 @@ export function PatientFile() {
             <PatientBilling patient={patient} />
           </TabsContent>
         ) : null}
+        {role && (
+          <TabsContent value="plan" className="overflow-y-auto">
+            <TreatmentPlans patientId={id} role={role} onChartChanged={loadChart} />
+          </TabsContent>
+        )}
         <TabsContent value="consent" className="overflow-y-auto">
           <PatientConsents patientId={id} />
         </TabsContent>

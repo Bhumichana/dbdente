@@ -184,6 +184,12 @@ export interface AuditEntry {
     | "VIEW_DF"
     | "CREATE_PLAN"
     | "CANCEL_PLAN"
+    | "CREATE_TREATMENT_PLAN"
+    | "UPDATE_TREATMENT_PLAN"
+    | "ACCEPT_TREATMENT_PLAN"
+    | "CANCEL_TREATMENT_PLAN"
+    | "TREATMENT_DONE"
+    | "TREATMENT_UNDONE"
     | "LAB_CASE"
     | "STOCK_MOVE"
     | "BRIDGE_MATCH"
@@ -284,6 +290,8 @@ export interface InvoiceItem {
   unitPrice: number; // สตางค์
   discount: number; // สตางค์ (ทั้งบรรทัด)
   dentistId?: string;
+  /** มาจากรายการในแผนการรักษา (กันออกบิลซ้ำ + แสดงสถานะการเงินในแผน) */
+  planItemId?: string;
 }
 
 /** deposit = ตัดจากมัดจำคงเหลือของคนไข้ */
@@ -471,6 +479,61 @@ export interface InstallmentPlan {
   createdAt: string;
 }
 
+/** รายการในแผนการรักษา · ราคาเป็นสตางค์ */
+export interface TreatmentPlanItem {
+  id: string;
+  procedureId?: string;
+  name: string;
+  teeth: number[];
+  /** ทำในครั้งที่ (visit) 1, 2, 3 … */
+  visit: number;
+  qty: number;
+  unitPrice: number;
+  discount: number;
+  status: "planned" | "done";
+  doneAt?: string;
+  doneBy?: string;
+}
+
+/**
+ * แผนการรักษา + ใบเสนอราคา
+ * draft (แก้ได้) → accepted (คนไข้เซ็นรับ — ล็อกรายการและราคา เหลือแค่บันทึกว่าทำแล้ว) → completed (ทำครบ)
+ * draft/accepted → cancelled · แก้แผนที่เซ็นแล้ว = สร้างฉบับแก้ไข (replaces) เซ็นฉบับใหม่แล้วฉบับเดิมถูกยกเลิก
+ */
+export interface TreatmentPlan {
+  id: string;
+  clinicId: string;
+  patientId: string;
+  dentistId: string;
+  /** เลขใบเสนอราคา QT{ปี พ.ศ. 2 หลัก}{เดือน}-{ลำดับ} */
+  quoteNo: string;
+  title: string;
+  status: "draft" | "accepted" | "completed" | "cancelled";
+  items: TreatmentPlanItem[];
+  total: number;
+  /** ใบเสนอราคายืนราคาถึง YYYY-MM-DD (หลังจากนั้นเซ็นรับไม่ได้ ต้องออกฉบับใหม่) */
+  validUntil: string;
+  note?: string;
+  /** ฉบับแก้ไขของแผนไหน */
+  replaces?: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  /** kiosk = คนไข้เซ็นบนแท็บเล็ต · paper = เซ็นบนใบเสนอราคาที่พิมพ์ (เจ้าหน้าที่ยืนยัน) */
+  acceptedVia?: "kiosk" | "paper";
+  acceptedAt?: string;
+  acceptedBy?: string;
+  signerName?: string;
+  signerRelation?: "self" | "parent" | "guardian";
+  /** PNG data URL */
+  signature?: string;
+  /** SHA-256 ของรายการ/ราคา ณ ตอนเซ็น + ลายเซ็น ใช้ตรวจว่าไม่ถูกแก้ */
+  hash?: string;
+  cancelReason?: string;
+  cancelledAt?: string;
+  cancelledBy?: string;
+}
+
 export interface Lab {
   id: string;
   clinicId: string;
@@ -631,6 +694,7 @@ export interface Db {
   dfRules: DfRule[];
   dfPayouts: DfPayout[];
   plans: InstallmentPlan[];
+  treatmentPlans: TreatmentPlan[];
   labs: Lab[];
   labCases: LabCase[];
   stockItems: StockItem[];

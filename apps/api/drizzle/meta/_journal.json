@@ -64,6 +64,13 @@
       "when": 1796259395846,
       "tag": "0008_tenant_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796532634947,
+      "tag": "0009_treatment_plans",
+      "breakpoints": true
     }
   ]
 }

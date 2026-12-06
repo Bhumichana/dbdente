@@ -13,7 +13,8 @@ import { setKioskLock } from "@/lib/kiosk";
 import { homeFor } from "@/lib/nav";
 import { useSocketEvent } from "@/lib/realtime";
 import { useSession } from "@/lib/session";
-import { SIGNER_RELATION, type Consent } from "@/lib/types";
+import { SIGNER_RELATION, type Consent, type TreatmentPlan } from "@/lib/types";
+import { PlanSignForm } from "./PlanSignForm";
 import { SignaturePad } from "./SignaturePad";
 
 type Relation = keyof typeof SIGNER_RELATION;
@@ -21,14 +22,17 @@ type Relation = keyof typeof SIGNER_RELATION;
 /**
  * โหมด Kiosk บนแท็บเล็ต: คนไข้อ่าน ติ๊กยินยอม และเซ็น
  * ไม่มีเมนู ไม่แสดงข้อมูลอื่นของคลินิก · ออกได้ด้วย PIN พนักงานเท่านั้น
- * รับเอกสารได้ 2 ทาง: ?c=<id> (เซ็นบนเครื่องเดียวกัน) หรือเจ้าหน้าที่กด "ส่งไปแท็บเล็ต" (real-time)
+ * รับเอกสารได้ 2 ทาง: ?c=<id> / ?p=<id> (เซ็นบนเครื่องเดียวกัน) หรือเจ้าหน้าที่กด "ส่งไปแท็บเล็ต" (real-time)
+ * เอกสาร = เอกสารยินยอม (consent) หรือแผนการรักษา/ใบเสนอราคา (plan)
  */
 export function Kiosk() {
   const router = useRouter();
   const token = useSession((s) => s.token);
-  const initial = useSearchParams().get("c");
-  const [consentId, setConsentId] = useState<string | null>(initial);
+  const search = useSearchParams();
+  const [consentId, setConsentId] = useState<string | null>(search.get("c"));
+  const [planId, setPlanId] = useState<string | null>(search.get("p"));
   const [doc, setDoc] = useState<Consent | null>(null);
+  const [plan, setPlan] = useState<TreatmentPlan | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const [unlocking, setUnlocking] = useState(false);
@@ -54,13 +58,43 @@ export function Kiosk() {
     );
   }, [consentId]);
 
-  const live = useSocketEvent<{ consentId: string }>("kiosk:open", (e) => {
+  useEffect(() => {
+    if (!planId) return;
+    api<TreatmentPlan>(`/api/treatment-plans/${planId}`).then(
+      (p) => {
+        if (p.status !== "draft") {
+          setError(p.status === "cancelled" ? "แผนนี้ถูกยกเลิกแล้ว" : "แผนนี้เซ็นรับแล้ว");
+          setPlan(null);
+        } else if (p.expired) {
+          setError("ใบเสนอราคานี้หมดอายุแล้ว — แจ้งเจ้าหน้าที่");
+          setPlan(null);
+        } else {
+          setPlan(p);
+          setError(null);
+        }
+      },
+      (e: ApiError) => setError(e.message),
+    );
+  }, [planId]);
+
+  const live = useSocketEvent<{ consentId?: string; planId?: string }>("kiosk:open", (e) => {
     setDone(false);
-    setConsentId(e.consentId);
+    // ส่งเอกสารเดิมซ้ำ → id เท่าเดิม เอกสารที่เปิดอยู่ยังแสดงต่อ · เปลี่ยนชนิดเอกสาร → ล้างอีกชนิด
+    if (e.planId) {
+      setDoc(null);
+      setConsentId(null);
+      setPlanId(e.planId);
+    } else if (e.consentId) {
+      setPlan(null);
+      setPlanId(null);
+      setConsentId(e.consentId);
+    }
   });
 
   const reset = useCallback(() => {
     setDoc(null);
+    setPlan(null);
+    setPlanId(null);
     setConsentId(null);
     setDone(false);
     setError(null);
@@ -71,7 +105,7 @@ export function Kiosk() {
     <div className="flex min-h-dvh flex-col bg-white text-ink-900">
       <header className="flex items-center gap-3 bg-navy-950 px-5 py-3 text-white">
         <Tablet className="size-5 text-navy-200" />
-        <span className="font-semibold">{doc?.clinicName ?? "เอกสารยินยอม"}</span>
+        <span className="font-semibold">{doc?.clinicName ?? plan?.clinic?.name ?? "เอกสารยินยอม"}</span>
         <span className={cn("ml-2 size-2 rounded-full", live ? "bg-teal-500" : "bg-ink-500")} aria-label={live ? "เชื่อมต่อแล้ว" : "ออฟไลน์"} />
         <span className="flex-1" />
         <button onClick={() => setUnlocking(true)} aria-label="ออกจากโหมด Kiosk (เจ้าหน้าที่)" className="rounded-lg p-2 text-navy-200 hover:bg-navy-800">
@@ -88,6 +122,15 @@ export function Kiosk() {
             กลับหน้ารอ
           </Button>
         </Center>
+      ) : plan ? (
+        <PlanSignForm
+          key={plan.id}
+          plan={plan}
+          onSigned={() => {
+            setDone(true);
+            setTimeout(reset, 8000);
+          }}
+        />
       ) : doc ? (
         <SignForm
           key={doc.id}
