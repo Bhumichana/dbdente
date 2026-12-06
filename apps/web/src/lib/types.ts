@@ -37,6 +37,21 @@ export interface Chair {
   updatedAt: string;
 }
 
+/** เวรทันตแพทย์ 1 ช่วง (เวลาท้องถิ่น) */
+export interface Shift {
+  id: string;
+  dentistId: string;
+  dentistName?: string;
+  /** YYYY-MM-DD */
+  date: string;
+  /** HH:mm */
+  start: string;
+  end: string;
+  chairId?: string;
+  chairName?: string;
+  note?: string;
+}
+
 export interface Dentist {
   id: string;
   name: string;

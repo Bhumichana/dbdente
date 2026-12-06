@@ -9,6 +9,7 @@ import { ensureDraft, invoiceForAppointment } from "./billing.js";
 import type { Appointment, AppointmentStatus, Chair, ChairStatus, Patient, Role } from "./domain.js";
 import { notify } from "./realtime.js";
 import { audit, getDb, save } from "./store.js";
+import { offShift } from "./schedule.js";
 
 const TZ = "Asia/Bangkok";
 /** YYYY-MM-DDTHH:mm ตามเวลาไทย */
@@ -282,6 +283,9 @@ export function registerClinicRoutes(app: Express) {
     };
     const c = conflict(a);
     if (c) return bad(res, 409, c);
+    // นอกเวรหมอ → ถามยืนยันก่อน (ส่ง allowOffShift: true มาเพื่อบันทึกต่อ)
+    const off = offShift(a.clinicId, a.dentistId, a.start, a.durationMin);
+    if (off && req.body?.allowOffShift !== true) return bad(res, 409, off, { code: "off_shift" });
     getDb().appointments.push(a);
     await save();
     audit({ ...ctx(req), action: "CREATE_APPOINTMENT", patientId: a.patientId, target: a.id });
@@ -299,6 +303,9 @@ export function registerClinicRoutes(app: Express) {
     const next = { ...a, ...r.ok! };
     const c = conflict(next);
     if (c) return bad(res, 409, c);
+    const moved = next.start !== a.start || next.dentistId !== a.dentistId || next.durationMin !== a.durationMin;
+    const off = moved && offShift(a.clinicId, next.dentistId, next.start, next.durationMin);
+    if (off && req.body?.allowOffShift !== true) return bad(res, 409, off, { code: "off_shift" });
     Object.assign(a, r.ok, { updatedAt: new Date().toISOString() });
     await save();
     audit({ ...ctx(req), action: "UPDATE_APPOINTMENT", patientId: a.patientId, target: a.id });

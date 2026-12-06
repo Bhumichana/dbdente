@@ -294,6 +294,37 @@ export function seedOperations(db: Db, opts: { clinicId: string; today: string; 
     { clinicId, dentistId: "u2", bank: "ไทยพาณิชย์", accountNo: "0000000002", accountName: "ทพญ. ปริยา (เดโม)", promptpay: "0800000002", taxId: "0000000000022", address: "22 ถนนตัวอย่าง กรุงเทพฯ (เดโม)", updatedAt: at(addDays(today, -3), "21:10"), updatedBy: "u2" },
   ];
 
+  // ---------- ตารางเวร (สัปดาห์ก่อน → 4 สัปดาห์ข้างหน้า) ----------
+  // u1 จ.–ศ. 09–18 · u2 จ.–ส. 09–19 · u5 (จัดฟัน) อ./พฤ./ส. 10–18 · วันนี้/พรุ่งนี้ให้ทุกคน 08–20 เพราะนัดเดโมอิงเวลาที่รัน seed
+  const monday = addDays(today, -((new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7));
+  const pattern: { dentistId: string; days: number[]; start: string; end: string; chairId: string }[] = [
+    { dentistId: "u1", days: [1, 2, 3, 4, 5], start: "09:00", end: "18:00", chairId: "ch2" },
+    { dentistId: "u2", days: [1, 2, 3, 4, 5, 6], start: "09:00", end: "19:00", chairId: "ch1" },
+    { dentistId: "u5", days: [2, 4, 6], start: "10:00", end: "18:00", chairId: "ch3" },
+  ];
+  const shiftAt = at(addDays(today, -14), "10:00");
+  db.shifts = [];
+  for (let i = -7; i < 35; i++) {
+    const date = addDays(monday, i);
+    const dow = new Date(`${date}T00:00:00Z`).getUTCDay();
+    const demoDay = date === today || date === addDays(today, 1);
+    for (const p of pattern) {
+      if (!demoDay && !p.days.includes(dow)) continue;
+      db.shifts.push({
+        id: id(`shift:${p.dentistId}:${date}`),
+        clinicId,
+        dentistId: p.dentistId,
+        date,
+        start: demoDay ? "08:00" : p.start,
+        end: demoDay ? "20:00" : p.end,
+        chairId: p.chairId,
+        createdBy: "u1",
+        createdAt: shiftAt,
+        updatedAt: shiftAt,
+      });
+    }
+  }
+
   // ---------- งานแล็บ ----------
   db.labs = [
     { id: "lab1", clinicId, name: "แล็บรุ่งเรืองทันตกรรม", phone: "02-000-1111" },

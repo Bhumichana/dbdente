@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { api } from "./api";
+import { api, ApiError } from "./api";
 import type { Chair, Dentist } from "./types";
 
 /** ทันตแพทย์ + เก้าอี้ของคลินิก (ใช้ในปฏิทิน/คิว/ฟอร์มนัด) */
@@ -40,3 +40,24 @@ export const minutesSince = (iso: string | undefined, now: number) => (iso ? Mat
 
 /** เวลาปัจจุบันแบบไทย YYYY-MM-DDTHH:mm */
 export const nowLocal = () => new Date().toLocaleString("sv-SE", { timeZone: "Asia/Bangkok" }).slice(0, 16).replace(" ", "T");
+
+/** วันจันทร์ของสัปดาห์ที่มีวันนั้น */
+export function weekStart(date: string) {
+  return addDays(date, -((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7));
+}
+/** "HH:mm" → นาที */
+export const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+
+/**
+ * บันทึกนัด (POST/PUT) — ถ้า API ตอบว่านอกเวรหมอ (code off_shift) ถามยืนยันแล้วส่งซ้ำพร้อม allowOffShift
+ * คืน null ถ้าผู้ใช้ยกเลิก
+ */
+export async function saveAppointment<T>(url: string, method: "POST" | "PUT", body: Record<string, unknown>): Promise<T | null> {
+  try {
+    return await api<T>(url, { method, body: JSON.stringify(body) });
+  } catch (e) {
+    if (!(e instanceof ApiError) || e.body.code !== "off_shift") throw e;
+    if (!confirm(`${e.message}\n\nบันทึกนัดนอกเวรต่อไหม?`)) return null;
+    return api<T>(url, { method, body: JSON.stringify({ ...body, allowOffShift: true }) });
+  }
+}

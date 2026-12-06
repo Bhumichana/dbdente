@@ -174,6 +174,7 @@ export interface AuditEntry {
     | "CREATE_PATIENT"
     | "UPDATE_PATIENT"
     | "CREATE_APPOINTMENT"
+    | "SHIFT"
     | "UPDATE_APPOINTMENT"
     | "QUEUE_STATUS"
     | "CHAIR_STATUS"
@@ -265,6 +266,24 @@ export interface Appointment {
   arrivedAt?: string;
   calledAt?: string;
   finishedAt?: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** เวรของทันตแพทย์ 1 ช่วงในวันหนึ่ง (วันเดียวมีได้หลายช่วง เช่น เช้า/เย็น) — เวลาท้องถิ่น */
+export interface DentistShift {
+  id: string;
+  clinicId: string;
+  dentistId: string;
+  /** YYYY-MM-DD */
+  date: string;
+  /** HH:mm */
+  start: string;
+  end: string;
+  /** ห้อง/เก้าอี้ประจำเวร (ถ้ามี) */
+  chairId?: string;
+  note?: string;
   createdBy: string;
   createdAt: string;
   updatedAt: string;
@@ -816,6 +835,7 @@ export interface Db {
   closes: DayClose[];
   consentTemplates: ConsentTemplate[];
   consents: Consent[];
+  shifts: DentistShift[];
   dfRules: DfRule[];
   payeeAccounts: PayeeAccount[];
   dfPayouts: DfPayout[];

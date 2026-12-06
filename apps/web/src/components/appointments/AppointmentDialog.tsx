@@ -11,7 +11,7 @@ import { Alert } from "@/components/ui/feedback";
 import { Field, Input, Select, Textarea } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
-import { hhmm, nowLocal } from "@/lib/clinic";
+import { hhmm, nowLocal, saveAppointment } from "@/lib/clinic";
 import { thaiDate } from "@/lib/format";
 import { APPT_STATUS, type Appointment, type AppointmentStatus, type Chair, type Dentist } from "@/lib/types";
 
@@ -74,18 +74,16 @@ export function AppointmentDialog({
     setBusy(true);
     setError(null);
     try {
-      await api(a ? `/api/appointments/${a.id}` : "/api/appointments", {
-        method: a ? "PUT" : "POST",
-        body: JSON.stringify({
-          patientId: patient.id,
-          dentistId: f.dentistId,
-          chairId: f.chairId || "",
-          start: `${f.date}T${f.time}`,
-          durationMin: f.durationMin,
-          procedure: f.procedure,
-          note: f.note,
-        }),
+      const saved = await saveAppointment(a ? `/api/appointments/${a.id}` : "/api/appointments", a ? "PUT" : "POST", {
+        patientId: patient.id,
+        dentistId: f.dentistId,
+        chairId: f.chairId || "",
+        start: `${f.date}T${f.time}`,
+        durationMin: f.durationMin,
+        procedure: f.procedure,
+        note: f.note,
       });
+      if (!saved) return; // ไม่ยืนยันนัดนอกเวร
       toast(a ? "บันทึกการแก้ไขนัดแล้ว" : `นัด ${patient.fullName} ${thaiDate(f.date)} ${f.time} น.`);
       onDone();
     } catch (err) {
