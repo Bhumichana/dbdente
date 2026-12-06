@@ -291,7 +291,7 @@ export function seedOperations(db: Db, opts: { clinicId: string; today: string; 
   // บัญชีรับค่ามือหมอ (สมมติ) · u5 ยังไม่ใส่บัญชี ไว้ดูหน้าตอนไม่มีบัญชี
   db.payeeAccounts = [
     { clinicId, dentistId: "u1", bank: "กสิกรไทย", accountNo: "0000000001", accountName: "ทพ. ธนา (เดโม)", updatedAt: ruleAt, updatedBy: "u1" },
-    { clinicId, dentistId: "u2", bank: "ไทยพาณิชย์", accountNo: "0000000002", accountName: "ทพญ. ปริยา (เดโม)", promptpay: "0800000002", updatedAt: at(addDays(today, -3), "21:10"), updatedBy: "u2" },
+    { clinicId, dentistId: "u2", bank: "ไทยพาณิชย์", accountNo: "0000000002", accountName: "ทพญ. ปริยา (เดโม)", promptpay: "0800000002", taxId: "0000000000022", address: "22 ถนนตัวอย่าง กรุงเทพฯ (เดโม)", updatedAt: at(addDays(today, -3), "21:10"), updatedBy: "u2" },
   ];
 
   // ---------- งานแล็บ ----------

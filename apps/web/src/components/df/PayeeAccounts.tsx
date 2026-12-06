@@ -26,7 +26,7 @@ export async function copyText(text: string, label: string) {
 }
 
 /** แสดงบัญชีแบบย่อ (มีปุ่มคัดลอกเลข) */
-export function AccountLines({ a, copy }: { a: PayeeDetails; copy?: boolean }) {
+export function AccountLines({ a, copy }: { a: PayeeDetails & { taxId?: string }; copy?: boolean }) {
   return (
     <div className="grid gap-1 text-sm">
       {a.accountNo && (
@@ -40,6 +40,11 @@ export function AccountLines({ a, copy }: { a: PayeeDetails; copy?: boolean }) {
               <Copy />
             </Button>
           )}
+        </p>
+      )}
+      {a.taxId && (
+        <p className="text-xs text-ink-500">
+          เลขผู้เสียภาษี <span className="font-mono">{a.taxId}</span>
         </p>
       )}
       {a.promptpay && (
@@ -64,11 +69,14 @@ function AccountDialog({ account, onSaved }: { account: PayeeAccount; onSaved: (
     accountNo: account.accountNo ?? "",
     accountName: account.accountName ?? account.name,
     promptpay: account.promptpay ?? "",
+    taxId: account.taxId ?? "",
+    address: account.address ?? "",
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const acctBad = f.accountNo !== "" && (!/^\d{10,15}$/.test(f.accountNo) || !f.bank.trim() || f.accountName.trim().length < 2);
   const ppBad = f.promptpay !== "" && !ppValid(f.promptpay);
+  const taxBad = f.taxId !== "" && !/^\d{13}$/.test(f.taxId);
   return (
     <DialogContent title={`บัญชีรับค่ามือหมอ · ${account.name}`} description="ใช้ตอนเจ้าของคลินิกโอนค่ามือหมอ · ใส่บัญชีธนาคาร พร้อมเพย์ หรือทั้งสองอย่าง (เว้นว่างทั้งหมด = ลบ)">
       <form
@@ -81,7 +89,7 @@ function AccountDialog({ account, onSaved }: { account: PayeeAccount; onSaved: (
           try {
             const a = await api<PayeeAccount>(`/api/df/accounts/${account.dentistId}`, {
               method: "PUT",
-              body: JSON.stringify(f.accountNo ? f : { promptpay: f.promptpay }),
+              body: JSON.stringify(f.accountNo ? f : { promptpay: f.promptpay, taxId: f.taxId, address: f.address }),
             });
             toast("บันทึกบัญชีแล้ว");
             onSaved(a);
@@ -113,11 +121,19 @@ function AccountDialog({ account, onSaved }: { account: PayeeAccount; onSaved: (
             <Input {...p} inputMode="numeric" maxLength={15} className="font-mono" value={f.promptpay} aria-invalid={ppBad || undefined} onChange={(e) => setF({ ...f, promptpay: digits(e.target.value) })} />
           )}
         </Field>
+        <fieldset className="grid gap-4 rounded-lg border border-ink-200 p-3">
+          <legend className="px-1 text-sm font-medium text-ink-700">สำหรับหนังสือรับรองการหักภาษี ณ ที่จ่าย (50 ทวิ)</legend>
+          <Field label="เลขประจำตัวผู้เสียภาษี" hint="เลขบัตรประชาชน 13 หลัก (หรือเลขนิติบุคคลถ้ารับในนามบริษัท)">
+            {(p) => <Input {...p} inputMode="numeric" maxLength={13} className="font-mono" value={f.taxId} aria-invalid={taxBad || undefined} onChange={(e) => setF({ ...f, taxId: digits(e.target.value) })} />}
+          </Field>
+          <Field label="ที่อยู่">{(p) => <Input {...p} value={f.address} maxLength={300} onChange={(e) => setF({ ...f, address: e.target.value })} />}</Field>
+        </fieldset>
+        {taxBad && <p className="text-sm text-danger">เลขประจำตัวผู้เสียภาษีต้องเป็นตัวเลข 13 หลัก</p>}
         {acctBad && <p className="text-sm text-danger">ใส่ธนาคาร เลขบัญชี 10–15 หลัก และชื่อบัญชีให้ครบ</p>}
         {ppBad && <p className="text-sm text-danger">พร้อมเพย์ต้องเป็นเบอร์มือถือ 10 หลัก เลขบัตรประชาชน 13 หลัก หรือ e-Wallet 15 หลัก</p>}
         {error && <Alert>{error}</Alert>}
         <div className="flex justify-end">
-          <Button type="submit" disabled={busy || acctBad || ppBad}>
+          <Button type="submit" disabled={busy || acctBad || ppBad || taxBad}>
             {busy ? "กำลังบันทึก…" : "บันทึก"}
           </Button>
         </div>
@@ -191,6 +207,7 @@ export function MyAccountCard({ dentistId }: { dentistId: string }) {
       <div className="grid min-w-0 flex-1 gap-1">
         <p className="text-sm font-medium text-ink-900">บัญชีรับค่ามือหมอของฉัน</p>
         {has ? <AccountLines a={a} /> : <p className="text-sm text-warning">ยังไม่ได้ใส่บัญชี — ใส่ไว้เพื่อให้คลินิกโอนค่ามือหมอได้สะดวก</p>}
+        {!a.taxId && <p className="text-xs text-warning">ยังไม่มีเลขประจำตัวผู้เสียภาษี — ใช้ออกหนังสือรับรองการหักภาษี ณ ที่จ่าย (50 ทวิ)</p>}
       </div>
       <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
         <Pencil />

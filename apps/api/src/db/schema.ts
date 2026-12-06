@@ -60,6 +60,7 @@ export const clinics = pgTable("clinics", {
   address: text("address"),
   vatRegistered: boolean("vat_registered"),
   branchNo: text("branch_no"),
+  whtCertLast: text("wht_cert_last"),
   edcTerminals: jsonb("edc_terminals").$type<D.EdcTerminal[]>(),
   taxId: text("tax_id"),
   phone: text("phone"),
@@ -335,6 +336,8 @@ export const dfRules = pgTable("df_rules", {
   defaultPercent: doublePrecision("default_percent").notNull(),
   byCategory: jsonb("by_category").$type<Record<string, number>>().notNull(),
   dailyMinimum: money("daily_minimum").notNull(),
+  whtRate: integer("wht_rate"),
+  whtForm: text("wht_form").$type<D.WhtForm>(),
   updatedAt: isoTs("updated_at").notNull(),
   updatedBy: text("updated_by").notNull(),
 }, (t) => [primaryKey({ columns: [t.clinicId, t.dentistId] })]);
@@ -347,6 +350,8 @@ export const payeeAccounts = pgTable("payee_accounts", {
   accountNo: text("account_no"),
   accountName: text("account_name"),
   promptpay: text("promptpay"),
+  taxId: text("tax_id"),
+  address: text("address"),
   updatedAt: isoTs("updated_at").notNull(),
   updatedBy: text("updated_by").notNull(),
 }, (t) => [primaryKey({ columns: [t.clinicId, t.dentistId] })]);
@@ -376,6 +381,8 @@ export const dfPayouts = pgTable("df_payouts", {
   payMethod: text("pay_method").$type<D.DfPayout["payMethod"]>(),
   payRef: text("pay_ref"),
   paidTo: jsonb("paid_to").$type<D.PayeeDetails>(),
+  wht: jsonb("wht").$type<D.DfPayout["wht"]>(),
+  whtCert: jsonb("wht_cert").$type<D.DfPayout["whtCert"]>(),
   note: text("note"),
 }, (t) => [uniqueIndex().on(t.clinicId, t.dentistId, t.month)]);
 

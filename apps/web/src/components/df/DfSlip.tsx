@@ -9,7 +9,7 @@ import { Alert, Skeleton } from "@/components/ui/feedback";
 import { api, ApiError } from "@/lib/api";
 import { thaiDate } from "@/lib/format";
 import { baht } from "@/lib/money";
-import { DF_PAY_METHOD, formatAccountNo, formatPromptPay, type DfPayout } from "@/lib/types";
+import { DF_PAY_METHOD, formatAccountNo, formatPromptPay, type DfPayout, WHT_FORM } from "@/lib/types";
 
 /** ใบสรุปค่ามือหมอรายเดือน (รอบที่ปิดแล้ว) — พิมพ์ให้ทันตแพทย์เซ็นรับ */
 export function DfSlip() {
@@ -35,6 +35,11 @@ export function DfSlip() {
           ค่ามือหมอ
         </Link>
         <span className="flex-1" />
+        {p.status === "paid" && p.whtCert && (
+          <Link href={`/df/payouts/${p.id}/wht`} className={buttonClass("secondary")}>
+            หนังสือรับรอง 50 ทวิ
+          </Link>
+        )}
         <Button onClick={() => window.print()}>
           <Printer />
           พิมพ์ / บันทึก PDF
@@ -117,8 +122,23 @@ export function DfSlip() {
           <dd className="text-right font-mono">{baht(p.df)}</dd>
           <dt className="text-ink-600">ประกันขั้นต่ำ (จ่ายเพิ่ม)</dt>
           <dd className="text-right font-mono">{baht(p.topUp)}</dd>
-          <dt className="font-semibold">รวมจ่าย</dt>
-          <dd className="text-right font-mono text-base font-semibold">฿{baht(p.total)}</dd>
+          {p.wht?.amount ? (
+            <>
+              <dt className="font-medium">รวมค่ามือหมอ</dt>
+              <dd className="text-right font-mono">{baht(p.total)}</dd>
+              <dt className="text-ink-600">
+                หักภาษี ณ ที่จ่าย {p.wht.rate / 100}% ({WHT_FORM[p.wht.form]})
+              </dt>
+              <dd className="text-right font-mono">−{baht(p.wht.amount)}</dd>
+              <dt className="font-semibold">จ่ายสุทธิ</dt>
+              <dd className="text-right font-mono text-base font-semibold">฿{baht(p.total - p.wht.amount)}</dd>
+            </>
+          ) : (
+            <>
+              <dt className="font-semibold">รวมจ่าย</dt>
+              <dd className="text-right font-mono text-base font-semibold">฿{baht(p.total)}</dd>
+            </>
+          )}
         </dl>
 
         <section className="mt-6 border-t border-ink-200 pt-4 text-ink-700">

@@ -14,6 +14,8 @@ export interface Clinic {
   vatRegistered?: boolean;
   /** เลขสาขา 5 หลัก (ไม่มีค่า = สำนักงานใหญ่) */
   branchNo?: string;
+  /** เลข 50 ทวิ ล่าสุดที่ออก (กันเลขซ้ำแม้รอบถูกลบ) */
+  whtCertLast?: string;
   /** เครื่องรูดบัตร (EDC) ของคลินิก — ใช้บันทึกว่ารูดเครื่องไหน + คิดค่าธรรมเนียม + กระทบยอดตอนปิดยอด */
   edcTerminals?: EdcTerminal[];
   /** SHA-256 ของ PIN ออกจากโหมด Kiosk (แท็บเล็ตเซ็นเอกสาร) */
@@ -493,6 +495,10 @@ export interface DfRule {
   byCategory: Record<string, number>;
   /** ประกันรายได้ขั้นต่ำต่อวันที่เข้าเวร (สตางค์) 0 = ไม่มี */
   dailyMinimum: number;
+  /** ภาษีหัก ณ ที่จ่าย หน่วย 0.01% (300 = 3%) · ไม่มีค่า = ค่าเริ่มต้น (ทันตแพทย์ 3% · เจ้าของ 0%) */
+  whtRate?: number;
+  /** แบบยื่น: ภ.ง.ด.3 (บุคคลธรรมดา) / ภ.ง.ด.53 (นิติบุคคล) */
+  whtForm?: WhtForm;
   updatedAt: string;
   updatedBy: string;
 }
@@ -507,10 +513,21 @@ export interface PayeeAccount {
   accountName?: string;
   /** พร้อมเพย์: เบอร์มือถือ 10 หลัก / เลขบัตรประชาชน 13 หลัก / e-Wallet 15 หลัก */
   promptpay?: string;
+  /** สำหรับหนังสือรับรองการหักภาษี (50 ทวิ) */
+  taxId?: string;
+  address?: string;
   updatedAt: string;
   updatedBy: string;
 }
 export type PayeeDetails = Pick<PayeeAccount, "bank" | "accountNo" | "accountName" | "promptpay">;
+
+export type WhtForm = "pnd3" | "pnd53";
+/** ผู้จ่าย/ผู้ถูกหักภาษีบนหนังสือรับรอง 50 ทวิ */
+export interface WhtParty {
+  name: string;
+  taxId?: string;
+  address?: string;
+}
 
 /** รายการในรอบ DF ที่ปิดแล้ว (เก็บตัวเลข ณ ตอนปิด) */
 export interface DfPayoutLine {
@@ -559,6 +576,10 @@ export interface DfPayout {
   payRef?: string;
   /** บัญชีที่โอนเข้า ณ วันบันทึกจ่าย (แก้บัญชีทีหลังไม่กระทบ) */
   paidTo?: PayeeDetails;
+  /** ภาษีหัก ณ ที่จ่าย (คิดตอนปิดรอบ) · ยอดโอนสุทธิ = total − amount */
+  wht?: { rate: number; form: WhtForm; amount: number };
+  /** หนังสือรับรองการหักภาษี ณ ที่จ่าย (ออกตอนบันทึกจ่าย) · ยกเลิกบันทึกจ่ายแล้วจ่ายใหม่ใช้เลขเดิม */
+  whtCert?: { no: string; payer: WhtParty; payee: WhtParty };
   note?: string;
 }
 

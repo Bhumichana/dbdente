@@ -511,6 +511,29 @@ export interface DfRule {
   byCategory: Record<string, number>;
   dailyMinimum: number;
   updatedAt: string;
+  role?: Role;
+  /** ภาษีหัก ณ ที่จ่าย (%) ที่ใช้จริง (รวมค่าเริ่มต้น) */
+  whtPercent?: number;
+  whtForm?: WhtForm;
+}
+export type WhtForm = "pnd3" | "pnd53";
+export const WHT_FORM: Record<WhtForm, string> = { pnd3: "ภ.ง.ด.3", pnd53: "ภ.ง.ด.53" };
+export interface DfWht {
+  /** หน่วย 0.01% */
+  rate: number;
+  form: WhtForm;
+  amount: number;
+}
+export interface WhtParty {
+  name: string;
+  taxId?: string;
+  address?: string;
+}
+export interface WhtReport {
+  month: string;
+  payer: WhtParty;
+  rows: { payoutId: string; certNo: string; form: WhtForm; month: string; paidAt: string; payee: WhtParty; income: number; rate: number; tax: number }[];
+  totals: Record<WhtForm, { count: number; income: number; tax: number }>;
 }
 export interface DfLine {
   date: string;
@@ -537,6 +560,9 @@ export interface DfSummary {
   df: number;
   topUp: number;
   total: number;
+  /** ภาษีหัก ณ ที่จ่าย · net = ยอดโอนสุทธิ */
+  wht?: DfWht;
+  net?: number;
   days: { date: string; revenue: number; df: number; topUp: number }[];
   lines?: DfLine[];
   /** null = ยังไม่ปิดรอบ (ตัวเลขคำนวณสด) */
@@ -579,6 +605,7 @@ export interface DfPayout extends Omit<DfSummary, "payout"> {
   note?: string;
   /** บัญชีที่โอนเข้า ณ วันบันทึกจ่าย */
   paidTo?: PayeeDetails;
+  whtCert?: { no: string; payer: WhtParty; payee: WhtParty };
   clinic?: { name: string; address?: string; taxId?: string; phone?: string };
   /** บัญชีปัจจุบันของทันตแพทย์ */
   account?: PayeeDetails;
@@ -596,6 +623,8 @@ export interface PayeeDetails {
 }
 export interface PayeeAccount extends PayeeDetails {
   dentistId: string;
+  taxId?: string;
+  address?: string;
   name: string;
   updatedAt?: string;
   updatedByName?: string;

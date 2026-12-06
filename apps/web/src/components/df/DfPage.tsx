@@ -1,6 +1,6 @@
 "use client";
 
-import { Banknote, Download, Landmark, Lock, LockOpen, Printer, Settings2, Undo2 } from "lucide-react";
+import { Banknote, Download, FileText, Landmark, Lock, LockOpen, Printer, Settings2, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { MoneyInput } from "@/components/billing/inputs";
@@ -16,7 +16,7 @@ import { cn } from "@/lib/cn";
 import { thaiDate, todayTH } from "@/lib/format";
 import { baht } from "@/lib/money";
 import { useRole } from "@/lib/session";
-import { DF_PAY_METHOD, type DfPayMethod, type DfPayoutMeta, type DfPeriod, type DfRule, type DfSummary, type PayeeAccount } from "@/lib/types";
+import { DF_PAY_METHOD, type DfPayMethod, type DfPayoutMeta, type DfPeriod, type DfRule, type DfSummary, type DfWht, type PayeeAccount, WHT_FORM, type WhtForm } from "@/lib/types";
 import { AccountLines, AccountsDialog, MyAccountCard } from "./PayeeAccounts";
 
 const monthLabel = (m: string) => thaiDate(`${m}-01`, { month: "long", year: "numeric" });
@@ -97,6 +97,12 @@ export function DfPage() {
           คิดจากใบเสร็จที่ชำระแล้วใน{monthLabel(month)} · ฐาน = ยอดสุทธิ − ค่าวัสดุ − ค่าแล็บที่ผูกกับรายการ
         </p>
         {owner && (
+          <Link href="/df/wht" className={buttonClass("secondary")}>
+            <FileText />
+            ภาษีหัก ณ ที่จ่าย
+          </Link>
+        )}
+        {owner && (
           <Button variant="secondary" onClick={() => setAccountsOpen(true)}>
             <Landmark />
             บัญชีรับเงิน
@@ -121,7 +127,7 @@ export function DfPage() {
 
       {owner && list && (
         <div className="overflow-x-auto rounded-xl border border-ink-200 bg-white">
-          <table className="w-full min-w-[760px] text-sm">
+          <table className="w-full min-w-[900px] text-sm">
             <thead className="bg-navy-50 text-left text-xs text-ink-500">
               <tr>
                 <th className="px-4 py-2.5 font-medium">ทันตแพทย์</th>
@@ -130,7 +136,9 @@ export function DfPage() {
                 <th className="px-4 py-2.5 text-right font-medium">ค่าแล็บ</th>
                 <th className="px-4 py-2.5 text-right font-medium">DF ตาม %</th>
                 <th className="px-4 py-2.5 text-right font-medium">ประกันขั้นต่ำ (จ่ายเพิ่ม)</th>
-                <th className="px-4 py-2.5 text-right font-medium">รวมจ่าย</th>
+                <th className="px-4 py-2.5 text-right font-medium">รวม DF</th>
+                <th className="px-4 py-2.5 text-right font-medium">หัก ณ ที่จ่าย</th>
+                <th className="px-4 py-2.5 text-right font-medium">โอนสุทธิ</th>
                 <th className="px-4 py-2.5 font-medium">สถานะ</th>
               </tr>
             </thead>
@@ -150,7 +158,9 @@ export function DfPage() {
                   <td className="px-4 py-2.5 text-right font-mono text-ink-500">{baht(d.labCost)}</td>
                   <td className="px-4 py-2.5 text-right font-mono">{baht(d.df)}</td>
                   <td className="px-4 py-2.5 text-right font-mono">{d.topUp ? baht(d.topUp) : "—"}</td>
-                  <td className="px-4 py-2.5 text-right font-mono font-semibold text-navy-900">{baht(d.total)}</td>
+                  <td className="px-4 py-2.5 text-right font-mono">{baht(d.total)}</td>
+                  <td className="px-4 py-2.5 text-right font-mono text-ink-500">{d.wht?.amount ? baht(d.wht.amount) : "—"}</td>
+                  <td className="px-4 py-2.5 text-right font-mono font-semibold text-navy-900">{baht(d.net ?? d.total)}</td>
                   <td className="px-4 py-2.5">
                     <PayoutBadge payout={d.payout} />
                   </td>
@@ -165,7 +175,9 @@ export function DfPage() {
                 <td className="px-4 py-2.5 text-right font-mono text-ink-500">{baht(sum("labCost"))}</td>
                 <td className="px-4 py-2.5 text-right font-mono">{baht(sum("df"))}</td>
                 <td className="px-4 py-2.5 text-right font-mono">{baht(sum("topUp"))}</td>
-                <td className="px-4 py-2.5 text-right font-mono font-semibold text-navy-900">{baht(sum("total"))}</td>
+                <td className="px-4 py-2.5 text-right font-mono">{baht(sum("total"))}</td>
+                <td className="px-4 py-2.5 text-right font-mono text-ink-500">{baht(list.reduce((t, d) => t + (d.wht?.amount ?? 0), 0))}</td>
+                <td className="px-4 py-2.5 text-right font-mono font-semibold text-navy-900">{baht(list.reduce((t, d) => t + (d.net ?? d.total), 0))}</td>
                 <td />
               </tr>
             </tfoot>
@@ -217,8 +229,8 @@ function DfDetail({ d, self, onChanged }: { d: DfSummary; self: boolean; onChang
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Stat label="รายได้จากเคสของฉัน" value={baht(d.revenue)} />
           <Stat label="หักค่าวัสดุ + ค่าแล็บ" value={baht(d.materialCost + d.labCost)} muted />
-          <Stat label="ประกันขั้นต่ำ (จ่ายเพิ่ม)" value={baht(d.topUp)} muted />
-          <Stat label="DF รวมเดือนนี้" value={baht(d.total)} strong />
+          <Stat label="DF รวมเดือนนี้" value={baht(d.total)} />
+          <Stat label={d.wht?.amount ? `รับสุทธิ (หักภาษี ${d.wht.rate / 100}% ฿${baht(d.wht.amount)})` : "รับสุทธิ"} value={baht(d.net ?? d.total)} strong />
         </div>
       )}
       <p className="text-sm text-ink-600">
@@ -233,6 +245,12 @@ function DfDetail({ d, self, onChanged }: { d: DfSummary; self: boolean; onChang
           <>
             {" "}
             · ประกันขั้นต่ำวันละ <b className="font-mono">{baht(d.rule.dailyMinimum)}</b>
+          </>
+        )}
+        {d.wht && d.wht.rate > 0 && (
+          <>
+            {" "}
+            · หักภาษี ณ ที่จ่าย <b className="font-mono">{d.wht.rate / 100}%</b> ({WHT_FORM[d.wht.form]})
           </>
         )}
       </p>
@@ -335,7 +353,7 @@ function RulesDialog({ month, onSaved }: { month: string; onSaved: () => void })
   }, []);
   if (!data || !draft) return <DialogContent title="ตั้งกฎ DF">{<Skeleton className="m-5 h-40" />}</DialogContent>;
   const saved = data.rules.find((r) => r.dentistId === dentistId)!;
-  const body = { defaultPercent: draft.defaultPercent, byCategory: draft.byCategory, dailyMinimum: draft.dailyMinimum };
+  const body = { defaultPercent: draft.defaultPercent, byCategory: draft.byCategory, dailyMinimum: draft.dailyMinimum, whtPercent: draft.whtPercent, whtForm: draft.whtForm };
 
   async function run(save: boolean) {
     setBusy(true);
@@ -408,6 +426,31 @@ function RulesDialog({ month, onSaved }: { month: string; onSaved: () => void })
               />
             )}
           </Field>
+        </div>
+        <div className="grid gap-4 rounded-lg border border-ink-200 p-3 sm:grid-cols-2">
+          <Field label="ภาษีหัก ณ ที่จ่าย (%)" hint={draft.role === "owner" ? "เจ้าของคลินิก: ปกติไม่หัก (0%)" : "ค่าวิชาชีพอิสระ ปกติ 3% · 0 = ไม่หัก"}>
+            {(p) => (
+              <Input
+                {...p}
+                type="number"
+                min={0}
+                max={15}
+                step={0.5}
+                value={draft.whtPercent ?? 0}
+                onChange={(e) => setDraft({ ...draft, whtPercent: Number(e.target.value) })}
+                className="font-mono"
+              />
+            )}
+          </Field>
+          <Field label="แบบยื่น" hint="ทันตแพทย์รับในนามบริษัท → ภ.ง.ด.53">
+            {(p) => (
+              <Select {...p} value={draft.whtForm ?? "pnd3"} onChange={(e) => setDraft({ ...draft, whtForm: e.target.value as WhtForm })}>
+                <option value="pnd3">ภ.ง.ด.3 (บุคคลธรรมดา)</option>
+                <option value="pnd53">ภ.ง.ด.53 (นิติบุคคล)</option>
+              </Select>
+            )}
+          </Field>
+          <p className="text-xs text-ink-500 sm:col-span-2">คิดตอนปิดรอบ (รอบที่ปิดแล้วไม่เปลี่ยน) · ควรให้นักบัญชียืนยันอัตราและประเภทเงินได้</p>
         </div>
         <div className="grid gap-2 sm:grid-cols-2">
           {data.categories.map((c) => (
@@ -558,13 +601,15 @@ function PayoutPanel({ d, owner, onChanged }: { d: DfSummary; owner: boolean; on
       <p className="min-w-0 flex-1 text-ink-800">
         {p.status === "paid" ? (
           <>
-            จ่ายแล้ว <b className="font-mono">฿{baht(d.total)}</b> เมื่อ {thaiDate(p.paidAt!)} · {DF_PAY_METHOD[p.payMethod!]}
+            จ่ายแล้ว <b className="font-mono">฿{baht(d.net ?? d.total)}</b>
+            {d.wht?.amount ? ` (DF ${baht(d.total)} หักภาษี ${baht(d.wht.amount)})` : ""} เมื่อ {thaiDate(p.paidAt!)} · {DF_PAY_METHOD[p.payMethod!]}
             {p.payRef ? ` (${p.payRef})` : ""}
             {p.paidByName ? ` · บันทึกโดย ${p.paidByName}` : ""}
           </>
         ) : (
           <>
-            ปิดรอบแล้ว รอจ่าย <b className="font-mono">฿{baht(d.total)}</b> · ปิดเมื่อ {thaiDate(p.closedAt.slice(0, 10))}
+            ปิดรอบแล้ว รอจ่าย <b className="font-mono">฿{baht(d.net ?? d.total)}</b>
+            {d.wht?.amount ? ` (DF ${baht(d.total)} หักภาษี ${baht(d.wht.amount)})` : ""} · ปิดเมื่อ {thaiDate(p.closedAt.slice(0, 10))}
             {p.closedByName ? ` โดย ${p.closedByName}` : ""}
           </>
         )}
@@ -573,6 +618,12 @@ function PayoutPanel({ d, owner, onChanged }: { d: DfSummary; owner: boolean; on
         <Printer />
         ใบสรุปค่ามือหมอ
       </Link>
+      {p.status === "paid" && !!d.wht?.amount && (
+        <Link href={`/df/payouts/${p.id}/wht`} className={buttonClass("secondary", "sm")}>
+          <FileText />
+          50 ทวิ
+        </Link>
+      )}
       {owner && p.status === "closed" && (
         <>
           <Button size="sm" variant="ghost" disabled={busy} onClick={() => act("reopen", "เปิดรอบใหม่แล้ว — ตัวเลขกลับไปคำนวณสด")}>
@@ -597,7 +648,9 @@ function PayoutPanel({ d, owner, onChanged }: { d: DfSummary; owner: boolean; on
             id={p.id}
             dentistId={d.dentistId}
             name={d.name}
-            total={d.total}
+            total={d.net ?? d.total}
+            wht={d.wht}
+            gross={d.total}
             onDone={() => {
               setPayOpen(false);
               onChanged();
@@ -609,7 +662,8 @@ function PayoutPanel({ d, owner, onChanged }: { d: DfSummary; owner: boolean; on
   );
 }
 
-function PayDialog({ id, dentistId, name, total, onDone }: { id: string; dentistId: string; name?: string; total: number; onDone: () => void }) {
+/** total = ยอดโอนสุทธิ (หลังหักภาษี ณ ที่จ่าย) */
+function PayDialog({ id, dentistId, name, total, gross, wht, onDone }: { id: string; dentistId: string; name?: string; total: number; gross: number; wht?: DfWht; onDone: () => void }) {
   const [form, setForm] = useState<{ paidAt: string; method: DfPayMethod; ref: string; note: string }>({ paidAt: todayTH(), method: "transfer", ref: "", note: "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -625,7 +679,15 @@ function PayDialog({ id, dentistId, name, total, onDone }: { id: string; dentist
     }, () => undefined);
   }, [dentistId, id, total]);
   return (
-    <DialogContent title="บันทึกจ่ายค่ามือหมอ" description={`${name ?? ""} · ฿${baht(total)}`}>
+    <DialogContent
+      title="บันทึกจ่ายค่ามือหมอ"
+      description={`${name ?? ""} · จ่ายสุทธิ ฿${baht(total)}${wht?.amount ? ` (DF ${baht(gross)} − ภาษีหัก ณ ที่จ่าย ${wht.rate / 100}% ${baht(wht.amount)})` : ""}`}
+    >
+      {!!wht?.amount && account && !account.taxId && (
+        <Alert tone="warning" className="mx-5 mt-4">
+          ทันตแพทย์ยังไม่มีเลขประจำตัวผู้เสียภาษีในระบบ — หนังสือรับรอง 50 ทวิ และ {WHT_FORM[wht.form]} ต้องใช้ (ใส่ได้ที่ “บัญชีรับเงิน” ก่อนบันทึกจ่าย)
+        </Alert>
+      )}
       {form.method === "transfer" && account && (
         <div className="grid gap-3 border-b border-ink-100 px-5 pt-4 pb-4">
           {account.accountNo || account.promptpay ? (

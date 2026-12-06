@@ -11,7 +11,7 @@
 import type { Express, Response } from "express";
 import { requireRole, type AuthedRequest } from "./auth.js";
 import crypto from "node:crypto";
-import type { DfPayout, DfRule, PayeeAccount, PayeeDetails } from "./domain.js";
+import type { DfPayout, DfRule, PayeeAccount, PayeeDetails, WhtForm } from "./domain.js";
 import { promptPayKind, promptPayPayload, promptPaySvg } from "./promptpay.js";
 import { audit, getDb, save } from "./store.js";
 
@@ -82,6 +82,18 @@ export const defaultRule = (clinicId: string, dentistId: string): DfRule => ({
 export const ruleOf = (clinicId: string, dentistId: string) =>
   getDb().dfRules.find((r) => r.clinicId === clinicId && r.dentistId === dentistId) ?? defaultRule(clinicId, dentistId);
 
+/**
+ * ภาษีหัก ณ ที่จ่ายของค่ามือหมอ: ค่าวิชาชีพอิสระ 40(6) หัก 3% (ภ.ง.ด.3) — หมอรับเป็นบริษัท ใช้ ภ.ง.ด.53
+ * เจ้าของคลินิกไม่หัก (จ่ายตัวเอง) · ตั้งต่อคนในกฎ DF
+ */
+export function whtRuleOf(clinicId: string, dentistId: string): { rate: number; form: WhtForm } {
+  const r = ruleOf(clinicId, dentistId);
+  const role = getDb().users.find((u) => u.id === dentistId)?.role;
+  return { rate: r.whtRate ?? (role === "owner" ? 0 : 300), form: r.whtForm ?? "pnd3" };
+}
+export const whtAmount = (total: number, rate: number) => Math.round((total * rate) / 10000);
+export const WHT_FORM: Record<WhtForm, string> = { pnd3: "ภ.ง.ด.3", pnd53: "ภ.ง.ด.53" };
+
 const monthRange = (month: string) => {
   const [y, m] = month.split("-").map(Number);
   const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
@@ -133,7 +145,7 @@ export function computeDf(clinicId: string, month: string, dentistId: string, ru
 const dentistsOf = (clinicId: string) => getDb().users.filter((u) => u.clinicId === clinicId && (u.role === "dentist" || u.role === "owner"));
 const categories = (clinicId: string) => [...new Set(getDb().procedures.filter((p) => p.clinicId === clinicId).map((p) => p.category))];
 
-function parseRule(body: Record<string, unknown>, clinicId: string): { ok: Pick<DfRule, "defaultPercent" | "byCategory" | "dailyMinimum"> } | { error: string } {
+function parseRule(body: Record<string, unknown>, clinicId: string): { ok: Pick<DfRule, "defaultPercent" | "byCategory" | "dailyMinimum" | "whtRate" | "whtForm"> } | { error: string } {
   const pct = (v: unknown) => {
     const n = Number(v);
     return Number.isFinite(n) && n >= 0 && n <= 100 ? Math.round(n * 10) / 10 : null;
@@ -150,7 +162,15 @@ function parseRule(body: Record<string, unknown>, clinicId: string): { ok: Pick<
   }
   const dailyMinimum = Number(body.dailyMinimum ?? 0);
   if (!Number.isInteger(dailyMinimum) || dailyMinimum < 0 || dailyMinimum > 10_000_000) return { error: "ประกันขั้นต่ำไม่ถูกต้อง" };
-  return { ok: { defaultPercent, byCategory, dailyMinimum } };
+  // ภาษีหัก ณ ที่จ่าย (%) · ไม่ส่งมา = ใช้ค่าเริ่มต้นตามบทบาท
+  let whtRate: number | undefined;
+  if (body.whtPercent !== undefined && body.whtPercent !== null && body.whtPercent !== "") {
+    const n = Number(body.whtPercent);
+    if (!Number.isFinite(n) || n < 0 || n > 15) return { error: "ภาษีหัก ณ ที่จ่ายต้องอยู่ระหว่าง 0–15%" };
+    whtRate = Math.round(n * 100);
+  }
+  const whtForm = body.whtForm === "pnd53" ? "pnd53" : body.whtForm === "pnd3" ? "pnd3" : undefined;
+  return { ok: { defaultPercent, byCategory, dailyMinimum, whtRate, whtForm } };
 }
 
 const userName = (id?: string) => (id ? getDb().users.find((u) => u.id === id)?.name : undefined);
@@ -171,9 +191,14 @@ export function summaryOf(clinicId: string, month: string, dentistId: string) {
   const p = payoutOf(clinicId, month, dentistId);
   if (p) {
     const { rule, revenue, materialCost, labCost, df, topUp, total, days, lines } = p;
-    return { dentistId, name: userName(dentistId), rule, revenue, materialCost, labCost, df, topUp, total, days, lines, payout: payoutMeta(p) };
+    // รอบที่ปิดก่อนมีระบบภาษี: ไม่มี wht = ไม่หัก
+    const wht = p.wht ?? { rate: 0, form: "pnd3" as WhtForm, amount: 0 };
+    return { dentistId, name: userName(dentistId), rule, revenue, materialCost, labCost, df, topUp, total, wht, net: total - wht.amount, days, lines, payout: payoutMeta(p) };
   }
-  return { ...computeDf(clinicId, month, dentistId), payout: null };
+  const r = computeDf(clinicId, month, dentistId);
+  const w = whtRuleOf(clinicId, dentistId);
+  const wht = { ...w, amount: whtAmount(r.total, w.rate) };
+  return { ...r, wht, net: r.total - wht.amount, payout: null };
 }
 
 /** ปิดรอบได้หรือยัง: จบเดือนแล้ว + ใบเสร็จทุกใบของเดือนนั้นปิดยอดประจำวันแล้ว */
@@ -210,19 +235,21 @@ export function periodState(clinicId: string, month: string) {
 
 // ---------- บัญชีรับค่ามือหมอ ----------
 const accountOf = (clinicId: string, dentistId: string) => getDb().payeeAccounts.find((a) => a.clinicId === clinicId && a.dentistId === dentistId);
+const taxOf = (a?: PayeeAccount) => ({ ...(a?.taxId ? { taxId: a.taxId } : {}), ...(a?.address ? { address: a.address } : {}) });
 const detailsOf = (a?: PayeeAccount): PayeeDetails | undefined =>
   a && { ...(a.bank ? { bank: a.bank } : {}), ...(a.accountNo ? { accountNo: a.accountNo } : {}), ...(a.accountName ? { accountName: a.accountName } : {}), ...(a.promptpay ? { promptpay: a.promptpay } : {}) };
 const accountView = (a: PayeeAccount | undefined, d: { id: string; name: string }) => ({
   dentistId: d.id,
   name: d.name,
   ...detailsOf(a),
+  ...taxOf(a),
   updatedAt: a?.updatedAt,
   updatedByName: a ? userName(a.updatedBy) : undefined,
   /** หมอแก้บัญชีเอง (เจ้าของควรตรวจกับหมอก่อนโอนครั้งแรกหลังแก้) */
   selfEdited: a ? a.updatedBy === d.id : undefined,
 });
 
-function parseAccount(b: Record<string, unknown>): { ok: PayeeDetails } | { error: string } {
+function parseAccount(b: Record<string, unknown>): { ok: PayeeDetails & { taxId?: string; address?: string } } | { error: string } {
   const clean = (v: unknown, max: number) => String(v ?? "").trim().replace(/\s+/g, " ").slice(0, max);
   const bank = clean(b.bank, 60);
   const accountName = clean(b.accountName, 120);
@@ -231,7 +258,28 @@ function parseAccount(b: Record<string, unknown>): { ok: PayeeDetails } | { erro
   if (accountNo && !/^\d{10,15}$/.test(accountNo)) return { error: "เลขบัญชีต้องเป็นตัวเลข 10–15 หลัก" };
   if (accountNo && (!bank || accountName.length < 2)) return { error: "ใส่ธนาคารและชื่อบัญชีให้ครบ" };
   if (promptpay && !promptPayKind(promptpay)) return { error: "พร้อมเพย์ต้องเป็นเบอร์มือถือ 10 หลัก เลขบัตรประชาชน 13 หลัก หรือ e-Wallet 15 หลัก" };
-  return { ok: { ...(accountNo ? { bank, accountNo, accountName } : {}), ...(promptpay ? { promptpay } : {}) } };
+  const taxId = String(b.taxId ?? "").replace(/[\s-]/g, "");
+  if (taxId && !/^\d{13}$/.test(taxId)) return { error: "เลขประจำตัวผู้เสียภาษีต้องเป็นตัวเลข 13 หลัก" };
+  const address = clean(b.address, 300);
+  return {
+    ok: {
+      ...(accountNo ? { bank, accountNo, accountName } : {}),
+      ...(promptpay ? { promptpay } : {}),
+      ...(taxId ? { taxId } : {}),
+      ...(address ? { address } : {}),
+    },
+  };
+}
+
+/** เลขที่ 50 ทวิ: {ปี พ.ศ.}-{ลำดับ 4 หลัก} เรียงต่อเนื่องทั้งปี · เก็บเลขล่าสุดไว้ที่คลินิก (รอบที่ถูกลบไม่ทำให้เลขซ้ำ) */
+function nextWhtCertNo(clinic: { id: string; whtCertLast?: string }, paidAt: string) {
+  const prefix = `${Number(paidAt.slice(0, 4)) + 543}-`;
+  const seq = (no?: string) => (no?.startsWith(prefix) ? Number(no.slice(prefix.length)) || 0 : 0);
+  // จ่ายย้อนปีก่อนได้: ดูทั้งเลขล่าสุดของคลินิกและเลขที่ออกไปแล้วในปีนั้น
+  const last = Math.max(seq(clinic.whtCertLast), ...getDb().dfPayouts.filter((x) => x.clinicId === clinic.id).map((x) => seq(x.whtCert?.no)));
+  const no = `${prefix}${String(last + 1).padStart(4, "0")}`;
+  if (!clinic.whtCertLast || no.localeCompare(clinic.whtCertLast) > 0) clinic.whtCertLast = no;
+  return no;
 }
 
 const validMonth = (m: unknown): m is string => typeof m === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(m);
@@ -239,7 +287,13 @@ const validMonth = (m: unknown): m is string => typeof m === "string" && /^\d{4}
 export function registerDfRoutes(app: Express) {
   app.get("/api/df/rules", requireRole("owner"), (req: AuthedRequest, res) => {
     const clinicId = req.user!.clinicId;
-    res.json({ categories: categories(clinicId), rules: dentistsOf(clinicId).map((d) => ({ ...ruleOf(clinicId, d.id), name: d.name })) });
+    res.json({
+      categories: categories(clinicId),
+      rules: dentistsOf(clinicId).map((d) => {
+        const w = whtRuleOf(clinicId, d.id);
+        return { ...ruleOf(clinicId, d.id), name: d.name, role: d.role, whtPercent: w.rate / 100, whtForm: w.form };
+      }),
+    });
   });
 
   app.put("/api/df/rules/:dentistId", requireRole("owner"), async (req: AuthedRequest, res) => {
@@ -252,8 +306,9 @@ export function registerDfRoutes(app: Express) {
     const rule: DfRule = { clinicId, dentistId: d.id, ...r.ok, updatedAt: new Date().toISOString(), updatedBy: req.user!.id };
     db.dfRules = [...db.dfRules.filter((x) => !(x.clinicId === clinicId && x.dentistId === d.id)), rule];
     await save();
-    audit({ ...ctx(req), action: "DF_RULE", target: `${d.id}:${r.ok.defaultPercent}` });
-    res.json({ ...rule, name: d.name });
+    const w = whtRuleOf(clinicId, d.id);
+    audit({ ...ctx(req), action: "DF_RULE", target: `${d.id}:${r.ok.defaultPercent}:wht ${w.rate}` });
+    res.json({ ...rule, name: d.name, role: d.role, whtPercent: w.rate / 100, whtForm: w.form });
   });
 
   /** บัญชีรับเงินของทันตแพทย์ทุกคน (เจ้าของ) */
@@ -280,12 +335,12 @@ export function registerDfRoutes(app: Express) {
     const clinicId = req.user!.clinicId;
     const db = getDb();
     db.payeeAccounts = db.payeeAccounts.filter((a) => !(a.clinicId === clinicId && a.dentistId === d.id));
-    const empty = !r.ok.accountNo && !r.ok.promptpay;
+    const empty = !r.ok.accountNo && !r.ok.promptpay && !r.ok.taxId && !r.ok.address;
     if (!empty) db.payeeAccounts.push({ clinicId, dentistId: d.id, ...r.ok, updatedAt: new Date().toISOString(), updatedBy: req.user!.id });
     await save();
     // ไม่เก็บเลขบัญชีเต็มใน audit — เก็บแค่ 4 หลักท้าย
     const tail = (v?: string) => (v ? `…${v.slice(-4)}` : "-");
-    audit({ ...ctx(req), action: "DF_ACCOUNT", target: `${d.id}:acct ${tail(r.ok.accountNo)}:pp ${tail(r.ok.promptpay)}` });
+    audit({ ...ctx(req), action: "DF_ACCOUNT", target: `${d.id}:acct ${tail(r.ok.accountNo)}:pp ${tail(r.ok.promptpay)}:tax ${tail(r.ok.taxId)}` });
     res.json(accountView(accountOf(clinicId, d.id), d));
   });
 
@@ -345,6 +400,10 @@ export function registerDfRoutes(app: Express) {
         df: r.df,
         topUp: r.topUp,
         total: r.total,
+        wht: (() => {
+          const w = whtRuleOf(clinicId, d.id);
+          return { ...w, amount: whtAmount(r.total, w.rate) };
+        })(),
         days: r.days,
         lines: r.lines.map((l) => ({
           date: l.date,
@@ -380,6 +439,36 @@ export function registerDfRoutes(app: Express) {
     return p;
   };
 
+  /**
+   * สรุปภาษีหัก ณ ที่จ่ายของค่ามือหมอตามเดือนที่จ่าย (ใช้ยื่น ภ.ง.ด.3 / ภ.ง.ด.53 ภายในวันที่ 7 ของเดือนถัดไป)
+   */
+  app.get("/api/df/wht", requireRole("owner"), (req: AuthedRequest, res) => {
+    const month = req.query.month;
+    if (!validMonth(month)) return bad(res, 400, "เดือนไม่ถูกต้อง");
+    const clinicId = req.user!.clinicId;
+    const clinic = getDb().clinics.find((c) => c.id === clinicId)!;
+    const rows = getDb()
+      .dfPayouts.filter((p) => p.clinicId === clinicId && p.status === "paid" && p.whtCert && p.paidAt?.startsWith(month))
+      .sort((a, b) => a.whtCert!.no.localeCompare(b.whtCert!.no))
+      .map((p) => ({
+        payoutId: p.id,
+        certNo: p.whtCert!.no,
+        form: p.wht!.form,
+        month: p.month,
+        paidAt: p.paidAt!,
+        payee: p.whtCert!.payee,
+        income: p.total,
+        rate: p.wht!.rate,
+        tax: p.wht!.amount,
+      }));
+    const sum = (form: WhtForm) => {
+      const r = rows.filter((x) => x.form === form);
+      return { count: r.length, income: r.reduce((s, x) => s + x.income, 0), tax: r.reduce((s, x) => s + x.tax, 0) };
+    };
+    audit({ ...ctx(req), action: "VIEW_DF", target: `${month}:wht` });
+    res.json({ month, payer: { name: clinic.name, taxId: clinic.taxId, address: clinic.address }, rows, totals: { pnd3: sum("pnd3"), pnd53: sum("pnd53") } });
+  });
+
   /** รอบจ่ายย้อนหลัง (ไม่มีรายเคส) · ?year=YYYY */
   app.get("/api/df/payouts", requireRole("owner", "dentist"), (req: AuthedRequest, res) => {
     const year = String(req.query.year ?? "");
@@ -413,12 +502,14 @@ export function registerDfRoutes(app: Express) {
     const p = payoutFor(req, res);
     if (!p) return;
     if (p.status === "paid") return bad(res, 409, "รอบนี้บันทึกจ่ายแล้ว");
-    if (p.total <= 0) return bad(res, 409, "รอบนี้ไม่มียอดต้องจ่าย");
+    // โอนยอดสุทธิหลังหักภาษี ณ ที่จ่าย
+    const net = p.total - (p.wht?.amount ?? 0);
+    if (net <= 0) return bad(res, 409, "รอบนี้ไม่มียอดต้องจ่าย");
     const target = accountOf(p.clinicId, p.dentistId)?.promptpay;
     if (!target) return bad(res, 409, "ทันตแพทย์ยังไม่ได้ตั้งพร้อมเพย์");
-    const payload = promptPayPayload(target, p.total);
-    audit({ ...ctx(req), action: "DF_PAYOUT", target: `${p.month}:${p.dentistId}:qr:${p.total}` });
-    res.json({ payload, svg: await promptPaySvg(payload), amount: p.total, promptpay: target });
+    const payload = promptPayPayload(target, net);
+    audit({ ...ctx(req), action: "DF_PAYOUT", target: `${p.month}:${p.dentistId}:qr:${net}` });
+    res.json({ payload, svg: await promptPaySvg(payload), amount: net, promptpay: target });
   });
 
   app.post("/api/df/payouts/:id/pay", requireRole("owner"), async (req: AuthedRequest, res) => {
@@ -433,10 +524,22 @@ export function registerDfRoutes(app: Express) {
     const ref = String(req.body?.ref ?? "").trim().slice(0, 100) || undefined;
     const note = String(req.body?.note ?? "").trim().slice(0, 500) || undefined;
     // โอน → เก็บบัญชีปลายทาง ณ วันจ่ายไว้ในรอบ (ใบสรุปจะแสดงบัญชีนี้แม้หมอเปลี่ยนบัญชีภายหลัง)
-    const paidTo = method === "transfer" ? detailsOf(accountOf(p.clinicId, p.dentistId)) : undefined;
-    Object.assign(p, { status: "paid", paidAt, paidBy: req.user!.id, payMethod: method, payRef: ref, note, paidTo });
+    const acct = accountOf(p.clinicId, p.dentistId);
+    const paidTo = method === "transfer" ? detailsOf(acct) : undefined;
+    // มีภาษีหัก ณ ที่จ่าย → ออกหนังสือรับรอง 50 ทวิ (จ่ายซ้ำหลังยกเลิกใช้เลขเดิม) · เก็บข้อมูลผู้จ่าย/ผู้ถูกหัก ณ วันจ่าย
+    let whtCert = p.whtCert;
+    if (p.wht && p.wht.amount > 0) {
+      const clinic = getDb().clinics.find((c) => c.id === p.clinicId)!;
+      const no = p.whtCert?.no ?? nextWhtCertNo(clinic, paidAt);
+      whtCert = {
+        no,
+        payer: { name: clinic.name, ...(clinic.taxId ? { taxId: clinic.taxId } : {}), ...(clinic.address ? { address: clinic.address } : {}) },
+        payee: { name: userName(p.dentistId) ?? "", ...taxOf(acct) },
+      };
+    }
+    Object.assign(p, { status: "paid", paidAt, paidBy: req.user!.id, payMethod: method, payRef: ref, note, paidTo, whtCert });
     await save();
-    audit({ ...ctx(req), action: "DF_PAYOUT", target: `${p.month}:${p.dentistId}:pay:${p.total}:${method}` });
+    audit({ ...ctx(req), action: "DF_PAYOUT", target: `${p.month}:${p.dentistId}:pay:${p.total}:${method}${p.whtCert ? `:wht ${p.wht!.amount}:${p.whtCert.no}` : ""}` });
     res.json(payoutView(p));
   });
 
