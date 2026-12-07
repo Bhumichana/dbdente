@@ -5,3 +5,5 @@ apps/api/data/
 
 # เอกสารธุรกิจ ไม่ขึ้น repo สาธารณะ
 *.docx
+.env.*
+!.env*.example

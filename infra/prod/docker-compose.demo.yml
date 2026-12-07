@@ -1,0 +1,14 @@
+# DBDenté ชุดเดโม — รันคู่กับชุดจริงบนเครื่องเดียวกัน (คนละ project = คนละฐานข้อมูล/volume)
+# ภาพ X-ray ใช้ dcm4chee ของ pacs-lab (เครื่องทดสอบ) ผ่าน network pacs-lab_default — ข้อมูลสมมติเท่านั้น
+#   docker compose -p dbdente-demo --env-file .env.demo -f docker-compose.yml -f docker-compose.demo.yml up -d --build
+#   seed (ล้างฐานเดโมแล้วสร้างใหม่):
+#   docker compose -p dbdente-demo --env-file .env.demo -f docker-compose.yml -f docker-compose.demo.yml exec api npx tsx scripts/seed.ts
+# ห้ามใช้ชุดนี้กับข้อมูลคนไข้จริง (DEMO_MODE เปิด · PACS ไม่มี security)
+services:
+  api:
+    networks: [default, pacslab]
+
+networks:
+  pacslab:
+    external: true
+    name: pacs-lab_default

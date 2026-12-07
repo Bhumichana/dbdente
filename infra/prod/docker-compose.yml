@@ -1,5 +1,6 @@
 # DBDenté production (VPS) — web + api + postgres
 #   cp .env.example .env  → แก้ค่า แล้ว  docker compose up -d --build
+# ชุดเดโม (คนละ project/volume/พอร์ต) ดูหัวไฟล์ docker-compose.demo.yml
 # ห้ามรัน seed บนเครื่องนี้
 name: dbdente
 
@@ -21,7 +22,8 @@ services:
 
   api:
     build: ../../apps/api
-    env_file: .env
+    # ชุดเดโมใช้ไฟล์ค่าแยก (API_ENV_FILE=.env.demo ใน .env.demo) — ดู docker-compose.demo.yml
+    env_file: ${API_ENV_FILE:-.env}
     environment:
       DATABASE_URL: postgres://dbdente:${POSTGRES_PASSWORD}@db:5432/dbdente
       PORT: 4000
