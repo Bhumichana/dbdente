@@ -44,6 +44,8 @@ const fileCache = new ByteLru(256 * 1024 * 1024);
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024 } });
 
 const app = express();
+// อยู่หลัง reverse proxy (เช่น Caddy บน VPS) → TRUST_PROXY=1 ให้ req.ip เป็นไอพีจริงของผู้ใช้ (ใช้กับ rate limit ล็อกอิน + audit)
+if (process.env.TRUST_PROXY) app.set("trust proxy", /^\d+$/.test(process.env.TRUST_PROXY) ? Number(process.env.TRUST_PROXY) : process.env.TRUST_PROXY);
 const corsOrigin = config.webOrigin.includes("*") ? true : config.webOrigin;
 app.use(cors({ origin: corsOrigin, exposedHeaders: ["Content-Length"] }));
 app.use(express.json({ limit: "1mb" })); // ลายเซ็น E-Consent เป็นภาพ PNG

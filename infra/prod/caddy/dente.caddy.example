@@ -1,0 +1,17 @@
+# DBDenté — วางใน sites/ ของ Caddy หน้าเครื่อง แล้ว caddy reload
+# ใส่ชื่อโฮสต์ตรง ๆ ห้ามใช้ {$ENV}
+dente.119-59-102-11.sslip.io {
+	@api path /api/* /socket.io/*
+	handle @api {
+		reverse_proxy 172.17.0.1:18111 {
+			flush_interval -1
+		}
+	}
+	handle {
+		reverse_proxy 172.17.0.1:18110
+	}
+	request_body {
+		max_size 60MB
+	}
+	header ?Strict-Transport-Security "max-age=31536000"
+}
