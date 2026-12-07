@@ -1,0 +1,50 @@
+# DBDenté production (VPS) — web + api + postgres
+#   cp .env.example .env  → แก้ค่า แล้ว  docker compose up -d --build
+# ห้ามรัน seed บนเครื่องนี้
+name: dbdente
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: dbdente
+      POSTGRES_USER: dbdente
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?ตั้ง POSTGRES_PASSWORD ใน .env}
+      TZ: Asia/Bangkok
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dbdente -d dbdente"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+  api:
+    build: ../../apps/api
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://dbdente:${POSTGRES_PASSWORD}@db:5432/dbdente
+      PORT: 4000
+    volumes:
+      - api-data:/app/data
+    ports:
+      - "${API_BIND:-0.0.0.0}:${API_PORT:-4000}:4000"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ../../apps/web
+      args:
+        NEXT_PUBLIC_API_URL: ${PUBLIC_API_URL:?ตั้ง PUBLIC_API_URL ใน .env}
+    ports:
+      - "${WEB_BIND:-0.0.0.0}:${WEB_PORT:-3000}:3000"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+volumes:
+  pg-data:
+  api-data:
