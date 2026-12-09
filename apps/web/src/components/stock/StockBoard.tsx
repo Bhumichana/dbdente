@@ -1,12 +1,14 @@
 "use client";
 
-import { ArrowDownToLine, ArrowUpFromLine, ChevronDown, ClipboardCheck, Package } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, CalendarX2, ChevronDown, ClipboardCheck, History, Package, PackageX, Search, ShoppingCart } from "lucide-react";
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, SURFACE } from "@/components/ui/card";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Alert, Skeleton } from "@/components/ui/feedback";
+import { Alert, EmptyState, Skeleton } from "@/components/ui/feedback";
+import { PageHero } from "@/components/ui/page-hero";
+import { StatCard } from "@/components/ui/stat-card";
 import { Field, Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import { api, ApiError } from "@/lib/api";
@@ -24,6 +26,7 @@ export function StockBoard() {
   const role = useRole();
   const [data, setData] = useState<{ items: StockItem[]; moves: StockMove[] } | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
+  const [q, setQ] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const [action, setAction] = useState<Action | null>(null);
   const load = useCallback(() => api<{ items: StockItem[]; moves: StockMove[] }>("/api/stock").then(setData), []);
@@ -35,29 +38,38 @@ export function StockBoard() {
   const today = todayTH();
   const low = data.items.filter((i) => i.low);
   const expiring = data.items.filter((i) => i.expiringSoon > 0 || i.expired > 0);
-  const shown = filter === "low" ? low : filter === "expiry" ? expiring : data.items;
+  const needle = q.trim().toLowerCase();
+  const shown = (filter === "low" ? low : filter === "expiry" ? expiring : data.items).filter(
+    (i) => !needle || i.name.toLowerCase().includes(needle) || i.code.toLowerCase().includes(needle) || i.category.toLowerCase().includes(needle),
+  );
+  const soon = data.items.filter((i) => i.expiringSoon > 0).length;
+  const expired = data.items.filter((i) => i.expired > 0).length;
 
   return (
+    <div>
+      <PageHero title="คลังเวชภัณฑ์">
+        <span className="text-ink-700">วัสดุถูกตัดอัตโนมัติตามหัตถการเมื่อรับชำระ (หมดอายุก่อน ใช้ก่อน)</span>
+      </PageHero>
     <div className="mx-auto grid max-w-6xl gap-5 p-4 sm:p-6">
-      <div className="grid grid-cols-3 gap-3">
-        <Card className={cn("grid gap-0.5 px-4 py-3", low.length > 0 && "border-warning bg-warning-soft/40")}>
-          <span className="text-xs text-ink-500">ต่ำกว่าจุดสั่งซื้อ</span>
-          <span className={cn("font-mono text-xl", low.length > 0 ? "text-warning" : "text-ink-900")}>{low.length}</span>
-        </Card>
-        <Card className="grid gap-0.5 px-4 py-3">
-          <span className="text-xs text-ink-500">หมดอายุใน 60 วัน</span>
-          <span className="font-mono text-xl">{data.items.filter((i) => i.expiringSoon > 0).length}</span>
-        </Card>
-        <Card className={cn("grid gap-0.5 px-4 py-3", data.items.some((i) => i.expired > 0) && "border-danger/40 bg-danger-soft/40")}>
-          <span className="text-xs text-ink-500">มีล็อตหมดอายุแล้ว</span>
-          <span className={cn("font-mono text-xl", data.items.some((i) => i.expired > 0) ? "text-danger" : "text-ink-900")}>
-            {data.items.filter((i) => i.expired > 0).length}
-          </span>
-        </Card>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard icon={Package} tone="blue" label="รายการวัสดุ" value={data.items.length} unit="รายการ" />
+        <StatCard icon={ShoppingCart} tone={low.length ? "amber" : "gray"} label="ต่ำกว่าจุดสั่งซื้อ" value={low.length} unit="รายการ" note={low.length ? "ควรสั่งซื้อเพิ่ม" : "ไม่มี"} />
+        <StatCard icon={CalendarX2} tone={soon ? "amber" : "gray"} label="หมดอายุใน 60 วัน" value={soon} unit="รายการ" />
+        <StatCard icon={PackageX} tone={expired ? "red" : "gray"} label="มีล็อตหมดอายุแล้ว" value={expired} unit="รายการ" note={expired ? "ควรทิ้ง / ปรับยอด" : "ไม่มี"} />
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <div role="tablist" className="inline-flex rounded-lg border border-ink-200 bg-white p-0.5">
+      <div className={cn(SURFACE, "flex flex-wrap items-center gap-3 p-3")}>
+        <div className="relative min-w-0 flex-1 basis-64">
+          <Search className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-navy-700" />
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="ค้นหาวัสดุ (ชื่อ, รหัส, หมวด)"
+            aria-label="ค้นหาวัสดุ"
+            className="h-11 w-full rounded-xl border border-navy-100 bg-white pr-3 pl-11 text-navy-950 shadow-sm placeholder:text-ink-400 focus:border-navy-400 focus:ring-2 focus:ring-navy-100 focus:outline-none"
+          />
+        </div>
+        <div role="tablist" aria-label="กรองวัสดุ" className="flex flex-wrap gap-1.5">
           {(
             [
               ["all", `ทั้งหมด (${data.items.length})`],
@@ -70,18 +82,25 @@ export function StockBoard() {
               role="tab"
               aria-selected={filter === v}
               onClick={() => setFilter(v)}
-              className={cn("rounded-md px-3 py-1.5 text-sm", filter === v ? "bg-navy-700 font-medium text-white" : "text-ink-600 hover:bg-navy-50")}
+              className={cn(
+                "h-10 rounded-full px-4 text-sm font-medium transition-colors",
+                filter === v ? "bg-gradient-to-r from-navy-500 to-navy-700 text-white shadow-sm" : "bg-navy-50 text-navy-800 hover:bg-navy-100",
+              )}
             >
               {l}
             </button>
           ))}
         </div>
-        <p className="text-sm text-ink-500">วัสดุถูกตัดอัตโนมัติตามหัตถการเมื่อรับชำระ (หมดอายุก่อน ใช้ก่อน)</p>
       </div>
 
+      {shown.length === 0 ? (
+        <EmptyState className={cn(SURFACE, "border-solid py-14")} icon={<Package />} title={needle ? "ไม่พบวัสดุ" : "ไม่มีรายการในกลุ่มนี้"}>
+          {needle ? `ไม่มีวัสดุที่ตรงกับ “${q}”` : undefined}
+        </EmptyState>
+      ) : (
       <div className={cn(SURFACE, "overflow-x-auto")}>
         <table className="w-full min-w-[760px] text-sm">
-          <thead className="bg-navy-50 text-left text-xs text-ink-500">
+          <thead className="border-b border-navy-100 bg-navy-50/70 text-left text-xs text-navy-800">
             <tr>
               <th className="px-4 py-2.5 font-medium">วัสดุ</th>
               <th className="px-4 py-2.5 text-right font-medium">คงเหลือ</th>
@@ -91,15 +110,15 @@ export function StockBoard() {
               <th className="px-4 py-2.5" />
             </tr>
           </thead>
-          <tbody className="divide-y divide-ink-100">
+          <tbody className="divide-y divide-navy-50">
             {shown.map((i) => (
               <Fragment key={i.id}>
-                <tr className={cn(i.low && "bg-warning-soft/30")}>
+                <tr className={cn("transition-colors hover:bg-navy-50/50", i.low && "bg-warning-soft/30")}>
                   <td className="px-4 py-2.5">
                     <button onClick={() => setOpen(open === i.id ? null : i.id)} aria-expanded={open === i.id} className="flex items-center gap-2 text-left">
                       <ChevronDown className={cn("size-4 shrink-0 text-ink-400 transition-transform", open === i.id && "rotate-180")} />
                       <span>
-                        <span className="block font-medium text-ink-900">{i.name}</span>
+                        <span className="block font-semibold text-navy-950">{i.name}</span>
                         <span className="text-xs text-ink-500">
                           <span className="font-mono">{i.code}</span> · {i.category}
                         </span>
@@ -163,12 +182,13 @@ export function StockBoard() {
           </tbody>
         </table>
       </div>
+      )}
 
       <Card>
-        <CardHeader title="ความเคลื่อนไหวล่าสุด" description="รับเข้า · เบิก · ตัดตามหัตถการ · ปรับยอด" />
+        <CardHeader title={<span className="flex items-center gap-2"><History className="size-5 text-navy-600" />ความเคลื่อนไหวล่าสุด</span>} description="รับเข้า · เบิก · ตัดตามหัตถการ · ปรับยอด" />
         <div className="max-h-96 overflow-y-auto">
           <table className="w-full text-sm">
-            <tbody className="divide-y divide-ink-100">
+            <tbody className="divide-y divide-navy-50">
               {data.moves.map((m) => (
                 <tr key={m.id}>
                   <td className="px-4 py-2 whitespace-nowrap text-ink-500">{thaiDate(m.at, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</td>
@@ -200,6 +220,7 @@ export function StockBoard() {
           />
         )}
       </Dialog>
+    </div>
     </div>
   );
 }
