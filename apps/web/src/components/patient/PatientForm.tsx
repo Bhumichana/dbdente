@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { PageHero } from "@/components/ui/page-hero";
 import { Alert } from "@/components/ui/feedback";
 import { Field, Input, Textarea } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
@@ -191,10 +192,12 @@ export function PatientForm({ patient }: { patient?: Patient }) {
   const fp = (name: string) => ({ id: `f-${name}`, "aria-invalid": errors[name] ? true : undefined });
 
   return (
+    <>
+    <PageHero title={patient ? `แก้ไขข้อมูลผู้ป่วย · ${patient.hn}` : "ลงทะเบียนผู้ป่วยใหม่"}>
+      <span className="text-ink-700">{patient ? patient.fullName : "ระบบออก HN ให้อัตโนมัติ"}</span>
+    </PageHero>
     <form onSubmit={submit} noValidate className="mx-auto grid w-full max-w-4xl gap-4 p-4 pb-28 sm:p-6 sm:pb-28">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-xl font-semibold">{patient ? `แก้ไขข้อมูล · ${patient.hn}` : "ลงทะเบียนผู้ป่วยใหม่"}</h1>
-        {!patient && <span className="text-sm text-ink-500">ระบบออก HN ให้อัตโนมัติ</span>}
         <span className="flex-1" />
         <Button variant="secondary" disabled title="ต้องติดตั้ง DBDenté Bridge ที่เครื่องเคาน์เตอร์ (Phase 2)">
           <CreditCard />
@@ -310,7 +313,7 @@ export function PatientForm({ patient }: { patient?: Patient }) {
         </Field>
       </Section>
 
-      <div className="fixed right-0 bottom-0 left-0 z-20 border-t border-ink-200 bg-white/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur md:left-16 xl:left-60">
+      <div className="fixed right-0 bottom-0 left-0 z-20 border-t border-navy-100 bg-white/90 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_-16px_rgba(21,89,201,0.35)] backdrop-blur md:left-[76px] xl:left-72">
         <div className="mx-auto flex max-w-4xl flex-wrap items-center gap-3">
           {formError ? <Alert className="min-w-0 flex-1 py-2">{formError}</Alert> : <span className="flex-1" />}
           <Link href={patient ? `/patients/${patient.id}?tab=overview` : "/patients"} className={buttonClass("ghost")}>
@@ -322,5 +325,6 @@ export function PatientForm({ patient }: { patient?: Patient }) {
         </div>
       </div>
     </form>
+    </>
   );
 }
