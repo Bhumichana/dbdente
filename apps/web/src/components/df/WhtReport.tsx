@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Alert, EmptyState, Skeleton } from "@/components/ui/feedback";
+import { PageHero } from "@/components/ui/page-hero";
 import { Input } from "@/components/ui/input";
 import { Table, TBody, TD, TH, THead } from "@/components/ui/table";
 import { api, ApiError } from "@/lib/api";
@@ -55,24 +56,40 @@ export function WhtReport() {
   }
 
   return (
+    <div>
+      <PageHero
+        title="ภาษีหัก ณ ที่จ่าย — ค่ามือหมอ"
+        actions={
+          <>
+            <Link href="/df" className={buttonClass("secondary", "md", "rounded-xl")}>
+              <ArrowLeft />
+              ค่ามือหมอ
+            </Link>
+            <Input type="month" aria-label="เดือนที่จ่าย" value={month} max={todayTH().slice(0, 7)} onChange={(e) => e.target.value && setMonth(e.target.value)} className="h-10 w-44 rounded-xl" />
+            <Button variant="secondary" className="rounded-xl" disabled={!data?.rows.length} onClick={exportCsv}>
+              <Download />
+              CSV
+            </Button>
+            <Button variant="secondary" className="rounded-xl" disabled={!data} onClick={() => window.print()}>
+              <Printer />
+              พิมพ์
+            </Button>
+          </>
+        }
+      >
+        <p className="max-w-3xl text-ink-700">
+          จ่ายในเดือน{thaiDate(`${month}-01`, { month: "long", year: "numeric" })} · ยื่นแบบภายในวันที่ 7 ของเดือนถัดไป (ยื่นออนไลน์ได้ถึงวันที่ 15)
+          {data?.payer.taxId && (
+            <>
+              {" "}
+              · ผู้หัก {data.payer.name} <span className="font-mono">{data.payer.taxId}</span>
+            </>
+          )}
+        </p>
+      </PageHero>
     <div className="mx-auto grid max-w-6xl gap-4 p-4 sm:p-6 print:max-w-none print:p-0">
-      <div className="flex flex-wrap items-center gap-2 print:hidden">
-        <Link href="/df" className={buttonClass("ghost", "sm")}>
-          <ArrowLeft />
-          ค่ามือหมอ
-        </Link>
-        <span className="flex-1" />
-        <Input type="month" aria-label="เดือนที่จ่าย" value={month} max={todayTH().slice(0, 7)} onChange={(e) => e.target.value && setMonth(e.target.value)} className="h-8 w-40" />
-        <Button variant="secondary" size="sm" disabled={!data?.rows.length} onClick={exportCsv}>
-          <Download />
-          CSV
-        </Button>
-        <Button variant="secondary" size="sm" disabled={!data} onClick={() => window.print()}>
-          <Printer />
-          พิมพ์
-        </Button>
-      </div>
-
+      {/* หัวรายงานสำหรับพิมพ์ (แถบหัวบนจอซ่อนตอนพิมพ์) */}
+      <div className="hidden print:block">
       <div>
         <h1 className="text-xl font-semibold text-ink-900">ภาษีหัก ณ ที่จ่าย — ค่ามือหมอ</h1>
         <p className="text-sm text-ink-500">
@@ -84,6 +101,7 @@ export function WhtReport() {
             </>
           )}
         </p>
+      </div>
       </div>
 
       {error && <Alert>{error}</Alert>}
@@ -148,6 +166,7 @@ export function WhtReport() {
         </>
       )}
       <p className="text-xs text-ink-400 print:hidden">ใช้ประกอบการยื่นแบบ — ให้นักบัญชีตรวจทานก่อนยื่น</p>
+    </div>
     </div>
   );
 }

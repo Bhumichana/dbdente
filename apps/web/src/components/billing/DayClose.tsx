@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Banknote, CalendarCheck, CreditCard, Landmark, Printer, Receipt } from "lucide-react";
+import { ArrowLeft, Banknote, CalendarCheck, CreditCard, Landmark, Printer, Receipt, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -9,6 +9,8 @@ import { Card, CardHeader } from "@/components/ui/card";
 import { Alert, EmptyState, Skeleton } from "@/components/ui/feedback";
 import { Field, Textarea } from "@/components/ui/input";
 import { Table, TBody, TD, TH, THead } from "@/components/ui/table";
+import { PageHero } from "@/components/ui/page-hero";
+import { StatCard } from "@/components/ui/stat-card";
 import { toast } from "@/components/ui/toast";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -81,32 +83,43 @@ export function DayClose() {
   }
 
   return (
+    <div>
+      <PageHero
+        title="ปิดยอดประจำวัน"
+        actions={
+          <>
+            <Link href="/billing" className={buttonClass("secondary", "md", "rounded-xl")}>
+              <ArrowLeft />
+              รับชำระเงิน
+            </Link>
+            <Link href="/billing/cards" className={buttonClass("secondary", "md", "rounded-xl")}>
+              <CreditCard />
+              รายงานบัตร
+            </Link>
+            <Link href="/billing/sales-tax" className={buttonClass("secondary", "md", "rounded-xl")}>
+              <Receipt />
+              รายงานภาษีขาย
+            </Link>
+            <Button variant="secondary" className="rounded-xl" onClick={() => window.print()}>
+              <Printer />
+              พิมพ์สรุป
+            </Button>
+          </>
+        }
+      >
+        <p className="max-w-3xl text-ink-700">
+          ใบเสร็จที่ยังไม่ปิดยอด{s.since ? ` ตั้งแต่ปิดรอบก่อน (${when(s.since)})` : ""} · ปิดได้หลายรอบต่อวัน (เช่น ปิดกะเช้า/เย็น)
+        </p>
+      </PageHero>
     <div className="mx-auto grid max-w-5xl gap-5 p-4 sm:p-6 print:p-0">
-      <div className="flex flex-wrap items-center gap-2 print:hidden">
-        <Link href="/billing" className={buttonClass("ghost", "sm")}>
-          <ArrowLeft />
-          รับชำระเงิน
-        </Link>
-        <span className="flex-1" />
-        <Link href="/billing/cards" className={buttonClass("ghost", "sm")}>
-          <CreditCard />
-          รายงานบัตร
-        </Link>
-        <Link href="/billing/sales-tax" className={buttonClass("ghost", "sm")}>
-          <Receipt />
-          รายงานภาษีขาย
-        </Link>
-        <Button variant="secondary" size="sm" onClick={() => window.print()}>
-          <Printer />
-          พิมพ์สรุป
-        </Button>
-      </div>
-
+      {/* หัวรายงานสำหรับพิมพ์ (แถบหัวบนจอซ่อนตอนพิมพ์) */}
+      <div className="hidden print:block">
       <div>
         <h1 className="text-xl font-semibold text-ink-900">ปิดยอดประจำวัน</h1>
         <p className="text-sm text-ink-500">
           ใบเสร็จที่ยังไม่ปิดยอด{s.since ? ` ตั้งแต่ปิดรอบก่อน (${when(s.since)})` : ""} · ปิดได้หลายรอบต่อวัน (เช่น ปิดกะเช้า/เย็น)
         </p>
+      </div>
       </div>
 
       {done && (
@@ -126,16 +139,16 @@ export function DayClose() {
         </Alert>
       )}
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi icon={<Receipt />} label="ใบเสร็จ" value={String(s.receiptCount)} sub={s.voidCount ? `ยกเลิก ${s.voidCount} ใบ` : undefined} />
-        <Kpi label="ยอดรวม" value={`฿${baht(s.total)}`} strong />
-        <Kpi icon={<Banknote />} label="เงินสด" value={`฿${baht(s.byMethod.cash)}`} />
-        <Kpi
-          icon={<Landmark />}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 print:grid-cols-4">
+        <StatCard compact icon={Receipt} tone="blue" label="ใบเสร็จ" value={s.receiptCount} unit="ใบ" note={s.voidCount ? <span className="text-warning">ยกเลิก {s.voidCount} ใบ</span> : undefined} />
+        <StatCard compact icon={Wallet} tone="violet" label="ยอดรวม" value={`฿${baht(s.total)}`} />
+        <StatCard compact icon={Banknote} tone="green" label="เงินสด" value={`฿${baht(s.byMethod.cash)}`} />
+        <StatCard compact
+          icon={Landmark}
+          tone="amber"
           label="โอน / บัตร"
           value={`฿${baht(s.byMethod.transfer + (s.byMethod.card ?? 0))}`}
-          sub={s.byMethod.card ? `บัตร ฿${baht(s.byMethod.card)}` : undefined}
-          subTone="muted"
+          note={s.byMethod.card ? `บัตร ฿${baht(s.byMethod.card)}` : undefined}
         />
       </div>
 
@@ -178,7 +191,10 @@ export function DayClose() {
         )}
 
         <Card className="grid gap-3 p-4 print:hidden">
-          <h2 className="font-semibold text-ink-900">นับเงินสดในลิ้นชัก</h2>
+          <h2 className="flex items-center gap-2 font-bold text-navy-950">
+            <Banknote className="size-5 text-navy-600" />
+            นับเงินสดในลิ้นชัก
+          </h2>
           <Field label="เงินทอนตั้งต้น (ก่อนเปิดกะ)">
             {(p) => <MoneyInput {...p} value={float} blankZero placeholder="0.00" onValue={setFloat} />}
           </Field>
@@ -300,32 +316,7 @@ export function DayClose() {
         </Card>
       )}
     </div>
+    </div>
   );
 }
 
-function Kpi({
-  icon,
-  label,
-  value,
-  sub,
-  strong,
-  subTone = "warning",
-}: {
-  icon?: React.ReactNode;
-  label: string;
-  value: string;
-  sub?: string;
-  strong?: boolean;
-  subTone?: "warning" | "muted";
-}) {
-  return (
-    <Card className="grid gap-0.5 px-4 py-3">
-      <span className="flex items-center gap-1.5 text-xs text-ink-500 [&_svg]:size-3.5">
-        {icon}
-        {label}
-      </span>
-      <span className={cn("font-mono text-xl", strong ? "font-semibold text-navy-900" : "text-ink-900")}>{value}</span>
-      {sub && <span className={cn("text-xs", subTone === "warning" ? "text-warning" : "text-ink-500")}>{sub}</span>}
-    </Card>
-  );
-}
