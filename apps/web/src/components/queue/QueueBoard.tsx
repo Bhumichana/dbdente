@@ -1,15 +1,16 @@
 "use client";
 
-import { BellRing, CheckCheck, DoorOpen, ExternalLink, LogIn, Megaphone, Monitor, Plus, Receipt, TriangleAlert } from "lucide-react";
+import { BellRing, CalendarDays, CheckCheck, CircleCheck, ClipboardList, CreditCard, DoorOpen, ExternalLink, LogIn, Megaphone, Monitor, Plus, Receipt, Stethoscope, TriangleAlert, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { PatientPicker, type PickedPatient } from "@/components/patient/PatientPicker";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonClass } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Card, SURFACE } from "@/components/ui/card";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Alert, EmptyState } from "@/components/ui/feedback";
 import { Field, Input, Select } from "@/components/ui/input";
+import { PageHero } from "@/components/ui/page-hero";
 import { toast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
 import { minutesSince, nowLocal, useClinicRefs } from "@/lib/clinic";
@@ -20,12 +21,20 @@ import { useRealtime } from "@/lib/realtime";
 import { useRole, useSession } from "@/lib/session";
 import { CHAIR_STATUS, type Appointment, type AppointmentStatus, type Chair, type ChairStatus } from "@/lib/types";
 
-const COLUMNS: { status: AppointmentStatus; title: string; empty: string }[] = [
-  { status: "arrived", title: "รอตรวจ", empty: "ไม่มีผู้ป่วยรอ" },
-  { status: "in_room", title: "ในห้องตรวจ", empty: "ยังไม่มีผู้ป่วยในห้อง" },
-  { status: "awaiting_payment", title: "รอชำระเงิน", empty: "ไม่มีรายการรอชำระ" },
-  { status: "done", title: "เสร็จแล้ว", empty: "—" },
+const COLUMNS: { status: AppointmentStatus; title: string; empty: string; icon: LucideIcon; tone: keyof typeof TONE }[] = [
+  { status: "arrived", title: "รอตรวจ", empty: "ไม่มีผู้ป่วยรอ", icon: Stethoscope, tone: "blue" },
+  { status: "in_room", title: "ในห้องตรวจ", empty: "ยังไม่มีผู้ป่วยในห้อง", icon: ClipboardList, tone: "green" },
+  { status: "awaiting_payment", title: "รอชำระเงิน", empty: "ไม่มีรายการรอชำระ", icon: CreditCard, tone: "amber" },
+  { status: "done", title: "เสร็จแล้ว", empty: "—", icon: CircleCheck, tone: "violet" },
 ];
+
+/** สีการ์ดหัวคอลัมน์ (ชุดเดียวกับหน้าหลัก) — ตัวเลขใช้สีเข้มของโทนนั้น */
+const TONE = {
+  blue: { card: "from-white to-navy-50/80", icon: "bg-navy-100 text-navy-700", num: "text-navy-700" },
+  green: { card: "from-white to-success-soft/80", icon: "bg-success-soft text-success", num: "text-success" },
+  amber: { card: "from-white to-warning-soft/80", icon: "bg-warning-soft text-warning", num: "text-warning" },
+  violet: { card: "from-white to-violet-50", icon: "bg-violet-100 text-violet-700", num: "text-violet-700" },
+} as const;
 const WAIT_WARN = 20; // นาที
 
 export function QueueBoard() {
@@ -94,50 +103,37 @@ export function QueueBoard() {
   }
 
   return (
-    <div className="grid gap-4 p-4 sm:p-6">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-xl font-semibold">คิววันนี้</h1>
-        <span className="text-sm text-ink-500">{thaiDate(today, { weekday: "long", day: "numeric", month: "long" })}</span>
-        <span className={cn("flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs", live ? "bg-teal-50 text-teal-700" : "bg-ink-100 text-ink-500")}>
-          <span className={cn("size-2 rounded-full", live ? "animate-pulse bg-teal-500" : "bg-ink-400")} />
+    <div>
+      <PageHero title="คิววันนี้">
+        <span className="flex items-center gap-1.5 text-ink-700">
+          <CalendarDays className="size-4 text-navy-700" />
+          {thaiDate(today, { weekday: "long", day: "numeric", month: "long" })}
+        </span>
+        <span className={cn("flex items-center gap-1.5 rounded-full px-3 py-0.5 text-sm font-medium", live ? "bg-success-soft text-success" : "bg-ink-100 text-ink-500")}>
+          <span className={cn("size-2 rounded-full", live ? "animate-pulse bg-success" : "bg-ink-400")} />
           {live ? "อัปเดตอัตโนมัติ" : "กำลังเชื่อมต่อ…"}
         </span>
-        <span className="flex-1" />
-        {role === "dentist" && (
-          <label className="flex items-center gap-2 text-sm text-ink-600">
-            <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} className="size-4 accent-navy-700" />
-            เฉพาะผู้ป่วยของฉัน
-          </label>
-        )}
-        <a href="/display" target="_blank" rel="noopener" className={buttonClass("secondary")}>
-          <Monitor />
-          จอเรียกคิว
-        </a>
-        {front && (
-          <Button onClick={() => setWalkIn(true)}>
-            <Plus />
-            Walk-in
-          </Button>
-        )}
-      </div>
+      </PageHero>
 
+    <div className="grid gap-4 p-4 sm:p-6">
+      <div className="flex flex-wrap items-start gap-3">
       {/* สถานะเก้าอี้ */}
-      <section aria-label="สถานะเก้าอี้" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+      <section aria-label="สถานะเก้าอี้" className="grid min-w-0 flex-1 grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-3">
         {chairs.map((c) => {
           const cur = appts.find((a) => a.chairId === c.id && a.status === "in_room");
           return (
-            <Card key={c.id} className={cn("grid gap-1 p-3", c.status === "maintenance" && "opacity-60")}>
+            <Card key={c.id} className={cn("grid gap-1.5 p-3", c.status === "maintenance" && "opacity-60")}>
               <div className="flex items-center gap-2">
-                <b className="text-sm">{c.name}</b>
+                <b className="text-base text-navy-950">{c.name}</b>
                 <span className="flex-1" />
-                <span className={cn("size-2.5 rounded-full", CHAIR_STATUS[c.status].dot)} />
+                <span className={cn("size-2.5 rounded-full", CHAIR_STATUS[c.status].dot)} title={CHAIR_STATUS[c.status].label} />
               </div>
               {canChair && !cur ? (
                 <Select
                   aria-label={`สถานะ ${c.name}`}
                   value={c.status}
                   onChange={(e) => setChairStatus(c, e.target.value as ChairStatus)}
-                  className="h-8 px-2 text-xs"
+                  className="h-10 rounded-xl border-navy-100 px-3 text-sm"
                 >
                   {(["available", "preparing", "maintenance"] as const).map((s) => (
                     <option key={s} value={s}>
@@ -163,11 +159,30 @@ export function QueueBoard() {
           );
         })}
       </section>
+        <div className="flex flex-wrap items-center gap-3 sm:pt-6">
+          {role === "dentist" && (
+            <label className="flex items-center gap-2 text-sm text-ink-700">
+              <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} className="size-4 accent-navy-700" />
+              เฉพาะผู้ป่วยของฉัน
+            </label>
+          )}
+          <a href="/display" target="_blank" rel="noopener" className={buttonClass("secondary", "lg", "rounded-xl shadow-sm")}>
+            <Monitor />
+            จอเรียกคิว
+          </a>
+          {front && (
+            <Button size="lg" className="rounded-xl bg-gradient-to-r from-navy-500 to-navy-700 shadow-md shadow-navy-600/25 hover:brightness-110" onClick={() => setWalkIn(true)}>
+              <Plus />
+              Walk-in
+            </Button>
+          )}
+        </div>
+      </div>
 
       {/* นัดวันนี้ที่ยังไม่มา */}
       {notArrived.length > 0 && (
         <section aria-label="นัดที่ยังไม่มา">
-          <h2 className="mb-2 text-sm font-medium text-ink-500">
+          <h2 className="mb-2 text-sm font-semibold text-navy-900">
             นัดวันนี้ที่ยังไม่มา <span className="font-mono">{notArrived.length}</span>
           </h2>
           <div className="flex gap-2 overflow-x-auto pb-1">
@@ -192,27 +207,23 @@ export function QueueBoard() {
         </section>
       )}
 
-      {/* บอร์ดคิว */}
-      <section aria-label="บอร์ดคิว" className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-4">
+      {/* บอร์ดคิว: การ์ดหัวคอลัมน์ + รายการใต้แต่ละคอลัมน์ */}
+      <section aria-label="บอร์ดคิว" className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-4">
         {COLUMNS.map((col) => {
           const items = shown
             .filter((a) => a.status === col.status)
             .sort((x, y) => (x.arrivedAt ?? x.start).localeCompare(y.arrivedAt ?? y.start));
           return (
-            <div key={col.status} className="grid gap-2 rounded-xl border border-ink-200 bg-navy-50/60 p-2">
-              <h2 className="flex items-center justify-between px-1.5 pt-1 text-sm font-semibold text-navy-900">
-                {col.title}
-                <span className="font-mono text-ink-500">{items.length}</span>
-              </h2>
-              {items.length === 0 && <p className="px-1.5 pb-2 text-xs text-ink-400">{col.empty}</p>}
+            <div key={col.status} className="grid gap-2.5">
+              <ColumnHead col={col} count={items.length} oldestWait={col.status === "arrived" && items[0] ? minutesSince(items[0].arrivedAt, now) : null} />
               {items.map((a) => {
                 const wait = minutesSince(a.arrivedAt, now);
                 const inRoom = minutesSince(a.calledAt, now);
                 const allergy = (a.patient?.allergies.length ?? 0) > 0;
                 return (
-                  <Card key={a.id} className={cn("grid gap-1.5 p-3", allergy && "border-l-4 border-l-danger", col.status === "done" && "opacity-75")}>
+                  <Card key={a.id} className={cn("grid gap-1.5 p-3.5", allergy && "border-l-4 border-l-danger", col.status === "done" && "opacity-75")}>
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-base font-medium text-navy-800">{a.queueNo}</span>
+                      <span className="rounded-lg bg-navy-50 px-2 py-0.5 text-base font-bold text-navy-800 tabular-nums">{a.queueNo}</span>
                       <b className="min-w-0 flex-1 truncate">{a.patient?.fullName}</b>
                       {a.walkIn && <Badge>Walk-in</Badge>}
                     </div>
@@ -285,7 +296,7 @@ export function QueueBoard() {
         })}
       </section>
 
-      {shown.length === 0 && <EmptyState icon={<BellRing />} title="ยังไม่มีคิววันนี้">{front ? "เช็กอินผู้ป่วยที่มีนัด หรือรับ Walk-in" : "คิวจะขึ้นที่นี่เมื่อเคาน์เตอร์เช็กอินผู้ป่วย"}</EmptyState>}
+      {shown.length === 0 && <EmptyState className={cn(SURFACE, "border-solid py-14")} icon={<BellRing />} title="ยังไม่มีคิววันนี้">{front ? "เช็กอินผู้ป่วยที่มีนัด หรือรับ Walk-in" : "คิวจะขึ้นที่นี่เมื่อเคาน์เตอร์เช็กอินผู้ป่วย"}</EmptyState>}
 
       <Dialog open={!!calling} onOpenChange={(o) => !o && setCalling(null)}>
         {calling && (
@@ -313,6 +324,27 @@ export function QueueBoard() {
           />
         )}
       </Dialog>
+    </div>
+    </div>
+  );
+}
+
+/** การ์ดหัวคอลัมน์: ไอคอนสี + ชื่อ + จำนวน และข้อความสรุปสั้น */
+function ColumnHead({ col, count, oldestWait }: { col: (typeof COLUMNS)[number]; count: number; oldestWait: number | null }) {
+  const t = TONE[col.tone];
+  const Icon = col.icon;
+  return (
+    <div className={cn(SURFACE, "flex items-center gap-3 bg-gradient-to-br p-4", t.card)}>
+      <span className={cn("flex size-12 shrink-0 items-center justify-center rounded-2xl [&_svg]:size-6", t.icon)}>
+        <Icon />
+      </span>
+      <span className="min-w-0 flex-1">
+        <h2 className="truncate text-base font-bold text-navy-950">{col.title}</h2>
+        <p className="truncate text-sm text-ink-600">
+          {count === 0 ? col.empty : oldestWait !== null ? `รอนานสุด ${oldestWait} นาที` : `${count} ราย`}
+        </p>
+      </span>
+      <span className={cn("self-start text-3xl font-bold tabular-nums", t.num)}>{count}</span>
     </div>
   );
 }
