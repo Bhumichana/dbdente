@@ -1,15 +1,17 @@
 "use client";
 
-import { AlarmClock, CheckCheck, FlaskConical, PackageCheck, Pencil, Plus, RotateCcw, X } from "lucide-react";
+import { AlarmClock, CalendarClock, CheckCheck, FlaskConical, PackageCheck, Pencil, Plus, RotateCcw, Search, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { MoneyInput, TeethInput } from "@/components/billing/inputs";
 import { PatientPicker, type PickedPatient } from "@/components/patient/PatientPicker";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Card, SURFACE } from "@/components/ui/card";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Alert, EmptyState, Skeleton } from "@/components/ui/feedback";
+import { PageHero } from "@/components/ui/page-hero";
+import { StatCard } from "@/components/ui/stat-card";
 import { Field, Input, Select, Textarea } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import { api, ApiError } from "@/lib/api";
@@ -29,6 +31,7 @@ export function LabBoard() {
   const [cases, setCases] = useState<LabCase[] | null>(null);
   const [labs, setLabs] = useState<Lab[]>([]);
   const [filter, setFilter] = useState<"open" | "all">("open");
+  const [q, setQ] = useState("");
   const [editing, setEditing] = useState<LabCase | "new" | null>(null);
   const [remake, setRemake] = useState<LabCase | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -55,34 +58,51 @@ export function LabBoard() {
   const overdue = cases.filter((c) => c.overdue).length;
   const soon = cases.filter((c) => c.dueSoon).length;
   const toFit = cases.filter((c) => c.status === "received").length;
-  const shown = filter === "open" ? cases.filter((c) => open(c) || c.status === "received") : cases;
+  const openCount = cases.filter((c) => open(c) || c.status === "received").length;
+  const needle = q.trim().toLowerCase();
+  const shown = (filter === "open" ? cases.filter((c) => open(c) || c.status === "received") : cases).filter(
+    (c) =>
+      !needle ||
+      [c.patient?.fullName, c.patient?.hn, c.work, c.labName, c.dentistName].some((v) => v?.toLowerCase().includes(needle)),
+  );
 
   return (
+    <div>
+      <PageHero
+        title="แลป / ส่งตรวจ"
+        actions={
+          <Button size="lg" className="rounded-xl bg-gradient-to-r from-navy-500 to-navy-700 shadow-md shadow-navy-600/25 hover:brightness-110" onClick={() => setEditing("new")}>
+            <Plus />
+            ส่งงานแล็บ
+          </Button>
+        }
+      >
+        <span className="text-ink-700">ส่งงาน → รับกลับ → ใส่ให้ผู้ป่วย · งานเลยกำหนดขึ้นก่อน{role === "dentist" ? " · แสดงเฉพาะงานของคุณ" : ""}</span>
+      </PageHero>
     <div className="mx-auto grid max-w-6xl gap-5 p-4 sm:p-6">
-      <div className="grid grid-cols-3 gap-3">
-        <Card className={cn("grid gap-0.5 px-4 py-3", overdue > 0 && "border-danger/40 bg-danger-soft/40")}>
-          <span className="flex items-center gap-1.5 text-xs text-ink-500">
-            <AlarmClock className="size-3.5" />
-            เลยกำหนดรับ
-          </span>
-          <span className={cn("font-mono text-xl", overdue > 0 ? "text-danger" : "text-ink-900")}>{overdue}</span>
-        </Card>
-        <Card className="grid gap-0.5 px-4 py-3">
-          <span className="text-xs text-ink-500">ครบกำหนดใน 2 วัน</span>
-          <span className={cn("font-mono text-xl", soon > 0 ? "text-warning" : "text-ink-900")}>{soon}</span>
-        </Card>
-        <Card className="grid gap-0.5 px-4 py-3">
-          <span className="text-xs text-ink-500">รับงานแล้ว รอใส่</span>
-          <span className="font-mono text-xl">{toFit}</span>
-        </Card>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard icon={FlaskConical} tone="blue" label="งานที่ยังไม่ปิด" value={openCount} unit="งาน" />
+        <StatCard icon={AlarmClock} tone={overdue ? "red" : "gray"} label="เลยกำหนดรับ" value={overdue} unit="งาน" note={overdue ? "ติดตามกับแล็บ" : "ไม่มี"} />
+        <StatCard icon={CalendarClock} tone={soon ? "amber" : "gray"} label="ครบกำหนดใน 2 วัน" value={soon} unit="งาน" />
+        <StatCard icon={PackageCheck} tone={toFit ? "violet" : "gray"} label="รับงานแล้ว รอใส่" value={toFit} unit="งาน" note={toFit ? "นัดผู้ป่วยมาใส่" : "ไม่มี"} />
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <div role="tablist" className="inline-flex rounded-lg border border-ink-200 bg-white p-0.5">
+      <div className={cn(SURFACE, "flex flex-wrap items-center gap-3 p-3")}>
+        <div className="relative min-w-0 flex-1 basis-64">
+          <Search className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-navy-700" />
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="ค้นหา (ผู้ป่วย, HN, ชิ้นงาน, แล็บ, ทันตแพทย์)"
+            aria-label="ค้นหางานแล็บ"
+            className="h-11 w-full rounded-xl border border-navy-100 bg-white pr-3 pl-11 text-navy-950 shadow-sm placeholder:text-ink-400 focus:border-navy-400 focus:ring-2 focus:ring-navy-100 focus:outline-none"
+          />
+        </div>
+        <div role="tablist" aria-label="กรองงานแล็บ" className="flex flex-wrap gap-1.5">
           {(
             [
-              ["open", "งานที่ยังไม่ปิด"],
-              ["all", "ทั้งหมด"],
+              ["open", `งานที่ยังไม่ปิด (${openCount})`],
+              ["all", `ทั้งหมด (${cases.length})`],
             ] as const
           ).map(([v, l]) => (
             <button
@@ -90,23 +110,20 @@ export function LabBoard() {
               role="tab"
               aria-selected={filter === v}
               onClick={() => setFilter(v)}
-              className={cn("rounded-md px-3 py-1.5 text-sm", filter === v ? "bg-navy-700 font-medium text-white" : "text-ink-600 hover:bg-navy-50")}
+              className={cn(
+                "h-10 rounded-full px-4 text-sm font-medium transition-colors",
+                filter === v ? "bg-gradient-to-r from-navy-500 to-navy-700 text-white shadow-sm" : "bg-navy-50 text-navy-800 hover:bg-navy-100",
+              )}
             >
               {l}
             </button>
           ))}
         </div>
-        {role === "dentist" && <span className="text-sm text-ink-500">แสดงเฉพาะงานของคุณ</span>}
-        <span className="flex-1" />
-        <Button onClick={() => setEditing("new")}>
-          <Plus />
-          ส่งงานแล็บ
-        </Button>
       </div>
 
       {shown.length === 0 && (
-        <EmptyState icon={<FlaskConical />} title="ไม่มีงานแล็บที่ค้างอยู่">
-          บันทึกงานที่ส่งแล็บพร้อมวันนัดรับ ระบบจะเตือนเมื่อใกล้หรือเลยกำหนด
+        <EmptyState className={cn(SURFACE, "border-solid py-14")} icon={<FlaskConical />} title={needle ? "ไม่พบงานแล็บ" : "ไม่มีงานแล็บที่ค้างอยู่"}>
+          {needle ? `ไม่มีงานที่ตรงกับ “${q}”` : "บันทึกงานที่ส่งแล็บพร้อมวันนัดรับ ระบบจะเตือนเมื่อใกล้หรือเลยกำหนด"}
         </EmptyState>
       )}
 
@@ -114,11 +131,27 @@ export function LabBoard() {
         {shown.map((c) => (
           <Card
             key={c.id}
-            className={cn("grid gap-2 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center", c.overdue && "border-l-4 border-l-danger", c.dueSoon && "border-l-4 border-l-warning")}
+            className={cn(
+              "grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-3 p-4 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center",
+              c.overdue && "border-l-4 border-l-danger",
+              c.dueSoon && "border-l-4 border-l-warning",
+            )}
           >
+            {/* วันนัดรับ */}
+            <div
+              className={cn(
+                "flex w-16 flex-col items-center justify-center self-start rounded-xl py-1.5 text-center",
+                c.overdue ? "bg-danger-soft text-danger" : c.dueSoon ? "bg-warning-soft text-warning" : "bg-navy-50 text-navy-800",
+              )}
+              title="วันนัดรับงาน"
+            >
+              <span className="text-[11px] leading-tight">นัดรับ</span>
+              <span className="text-2xl leading-none font-bold tabular-nums">{Number(c.dueDate.slice(8, 10))}</span>
+              <span className="text-xs leading-tight">{thaiDate(c.dueDate, { month: "short" })}</span>
+            </div>
             <div className="grid min-w-0 gap-1">
               <div className="flex flex-wrap items-center gap-2">
-                <Link href={`/patients/${c.patientId}`} className="font-semibold text-ink-900 hover:underline">
+                <Link href={`/patients/${c.patientId}`} className="font-bold text-navy-950 hover:underline">
                   {c.patient?.fullName}
                 </Link>
                 <span className="font-mono text-sm text-ink-500">{c.patient?.hn}</span>
@@ -126,7 +159,7 @@ export function LabBoard() {
                 {c.overdue && <Badge tone="danger-solid">เลยกำหนด</Badge>}
                 {c.dueSoon && <Badge tone="warning">ใกล้ครบกำหนด</Badge>}
               </div>
-              <p className="text-sm text-ink-700">
+              <p className="text-sm font-medium text-ink-800">
                 {c.work}
                 {c.teeth.length > 0 && (
                   <>
@@ -155,7 +188,7 @@ export function LabBoard() {
               </p>
               {c.note && <p className="text-xs text-ink-500">{c.note}</p>}
             </div>
-            <div className="flex flex-wrap gap-1.5 sm:justify-end">
+            <div className="col-span-2 flex flex-wrap gap-1.5 sm:col-span-1 sm:justify-end">
               {open(c) && (
                 <Button size="sm" disabled={busy === c.id} onClick={() => move(c, "received")}>
                   <PackageCheck />
@@ -212,6 +245,7 @@ export function LabBoard() {
           />
         )}
       </Dialog>
+    </div>
     </div>
   );
 }
