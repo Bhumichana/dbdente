@@ -1,11 +1,13 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Plus, TriangleAlert } from "lucide-react";
+import { CalendarDays, CalendarRange, ChevronLeft, ChevronRight, Plus, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type PointerEvent as RPointerEvent } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonClass } from "@/components/ui/button";
+import { SURFACE } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
+import { PageHero } from "@/components/ui/page-hero";
 import { toast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
 import { addDays, dentistColor, hhmm, minutesOf, nowLocal, saveAppointment, toMin, useClinicRefs, weekStart } from "@/lib/clinic";
@@ -78,7 +80,15 @@ export function AppointmentCalendar() {
   const [showHidden, setShowHidden] = useState(false);
   const [appts, setAppts] = useState<Appointment[]>([]);
   const [shifts, setShifts] = useState<Shift[]>([]);
-  const [dialog, setDialog] = useState<{ appointment?: Appointment; draft?: AppointmentDraft } | null>(null);
+  // มาจากปุ่ม "เพิ่มนัดหมาย" ในหน้าหลัก (?new=1) → เปิดฟอร์มนัดใหม่ทันที (หน้านี้ render ฝั่ง client เท่านั้น)
+  const [dialog, setDialog] = useState<{ appointment?: Appointment; draft?: AppointmentDraft } | null>(() =>
+    canEdit && typeof window !== "undefined" && new URLSearchParams(window.location.search).has("new")
+      ? { draft: { date: nowLocal().slice(0, 10), time: hhmm(Math.min(DAY_END - 30, Math.max(DAY_START, Math.ceil(minutesOf(nowLocal()) / 15) * 15))) } }
+      : null,
+  );
+  useEffect(() => {
+    if (window.location.search.includes("new")) window.history.replaceState(null, "", window.location.pathname);
+  }, []);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [now, setNow] = useState(nowLocal);
   const scroller = useRef<HTMLDivElement>(null);
@@ -221,30 +231,56 @@ export function AppointmentCalendar() {
     ? `${thaiDate(from, { day: "numeric", month: "short" })} – ${thaiDate(addDays(from, 6), { day: "numeric", month: "short", year: "numeric" })}`
     : thaiDate(date, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
+  const seg = (on: boolean) => cn("h-10 px-4 text-sm font-medium transition-colors", on ? "bg-gradient-to-r from-navy-500 to-navy-700 text-white shadow-sm" : "text-navy-800 hover:bg-navy-50");
+  const field = "h-10 rounded-xl border border-navy-100 bg-white px-3 text-sm text-navy-950 shadow-sm focus:border-navy-400 focus:ring-2 focus:ring-navy-100 focus:outline-none";
+
   return (
     <div className="flex h-full flex-col">
-      <div className="flex flex-wrap items-center gap-2 border-b border-ink-200 bg-white px-3 py-2 sm:px-4">
-        <div className="flex items-center">
-          <Button variant="ghost" size="icon" aria-label={week ? "สัปดาห์ก่อน" : "วันก่อนหน้า"} onClick={() => setDate(addDays(date, -step))}>
+      <PageHero title="นัดหมาย" compact>
+        <span className="flex items-center gap-1.5 text-ink-700">
+          <CalendarDays className="size-4 text-navy-700" />
+          {title}
+        </span>
+        <span className="rounded-full bg-navy-50 px-3 py-0.5 text-sm font-medium text-navy-700 ring-1 ring-navy-100">
+          <span className="tabular-nums">{count}</span> นัด
+        </span>
+        <span className={cn("flex items-center gap-1.5 rounded-full px-3 py-0.5 text-sm font-medium", live ? "bg-success-soft text-success" : "bg-ink-100 text-ink-500")}>
+          <span className={cn("size-2 rounded-full", live ? "animate-pulse bg-success" : "bg-ink-400")} />
+          {live ? "อัปเดตอัตโนมัติ" : "กำลังเชื่อมต่อ…"}
+        </span>
+      </PageHero>
+
+      <div className="flex min-h-0 flex-1 flex-col gap-3 p-3 sm:p-4">
+      <div className={cn(SURFACE, "flex flex-wrap items-center gap-2 p-2.5")}>
+        <div className="flex items-center gap-1">
+          <Button variant="secondary" size="icon" className="rounded-xl" aria-label={week ? "สัปดาห์ก่อน" : "วันก่อนหน้า"} onClick={() => setDate(addDays(date, -step))}>
             <ChevronLeft />
           </Button>
-          <Button variant="ghost" size="icon" aria-label={week ? "สัปดาห์ถัดไป" : "วันถัดไป"} onClick={() => setDate(addDays(date, step))}>
+          <Button variant="secondary" size="icon" className="rounded-xl" aria-label={week ? "สัปดาห์ถัดไป" : "วันถัดไป"} onClick={() => setDate(addDays(date, step))}>
             <ChevronRight />
           </Button>
         </div>
-        <h1 className="font-semibold text-ink-900">{title}</h1>
-        <input type="date" aria-label="เลือกวันที่" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} className="h-9 rounded-lg border border-ink-200 px-2 text-sm" />
+        <input type="date" aria-label="เลือกวันที่" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} className={field} />
         {!isToday && (
-          <Button variant="secondary" size="sm" onClick={() => setDate(now.slice(0, 10))}>
+          <Button variant="secondary" className="rounded-xl" onClick={() => setDate(now.slice(0, 10))}>
             {week ? "สัปดาห์นี้" : "วันนี้"}
           </Button>
         )}
-        <span className="text-sm text-ink-500">
-          <span className="font-mono">{count}</span> นัด
-        </span>
-        <span className="flex-1" />
+        <div role="radiogroup" aria-label="มุมมอง" className="flex overflow-hidden rounded-xl border border-navy-100 bg-white shadow-sm">
+          {(
+            [
+              ["chair", "ตามเก้าอี้"],
+              ["dentist", "ตามหมอ"],
+              ["week", "สัปดาห์"],
+            ] as const
+          ).map(([v, l]) => (
+            <button key={v} role="radio" aria-checked={view === v} onClick={() => setView(v)} className={seg(view === v)}>
+              {l}
+            </button>
+          ))}
+        </div>
         {week && (
-          <select aria-label="ทันตแพทย์" value={only} onChange={(e) => setOnly(e.target.value)} className="h-9 rounded-lg border border-ink-200 bg-white px-2 text-sm">
+          <select aria-label="ทันตแพทย์" value={only} onChange={(e) => setOnly(e.target.value)} className={field}>
             <option value="">ทุกทันตแพทย์</option>
             {dentists.map((d) => (
               <option key={d.id} value={d.id}>
@@ -253,34 +289,18 @@ export function AppointmentCalendar() {
             ))}
           </select>
         )}
-        <label className="flex items-center gap-2 text-sm text-ink-600">
+        <span className="flex-1" />
+        <label className="flex items-center gap-2 px-1 text-sm text-ink-700">
           <input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} className="size-4 accent-navy-700" />
           แสดงที่ยกเลิก
         </label>
-        <div role="radiogroup" aria-label="มุมมอง" className="flex overflow-hidden rounded-lg border border-ink-200">
-          {(
-            [
-              ["chair", "ตามเก้าอี้"],
-              ["dentist", "ตามหมอ"],
-              ["week", "สัปดาห์"],
-            ] as const
-          ).map(([v, l]) => (
-            <button
-              key={v}
-              role="radio"
-              aria-checked={view === v}
-              onClick={() => setView(v)}
-              className={cn("h-9 px-3 text-sm", view === v ? "bg-navy-700 font-medium text-white" : "bg-white text-ink-600 hover:bg-navy-50")}
-            >
-              {l}
-            </button>
-          ))}
-        </div>
-        <Link href="/schedule" className={buttonClass("ghost", "sm")}>
+        <Link href="/schedule" className={buttonClass("secondary", "md", "rounded-xl")}>
+          <CalendarRange />
           ตารางเวร
         </Link>
         {canEdit && (
           <Button
+            className="rounded-xl bg-gradient-to-r from-navy-500 to-navy-700 shadow-md shadow-navy-600/25 hover:brightness-110"
             onClick={() =>
               setDialog({
                 draft: {
@@ -295,19 +315,19 @@ export function AppointmentCalendar() {
             นัดใหม่
           </Button>
         )}
-        <span title={live ? "อัปเดตอัตโนมัติ" : "กำลังเชื่อมต่อ…"} className={cn("size-2.5 rounded-full", live ? "bg-teal-500" : "bg-ink-300")} />
       </div>
 
-      <div ref={scroller} className="min-h-0 flex-1 overflow-auto bg-white">
+      <div className={cn(SURFACE, "flex min-h-0 flex-1 flex-col overflow-hidden")}>
+      <div ref={scroller} className="min-h-0 flex-1 overflow-auto">
         <div className="relative grid min-w-max" style={{ gridTemplateColumns: `56px repeat(${cols.length}, minmax(${week ? 140 : 168}px, 1fr))` }}>
           {/* หัวคอลัมน์ */}
-          <div className="sticky top-0 left-0 z-30 h-[52px] border-r border-b border-ink-200 bg-white" />
+          <div className="sticky top-0 left-0 z-30 h-[52px] border-r border-b border-navy-100 bg-white" />
           {cols.map((c) => (
             <div
               key={c.key}
-              className={cn("sticky top-0 z-20 h-[52px] border-b border-l border-ink-200 bg-white px-3 py-2", week && c.key === now.slice(0, 10) && "bg-teal-50")}
+              className={cn("sticky top-0 z-20 h-[52px] border-b border-l border-navy-100 bg-white/95 px-3 py-2 backdrop-blur", week && c.key === now.slice(0, 10) && "bg-navy-50")}
             >
-              <div className="flex items-center gap-2 truncate text-sm font-semibold text-ink-900">
+              <div className="flex items-center gap-2 truncate text-sm font-bold text-navy-950">
                 {view === "dentist" && <span className={cn("size-2.5 shrink-0 rounded-full", dentistColor(dentists, c.key).dot)} />}
                 {week ? (
                   <button className="truncate hover:underline" onClick={() => (setDate(c.key), setView(role === "dentist" ? "dentist" : "chair"))} title="ดูรายวัน">
@@ -322,7 +342,7 @@ export function AppointmentCalendar() {
           ))}
 
           {/* แกนเวลา */}
-          <div className="sticky left-0 z-10 border-r border-ink-200 bg-white" style={{ height: (DAY_END - DAY_START) * PX }}>
+          <div className="sticky left-0 z-10 border-r border-navy-100 bg-white" style={{ height: (DAY_END - DAY_START) * PX }}>
             {hours.map((h) => (
               <div key={h} className="relative font-mono text-[11px] text-ink-500" style={{ height: 60 * PX }}>
                 <span className="absolute -top-2 right-2 bg-white px-0.5">{h > DAY_START ? hhmm(h) : ""}</span>
@@ -339,7 +359,7 @@ export function AppointmentCalendar() {
                 data-col={c.key}
                 onClick={(e) => openDraft(c.key, e)}
                 className={cn(
-                  "relative border-l border-ink-200",
+                  "relative border-l border-navy-100",
                   canEdit && "cursor-cell",
                   c.off && "bg-[repeating-linear-gradient(45deg,#eef1f6,#eef1f6_6px,#f7f9fc_6px,#f7f9fc_12px)]",
                   c.shifts && "bg-ink-50",
@@ -384,7 +404,7 @@ export function AppointmentCalendar() {
                       onClick={(e) => e.stopPropagation()}
                       onKeyDown={(e) => e.key === "Enter" && setDialog({ appointment: a })}
                       className={cn(
-                        "absolute overflow-hidden rounded-md border-l-[3px] px-2 py-1 text-left text-xs leading-snug shadow-sm transition-shadow",
+                        "absolute overflow-hidden rounded-lg border-l-[3px] px-2 py-1 text-left text-xs leading-snug shadow-sm transition-shadow hover:shadow-md",
                         color.block,
                         draggable(a) ? "cursor-grab touch-none" : "cursor-pointer",
                         a.status === "done" && "opacity-60",
@@ -444,6 +464,8 @@ export function AppointmentCalendar() {
               </div>
             ))}
         </div>
+      </div>
+      </div>
       </div>
 
       <Dialog open={!!dialog} onOpenChange={(o) => !o && setDialog(null)}>

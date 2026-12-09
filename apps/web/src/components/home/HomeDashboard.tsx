@@ -155,7 +155,7 @@ export function HomeDashboard() {
           รีเฟรชข้อมูล
         </button>
         {can(role, "owner", "receptionist") && (
-          <Link href="/appointments" className={buttonClass("primary", "lg", "rounded-xl bg-gradient-to-r from-navy-500 to-navy-700 shadow-md shadow-navy-600/25 hover:brightness-110")}>
+          <Link href="/appointments?new=1" className={buttonClass("primary", "lg", "rounded-xl bg-gradient-to-r from-navy-500 to-navy-700 shadow-md shadow-navy-600/25 hover:brightness-110")}>
             <Plus />
             เพิ่มนัดหมาย
           </Link>
