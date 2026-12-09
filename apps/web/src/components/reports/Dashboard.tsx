@@ -103,7 +103,7 @@ export function Dashboard() {
               )}
             </Card>
             <Tile label="Visit ที่รักษาเสร็จ" value={k.visits.toLocaleString("th-TH")} sub={`เฉลี่ย ฿${baht(k.avgPerVisit).replace(/\.00$/, "")} / visit`} />
-            <Tile label={data.scope === "self" ? "คนไข้ใหม่ที่ฉันรักษา" : "คนไข้ใหม่"} value={k.newPatients.toLocaleString("th-TH")} />
+            <Tile label={data.scope === "self" ? "ผู้ป่วยใหม่ที่ฉันรักษา" : "ผู้ป่วยใหม่"} value={k.newPatients.toLocaleString("th-TH")} />
             <Tile
               label="อัตรามาตามนัด"
               value={k.showRate == null ? "—" : `${(k.showRate * 100).toFixed(1)}%`}
@@ -115,7 +115,7 @@ export function Dashboard() {
           {data.watch && (
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <Watch href="/billing" icon={<AlarmClock />} label="บิลรอชำระ" value={`฿${baht(data.watch.outstanding)}`} on={data.watch.outstanding > 0} />
-              <Watch href="/installments" icon={<Wallet />} label="มัดจำคงเหลือของคนไข้" value={`฿${baht(data.watch.deposits)}`} on={false} />
+              <Watch href="/installments" icon={<Wallet />} label="มัดจำคงเหลือของผู้ป่วย" value={`฿${baht(data.watch.deposits)}`} on={false} />
               <Watch href="/lab" icon={<FlaskConical />} label="งานแล็บเลยกำหนด" value={String(data.watch.labOverdue)} on={data.watch.labOverdue > 0} />
               <Watch href="/stock" icon={<Package />} label="วัสดุต่ำกว่าจุดสั่งซื้อ" value={String(data.watch.stockLow)} on={data.watch.stockLow > 0} />
             </div>

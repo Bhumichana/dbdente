@@ -50,7 +50,7 @@ interface Row {
 const d = (iso?: string) => (iso ? new Date(iso).toLocaleDateString("sv-SE", { timeZone: "Asia/Bangkok" }) : "-");
 const line = (c: Row) =>
   `${c.code.padEnd(8)} ${c.status.padEnd(9)} ${(c.readOnly ? "ดูอย่างเดียว" : c.daysLeft !== undefined ? `เหลือ ${c.daysLeft} วัน` : "ไม่หมดอายุ").padEnd(14)} ` +
-  `ถึง ${d(c.status === "trial" ? c.trialEndsAt : c.paidUntil).padEnd(10)}  ผู้ใช้ ${String(c.users).padStart(2)}  คนไข้ ${String(c.patients).padStart(5)}  ${c.selfSignup ? "สมัครเอง" : "DBD สร้าง"}  ${c.name}${c.ownerEmail ? ` <${c.ownerEmail}>` : ""}`;
+  `ถึง ${d(c.status === "trial" ? c.trialEndsAt : c.paidUntil).padEnd(10)}  ผู้ใช้ ${String(c.users).padStart(2)}  ผู้ป่วย ${String(c.patients).padStart(5)}  ${c.selfSignup ? "สมัครเอง" : "DBD สร้าง"}  ${c.name}${c.ownerEmail ? ` <${c.ownerEmail}>` : ""}`;
 
 if (cmd === "list") {
   const rows = (await call("/api/admin/clinics")) as Row[];

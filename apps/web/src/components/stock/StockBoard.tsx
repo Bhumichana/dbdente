@@ -4,7 +4,7 @@ import { ArrowDownToLine, ArrowUpFromLine, ChevronDown, ClipboardCheck, Package 
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardHeader } from "@/components/ui/card";
+import { Card, CardHeader, SURFACE } from "@/components/ui/card";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Alert, Skeleton } from "@/components/ui/feedback";
 import { Field, Input } from "@/components/ui/input";
@@ -79,7 +79,7 @@ export function StockBoard() {
         <p className="text-sm text-ink-500">วัสดุถูกตัดอัตโนมัติตามหัตถการเมื่อรับชำระ (หมดอายุก่อน ใช้ก่อน)</p>
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-ink-200 bg-white">
+      <div className={cn(SURFACE, "overflow-x-auto")}>
         <table className="w-full min-w-[760px] text-sm">
           <thead className="bg-navy-50 text-left text-xs text-ink-500">
             <tr>

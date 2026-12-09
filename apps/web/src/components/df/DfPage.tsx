@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { MoneyInput } from "@/components/billing/inputs";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonClass } from "@/components/ui/button";
-import { Card, CardHeader } from "@/components/ui/card";
+import { Card, CardHeader, SURFACE } from "@/components/ui/card";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Alert, EmptyState, Skeleton } from "@/components/ui/feedback";
 import { Field, Input, Select } from "@/components/ui/input";
@@ -126,7 +126,7 @@ export function DfPage() {
       {owner && period && <PeriodBar period={period} onClose={() => setCloseOpen(true)} />}
 
       {owner && list && (
-        <div className="overflow-x-auto rounded-xl border border-ink-200 bg-white">
+        <div className={cn(SURFACE, "overflow-x-auto")}>
           <table className="w-full min-w-[900px] text-sm">
             <thead className="bg-navy-50 text-left text-xs text-ink-500">
               <tr>
@@ -283,12 +283,12 @@ function DfDetail({ d, self, onChanged }: { d: DfSummary; self: boolean; onChang
         {lines.length === 0 ? (
           <EmptyState title="ยังไม่มีเคสในเดือนนี้" />
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-ink-200 bg-white">
+          <div className={cn(SURFACE, "overflow-x-auto")}>
             <table className="w-full min-w-[720px] text-sm">
               <thead className="bg-navy-50 text-left text-xs text-ink-500">
                 <tr>
                   <th className="px-3 py-2.5 font-medium">วันที่</th>
-                  <th className="px-3 py-2.5 font-medium">คนไข้ / รายการ</th>
+                  <th className="px-3 py-2.5 font-medium">ผู้ป่วย / รายการ</th>
                   <th className="px-3 py-2.5 text-right font-medium">สุทธิ</th>
                   <th className="px-3 py-2.5 text-right font-medium">หัก</th>
                   <th className="px-3 py-2.5 text-right font-medium">%</th>

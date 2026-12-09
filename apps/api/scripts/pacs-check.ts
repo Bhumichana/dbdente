@@ -4,9 +4,9 @@
  *   npm run pacs:check                                  → auth + QIDO 5 studies ล่าสุด
  *   npm run pacs:check -- --patient <PatientID>         → + ดึงภาพจริง (WADO) และ thumbnail พร้อมจับเวลา
  *   npm run pacs:check -- --patient <PatientID> --link p1
- *                                                       → ผูกคนไข้เดโม p1 กับ PatientID นี้ เพื่อเปิดใน Viewer
+ *                                                       → ผูกผู้ป่วยเดโม p1 กับ PatientID นี้ เพื่อเปิดใน Viewer
  *
- * แสดงเฉพาะ PatientID / วันที่ / modality — ไม่พิมพ์ชื่อคนไข้
+ * แสดงเฉพาะ PatientID / วันที่ / modality — ไม่พิมพ์ชื่อผู้ป่วย
  */
 import { config } from "../src/config.js";
 import { parseMeta } from "../src/imaging/dicom.js";
@@ -98,14 +98,14 @@ ok(thumb ? `${thumb.contentType} ${(thumb.body.byteLength / 1024).toFixed(0)} KB
 if (link) {
   await initStore();
   const [row] = await system().select({ clinicId: patientTable.clinicId }).from(patientTable).where(eq(patientTable.id, link)).limit(1);
-  if (!row) fail("--link", `ไม่พบคนไข้เดโม ${link}`);
+  if (!row) fail("--link", `ไม่พบผู้ป่วยเดโม ${link}`);
   await withClinic(row!.clinicId, async () => {
     const p = getDb().patients.find((x) => x.id === link)!;
     p.pacsPatientId = patientId;
     await save();
   });
   await closeStore();
-  console.log(`7) ผูกคนไข้เดโม ${link} → PatientID ${patientId} แล้ว — รีสตาร์ท API แล้วเปิดคนไข้รายนี้ในเว็บ`);
+  console.log(`7) ผูกผู้ป่วยเดโม ${link} → PatientID ${patientId} แล้ว — รีสตาร์ท API แล้วเปิดผู้ป่วยรายนี้ในเว็บ`);
 }
 
 console.log("\nผ่านทุกขั้น ✓");

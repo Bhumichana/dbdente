@@ -417,8 +417,8 @@ export const SIGNER_RELATION = { self: "ผู้รับการรักษ�
 // ---------- แผนการรักษา / ใบเสนอราคา ----------
 export type TreatmentPlanStatus = "draft" | "accepted" | "completed" | "cancelled";
 export const TREATMENT_STATUS: Record<TreatmentPlanStatus, { label: string; tone: "warning" | "navy" | "success" | "neutral" }> = {
-  draft: { label: "ร่าง · รอคนไข้ตกลง", tone: "warning" },
-  accepted: { label: "คนไข้ตกลงแล้ว", tone: "navy" },
+  draft: { label: "ร่าง · รอผู้ป่วยตกลง", tone: "warning" },
+  accepted: { label: "ผู้ป่วยตกลงแล้ว", tone: "navy" },
   completed: { label: "รักษาครบแล้ว", tone: "success" },
   cancelled: { label: "ยกเลิก", tone: "neutral" },
 };
@@ -659,7 +659,7 @@ export type LabStatus = "sent" | "received" | "fitted" | "remake" | "cancelled";
 export const LAB_STATUS: Record<LabStatus, { label: string; tone: "navy" | "success" | "warning" | "neutral" }> = {
   sent: { label: "ส่งแล็บแล้ว", tone: "navy" },
   received: { label: "รับงานแล้ว รอใส่", tone: "warning" },
-  fitted: { label: "ใส่ให้คนไข้แล้ว", tone: "success" },
+  fitted: { label: "ใส่ให้ผู้ป่วยแล้ว", tone: "success" },
   remake: { label: "ส่งแก้", tone: "warning" },
   cancelled: { label: "ยกเลิก", tone: "neutral" },
 };
@@ -758,7 +758,7 @@ export interface Bridge {
 }
 export type BridgeFileStatus = "unmatched" | "matched" | "retry" | "sent" | "failed";
 export const BRIDGE_FILE: Record<BridgeFileStatus, { label: string; tone: "warning" | "navy" | "success" | "danger" }> = {
-  unmatched: { label: "รอจับคู่คนไข้", tone: "warning" },
+  unmatched: { label: "รอจับคู่ผู้ป่วย", tone: "warning" },
   matched: { label: "กำลังส่ง", tone: "navy" },
   retry: { label: "รอส่งซ้ำอัตโนมัติ", tone: "navy" },
   sent: { label: "อยู่ใน PACS แล้ว", tone: "success" },

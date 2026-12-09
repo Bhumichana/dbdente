@@ -143,7 +143,7 @@ export function vatOf(items: InvoiceItem[], rate = VAT_RATE): InvoiceVat {
 
 export const partyOfClinic = (c: Clinic): InvoiceParty => ({ name: c.name, address: c.address, taxId: c.taxId, branchNo: c.branchNo });
 
-/** ข้อมูลผู้ซื้อ: null / ว่างทั้งหมด = ล้าง (ออกในนามคนไข้) */
+/** ข้อมูลผู้ซื้อ: null / ว่างทั้งหมด = ล้าง (ออกในนามผู้ป่วย) */
 export function parseParty(raw: unknown): { ok: InvoiceParty | undefined } | { error: string } {
   if (raw === null || raw === undefined || raw === "") return { ok: undefined };
   if (typeof raw !== "object") return { error: "ข้อมูลผู้ซื้อไม่ถูกต้อง" };
@@ -456,7 +456,7 @@ export function registerBillingRoutes(app: Express) {
     if (taxInvoice && (!clinic.taxId || !clinic.address))
       return bad(res, 409, "คลินิกจด VAT แต่ยังไม่มีเลขประจำตัวผู้เสียภาษี/ที่อยู่ — ตั้งค่าที่หน้าตั้งค่าคลินิก");
     if (taxInvoice && !buyer) {
-      // ใบกำกับภาษีเต็มรูปต้องมีชื่อ-ที่อยู่ผู้ซื้อ → ใช้ข้อมูลคนไข้
+      // ใบกำกับภาษีเต็มรูปต้องมีชื่อ-ที่อยู่ผู้ซื้อ → ใช้ข้อมูลผู้ป่วย
       const pt = db.patients.find((x) => x.id === inv.patientId)!;
       buyer = { name: pt.fullName, address: pt.address };
     }

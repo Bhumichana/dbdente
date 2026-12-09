@@ -21,7 +21,7 @@ export function EditPatient() {
   if (role !== "owner" && role !== "receptionist") {
     return (
       <div className="p-6">
-        <EmptyState icon={<ShieldAlert />} title="แก้ไขข้อมูลคนไข้ได้เฉพาะเคาน์เตอร์และเจ้าของคลินิก" />
+        <EmptyState icon={<ShieldAlert />} title="แก้ไขข้อมูลผู้ป่วยได้เฉพาะเคาน์เตอร์และเจ้าของคลินิก" />
       </div>
     );
   }

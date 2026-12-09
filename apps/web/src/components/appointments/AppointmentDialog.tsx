@@ -68,7 +68,7 @@ export function AppointmentDialog({
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!patient) return setError("เลือกคนไข้");
+    if (!patient) return setError("เลือกผู้ป่วย");
     if (!f.dentistId) return setError("เลือกทันตแพทย์");
     if (!f.procedure.trim()) return setError("ระบุหัตถการ");
     setBusy(true);
@@ -121,14 +121,14 @@ export function AppointmentDialog({
             <span className="flex-1" />
             <Link href={`/patients/${a.patientId}`} className={buttonClass("ghost", "sm")}>
               <ExternalLink />
-              แฟ้มคนไข้
+              แฟ้มผู้ป่วย
             </Link>
           </div>
         )}
 
         <div className="grid gap-1.5">
           <label htmlFor="appt-patient" className="text-sm font-medium text-ink-700">
-            คนไข้
+            ผู้ป่วย
           </label>
           <PatientPicker id="appt-patient" value={patient} onChange={setPatient} disabled={!!a || !editable} />
         </div>

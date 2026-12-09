@@ -1,5 +1,7 @@
 "use client";
 
+import { SURFACE } from "@/components/ui/card";
+import { cn } from "@/lib/cn";
 import { PERMANENT, PRIMARY, STATUS_STYLE } from "@/lib/fdi";
 import type { ToothRecord } from "@/lib/types";
 import { ToothGlyph } from "./ToothGlyph";
@@ -85,15 +87,15 @@ export function ToothChart({ records, filmCount, selected, onSelect, dentition, 
         </div>
       </div>
 
-      <div className="space-y-1 rounded-xl border border-ink-200 bg-white p-2">
+      <div className={cn(SURFACE, "space-y-1 p-2")}>
         {showPermanent && row(PERMANENT.upper, true, 16)}
         {showPrimary && (
           <div className={showPermanent ? "px-[15.6%]" : ""}>{row(PRIMARY.upper, true, 10)}</div>
         )}
         <div className="flex items-center gap-2 py-0.5 text-[10px] text-ink-400">
-          <span>ขวาคนไข้</span>
+          <span>ขวาผู้ป่วย</span>
           <span className="h-px flex-1 bg-ink-200" />
-          <span>ซ้ายคนไข้</span>
+          <span>ซ้ายผู้ป่วย</span>
         </div>
         {showPrimary && (
           <div className={showPermanent ? "px-[15.6%]" : ""}>{row(PRIMARY.lower, false, 10)}</div>

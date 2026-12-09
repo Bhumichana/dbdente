@@ -21,8 +21,8 @@ import { useRole, useSession } from "@/lib/session";
 import { CHAIR_STATUS, type Appointment, type AppointmentStatus, type Chair, type ChairStatus } from "@/lib/types";
 
 const COLUMNS: { status: AppointmentStatus; title: string; empty: string }[] = [
-  { status: "arrived", title: "รอตรวจ", empty: "ไม่มีคนไข้รอ" },
-  { status: "in_room", title: "ในห้องตรวจ", empty: "ยังไม่มีคนไข้ในห้อง" },
+  { status: "arrived", title: "รอตรวจ", empty: "ไม่มีผู้ป่วยรอ" },
+  { status: "in_room", title: "ในห้องตรวจ", empty: "ยังไม่มีผู้ป่วยในห้อง" },
   { status: "awaiting_payment", title: "รอชำระเงิน", empty: "ไม่มีรายการรอชำระ" },
   { status: "done", title: "เสร็จแล้ว", empty: "—" },
 ];
@@ -106,7 +106,7 @@ export function QueueBoard() {
         {role === "dentist" && (
           <label className="flex items-center gap-2 text-sm text-ink-600">
             <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} className="size-4 accent-navy-700" />
-            เฉพาะคนไข้ของฉัน
+            เฉพาะผู้ป่วยของฉัน
           </label>
         )}
         <a href="/display" target="_blank" rel="noopener" className={buttonClass("secondary")}>
@@ -285,7 +285,7 @@ export function QueueBoard() {
         })}
       </section>
 
-      {shown.length === 0 && <EmptyState icon={<BellRing />} title="ยังไม่มีคิววันนี้">{front ? "เช็กอินคนไข้ที่มีนัด หรือรับ Walk-in" : "คิวจะขึ้นที่นี่เมื่อเคาน์เตอร์เช็กอินคนไข้"}</EmptyState>}
+      {shown.length === 0 && <EmptyState icon={<BellRing />} title="ยังไม่มีคิววันนี้">{front ? "เช็กอินผู้ป่วยที่มีนัด หรือรับ Walk-in" : "คิวจะขึ้นที่นี่เมื่อเคาน์เตอร์เช็กอินผู้ป่วย"}</EmptyState>}
 
       <Dialog open={!!calling} onOpenChange={(o) => !o && setCalling(null)}>
         {calling && (
@@ -338,7 +338,7 @@ function CallDialog({ appt, chairs, busyChairIds, onCall }: { appt: Appointment;
             >
               <b>{c.name}</b>
               <span className={cn("text-xs", chairId === c.id ? "text-navy-100" : "text-ink-500")}>
-                {busyChairIds.includes(c.id) ? "มีคนไข้อยู่" : CHAIR_STATUS[c.status].label}
+                {busyChairIds.includes(c.id) ? "มีผู้ป่วยอยู่" : CHAIR_STATUS[c.status].label}
                 {c.id === appt.chairId && " · ตามนัด"}
               </span>
             </button>
@@ -364,7 +364,7 @@ function WalkInDialog({ dentists, onDone }: { dentists: { id: string; name: stri
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!patient) return setError("เลือกคนไข้");
+    if (!patient) return setError("เลือกผู้ป่วย");
     if (!dentistId) return setError("เลือกทันตแพทย์");
     setBusy(true);
     try {
@@ -382,15 +382,15 @@ function WalkInDialog({ dentists, onDone }: { dentists: { id: string; name: stri
   }
 
   return (
-    <DialogContent title="รับคนไข้ Walk-in" description="คนไข้จะเข้าคิว “รอตรวจ” ทันที">
+    <DialogContent title="รับผู้ป่วย Walk-in" description="ผู้ป่วยจะเข้าคิว “รอตรวจ” ทันที">
       <form onSubmit={submit} className="grid gap-4 px-5 pt-3 pb-5">
         <div className="grid gap-1.5">
           <label htmlFor="walkin-patient" className="text-sm font-medium text-ink-700">
-            คนไข้
+            ผู้ป่วย
           </label>
           <PatientPicker id="walkin-patient" value={patient} onChange={setPatient} />
           <Link href="/patients/new" className="text-xs text-teal-700 underline">
-            คนไข้ใหม่? ลงทะเบียนก่อน
+            ผู้ป่วยใหม่? ลงทะเบียนก่อน
           </Link>
         </div>
         <Field label="ทันตแพทย์">

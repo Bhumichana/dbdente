@@ -20,7 +20,7 @@ import { INVOICE_STATUS, PAYMENT_METHOD, type InstallmentPlan, type InvoiceSumma
 
 const KIND_LABEL = { deposit: "รับมัดจำ", installment: "ค่างวด", service: "" } as const;
 
-/** แท็บการเงินในแฟ้มคนไข้: ค้างชำระ / มัดจำ / แผนผ่อน / บิลย้อนหลัง */
+/** แท็บการเงินในแฟ้มผู้ป่วย: ค้างชำระ / มัดจำ / แผนผ่อน / บิลย้อนหลัง */
 export function PatientBilling({ patient }: { patient: Patient }) {
   const router = useRouter();
   const [list, setList] = useState<InvoiceSummary[] | null>(null);

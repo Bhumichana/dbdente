@@ -1,5 +1,5 @@
 /**
- * งานหน้าร้าน: ทะเบียนคนไข้ · เก้าอี้ทำฟัน · นัดหมาย · คิววันนี้
+ * งานหน้าร้าน: ทะเบียนผู้ป่วย · เก้าอี้ทำฟัน · นัดหมาย · คิววันนี้
  * เวลาทั้งหมดเป็นเวลาท้องถิ่นไทย (Asia/Bangkok) รูปแบบ YYYY-MM-DDTHH:mm
  */
 import crypto from "node:crypto";
@@ -124,7 +124,7 @@ function parseAppointment(req: AuthedRequest, base?: Appointment) {
   const db = getDb();
   const clinicId = req.user!.clinicId;
   const patientId = String(body.patientId ?? base?.patientId ?? "");
-  if (!db.patients.some((p) => p.id === patientId && p.clinicId === clinicId)) return { error: "เลือกคนไข้" };
+  if (!db.patients.some((p) => p.id === patientId && p.clinicId === clinicId)) return { error: "เลือกผู้ป่วย" };
   const dentistId = String(body.dentistId ?? base?.dentistId ?? "");
   // หมอ/เก้าอี้ที่ปิดใช้งาน ใช้กับนัดใหม่ไม่ได้ (นัดเดิมที่ไม่ได้เปลี่ยนค่านี้ยังแก้ไขได้)
   if (!db.users.some((u) => u.id === dentistId && u.clinicId === clinicId && (u.role === "dentist" || u.role === "owner") && (u.active !== false || dentistId === base?.dentistId)))
@@ -183,7 +183,7 @@ export function registerClinicRoutes(app: Express) {
     const status = req.body?.status as ChairStatus;
     if (!["available", "preparing", "in_use", "maintenance"].includes(status)) return bad(res, 400, "สถานะไม่ถูกต้อง");
     const occupied = getDb().appointments.some((a) => a.chairId === chair.id && a.status === "in_room");
-    if (occupied && status !== "in_use") return bad(res, 409, `${chair.name} มีคนไข้อยู่ในห้อง`);
+    if (occupied && status !== "in_use") return bad(res, 409, `${chair.name} มีผู้ป่วยอยู่ในห้อง`);
     setChair(chair, status);
     await save();
     audit({ ...ctx(req), action: "CHAIR_STATUS", target: `${chair.id}:${status}` });
@@ -202,7 +202,7 @@ export function registerClinicRoutes(app: Express) {
         p.clinicId === clinicId &&
         ((r.ok.citizenId && p.citizenId === r.ok.citizenId) || (p.fullName === r.ok.fullName && p.birthDate === r.ok.birthDate)),
     );
-    if (dup) return bad(res, 409, `มีคนไข้นี้ในระบบแล้ว (${dup.hn} ${dup.fullName})`, { existingId: dup.id });
+    if (dup) return bad(res, 409, `มีผู้ป่วยนี้ในระบบแล้ว (${dup.hn} ${dup.fullName})`, { existingId: dup.id });
     const p: Patient = { id: `p${crypto.randomUUID().slice(0, 8)}`, clinicId, hn: nextHn(clinicId), ...r.ok, createdAt: new Date().toISOString() };
     db.patients.push(p);
     await save();
@@ -213,7 +213,7 @@ export function registerClinicRoutes(app: Express) {
   app.put("/api/patients/:patientId", requireRole("owner", "receptionist"), async (req: AuthedRequest, res) => {
     const db = getDb();
     const p = db.patients.find((x) => x.id === req.params.patientId && x.clinicId === req.user!.clinicId);
-    if (!p) return bad(res, 404, "ไม่พบคนไข้");
+    if (!p) return bad(res, 404, "ไม่พบผู้ป่วย");
     const r = parsePatient(req.body ?? {});
     if ("error" in r) return bad(res, 400, r.error, { field: r.field });
     const dup = r.ok.citizenId && db.patients.find((x) => x.id !== p.id && x.clinicId === p.clinicId && x.citizenId === r.ok.citizenId);
@@ -225,7 +225,7 @@ export function registerClinicRoutes(app: Express) {
   });
 
   // ----- appointments -----
-  /** จอเรียกคิว: เฉพาะเลขคิว ห้อง และชื่อแบบปิดบัง — ไม่ส่งข้อมูลอื่นของคนไข้ไปจอสาธารณะ */
+  /** จอเรียกคิว: เฉพาะเลขคิว ห้อง และชื่อแบบปิดบัง — ไม่ส่งข้อมูลอื่นของผู้ป่วยไปจอสาธารณะ */
   app.get("/api/queue/display", (req: AuthedRequest, res) => {
     const db = getDb();
     const today = todayLocal();
@@ -246,7 +246,7 @@ export function registerClinicRoutes(app: Express) {
   app.get("/api/appointments", (req: AuthedRequest, res) => {
     const money = req.user!.role === "owner" || req.user!.role === "receptionist";
     const v = (a: Appointment) => view(a, money);
-    // นัดทั้งหมดของคนไข้รายเดียว (แฟ้มคนไข้)
+    // นัดทั้งหมดของผู้ป่วยรายเดียว (แฟ้มผู้ป่วย)
     if (req.query.patientId) {
       return void res.json(
         getDb()
@@ -299,7 +299,7 @@ export function registerClinicRoutes(app: Express) {
     if (!["booked", "arrived"].includes(a.status)) return bad(res, 409, "นัดนี้เริ่มรักษาแล้ว แก้ไขไม่ได้");
     const r = parseAppointment(req, a);
     if ("error" in r) return bad(res, 400, r.error!);
-    if (a.status === "arrived" && r.ok!.start !== a.start) return bad(res, 409, "คนไข้มาถึงแล้ว ย้ายเวลาไม่ได้");
+    if (a.status === "arrived" && r.ok!.start !== a.start) return bad(res, 409, "ผู้ป่วยมาถึงแล้ว ย้ายเวลาไม่ได้");
     const next = { ...a, ...r.ok! };
     const c = conflict(next);
     if (c) return bad(res, 409, c);
@@ -333,7 +333,7 @@ export function registerClinicRoutes(app: Express) {
       if (!chair) return bad(res, 400, "เลือกเก้าอี้");
       if (chair.status === "maintenance") return bad(res, 409, `${chair.name} ปิดซ่อมอยู่`);
       const busy = db.appointments.find((x) => x.chairId === chair.id && x.status === "in_room");
-      if (busy) return bad(res, 409, `${chair.name} มีคนไข้อยู่ในห้อง`);
+      if (busy) return bad(res, 409, `${chair.name} มีผู้ป่วยอยู่ในห้อง`);
       a.chairId = chair.id;
       a.calledAt = now;
       setChair(chair, "in_use");

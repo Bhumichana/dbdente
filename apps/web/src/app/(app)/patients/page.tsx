@@ -28,11 +28,11 @@ export default function PatientsPage() {
   return (
     <div className="mx-auto w-full max-w-4xl p-4 sm:p-6">
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <h1 className="text-xl font-semibold">ทะเบียนคนไข้</h1>
+        <h1 className="text-xl font-semibold">ทะเบียนผู้ป่วย</h1>
         {list && <span className="font-mono text-sm text-ink-500">{list.length} ราย</span>}
         <div className="relative ml-auto w-full sm:w-72">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-400" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหาชื่อ, HN หรือเบอร์โทร" aria-label="ค้นหาคนไข้" className="pl-9" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหาชื่อ, HN หรือเบอร์โทร" aria-label="ค้นหาผู้ป่วย" className="pl-9" />
         </div>
         {(role === "owner" || role === "receptionist") && (
           <Link href="/patients/new" className={buttonClass()}>
@@ -43,8 +43,8 @@ export default function PatientsPage() {
       </div>
 
       {list?.length === 0 ? (
-        <EmptyState icon={<Users />} title="ไม่พบคนไข้">
-          ไม่มีคนไข้ที่ตรงกับ “{q}” ลองค้นด้วย HN หรือชื่อบางส่วน
+        <EmptyState icon={<Users />} title="ไม่พบผู้ป่วย">
+          ไม่มีผู้ป่วยที่ตรงกับ “{q}” ลองค้นด้วย HN หรือชื่อบางส่วน
         </EmptyState>
       ) : (
         <Card className="overflow-hidden">

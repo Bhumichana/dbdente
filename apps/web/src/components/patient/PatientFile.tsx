@@ -31,7 +31,7 @@ const TABS = [
   { value: "consent", label: "เอกสารยินยอม", icon: FileSignature, roles: ["owner", "dentist", "receptionist", "assistant"] },
 ] as const satisfies { value: string; label: string; icon: unknown; roles: Role[] }[];
 
-/** แฟ้มคนไข้: แถบแจ้งเตือน + แท็บ (แท็บที่เลือกอยู่ใน ?tab= เพื่อให้ลิงก์/ย้อนกลับได้) */
+/** แฟ้มผู้ป่วย: แถบแจ้งเตือน + แท็บ (แท็บที่เลือกอยู่ใน ?tab= เพื่อให้ลิงก์/ย้อนกลับได้) */
 export function PatientFile() {
   const { id } = useParams<{ id: string }>();
   const user = useSession((s) => s.user);

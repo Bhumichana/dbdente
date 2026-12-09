@@ -113,10 +113,10 @@ function billRow(req: AuthedRequest, plan: InstallmentPlan, no: number) {
 }
 
 export function registerPlanRoutes(app: Express) {
-  /** ภาพรวมการเงินของคนไข้: มัดจำคงเหลือ + แผนผ่อน */
+  /** ภาพรวมการเงินของผู้ป่วย: มัดจำคงเหลือ + แผนผ่อน */
   app.get("/api/patients/:patientId/finance", requireRole(...FRONT), (req: AuthedRequest, res) => {
     const p = getDb().patients.find((x) => x.id === req.params.patientId && x.clinicId === req.user!.clinicId);
-    if (!p) return bad(res, 404, "ไม่พบคนไข้");
+    if (!p) return bad(res, 404, "ไม่พบผู้ป่วย");
     res.json({
       depositBalance: depositBalance(p.id),
       plans: getDb()
@@ -129,7 +129,7 @@ export function registerPlanRoutes(app: Express) {
   /** รับมัดจำ → บิลร่างชนิด deposit แล้วไปรับชำระที่หน้าการเงิน */
   app.post("/api/patients/:patientId/deposits", requireRole(...FRONT), async (req: AuthedRequest, res) => {
     const p = getDb().patients.find((x) => x.id === req.params.patientId && x.clinicId === req.user!.clinicId);
-    if (!p) return bad(res, 404, "ไม่พบคนไข้");
+    if (!p) return bad(res, 404, "ไม่พบผู้ป่วย");
     const amount = Number(req.body?.amount);
     if (!Number.isInteger(amount) || amount <= 0 || amount > MAX) return bad(res, 400, "จำนวนเงินไม่ถูกต้อง");
     const note = String(req.body?.note ?? "").trim().slice(0, 100);
@@ -158,7 +158,7 @@ export function registerPlanRoutes(app: Express) {
     const clinicId = req.user!.clinicId;
     const b = (req.body ?? {}) as Record<string, unknown>;
     const p = db.patients.find((x) => x.id === b.patientId && x.clinicId === clinicId);
-    if (!p) return bad(res, 400, "เลือกคนไข้");
+    if (!p) return bad(res, 400, "เลือกผู้ป่วย");
     const dentist = db.users.find((u) => u.id === b.dentistId && u.clinicId === clinicId && (u.role === "dentist" || u.role === "owner"));
     if (!dentist) return bad(res, 400, "เลือกทันตแพทย์");
     const procedureId = b.procedureId ? String(b.procedureId) : undefined;
@@ -171,12 +171,12 @@ export function registerPlanRoutes(app: Express) {
     if (!Number.isInteger(total) || total <= 0 || total > MAX) return bad(res, 400, "ยอดรวมไม่ถูกต้อง");
     if (!Number.isInteger(downPayment) || downPayment < 0 || downPayment >= total) return bad(res, 400, "เงินดาวน์ต้องน้อยกว่ายอดรวม");
     if (!Number.isInteger(count) || count < 1 || count > 60) return bad(res, 400, "จำนวนงวดต้องเป็น 1–60");
-    // ผ่อนค่ารักษาของแผนการรักษา (คนไข้ตกลงแล้ว) — 1 แผนการรักษาผูกแผนผ่อนที่ใช้อยู่ได้ 1 แผน
+    // ผ่อนค่ารักษาของแผนการรักษา (ผู้ป่วยตกลงแล้ว) — 1 แผนการรักษาผูกแผนผ่อนที่ใช้อยู่ได้ 1 แผน
     let treatmentPlanId: string | undefined;
     if (b.treatmentPlanId) {
       const tp = db.treatmentPlans.find((x) => x.id === b.treatmentPlanId && x.patientId === p.id);
-      if (!tp) return bad(res, 400, "ไม่พบแผนการรักษาของคนไข้นี้");
-      if (tp.status !== "accepted" && tp.status !== "completed") return bad(res, 409, "แผนการรักษายังไม่ได้รับการตกลงจากคนไข้");
+      if (!tp) return bad(res, 400, "ไม่พบแผนการรักษาของผู้ป่วยนี้");
+      if (tp.status !== "accepted" && tp.status !== "completed") return bad(res, 409, "แผนการรักษายังไม่ได้รับการตกลงจากผู้ป่วย");
       if (db.plans.some((x) => x.treatmentPlanId === tp.id && x.status !== "cancelled")) return bad(res, 409, `แผนการรักษา ${tp.quoteNo} มีแผนผ่อนอยู่แล้ว`);
       treatmentPlanId = tp.id;
     }

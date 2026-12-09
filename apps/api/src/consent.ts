@@ -1,5 +1,5 @@
 /**
- * E-Consent: สร้างเอกสารจากเทมเพลต → ส่งไปแท็บเล็ต (Kiosk) → คนไข้ติ๊กยินยอม + เซ็น → ล็อกเอกสาร
+ * E-Consent: สร้างเอกสารจากเทมเพลต → ส่งไปแท็บเล็ต (Kiosk) → ผู้ป่วยติ๊กยินยอม + เซ็น → ล็อกเอกสาร
  * เอกสารที่เซ็นแล้วแก้ไม่ได้ และเก็บ hash ไว้ตรวจว่าไม่ถูกแก้ภายหลัง
  */
 import crypto from "node:crypto";
@@ -48,7 +48,7 @@ const line = (v: unknown, max: number) => String(v ?? "").trim().replace(/\s+/g,
 
 type Parsed = { ok: Pick<ConsentTemplate, "title" | "body" | "checks" | "active"> } | { error: string; field: string };
 
-/** ตรวจเทมเพลตที่เจ้าของแก้ — ตัวแปรสะกดผิดจะถูกปฏิเสธ (ไม่อย่างนั้นคนไข้จะเห็น {patinet} ในเอกสาร) */
+/** ตรวจเทมเพลตที่เจ้าของแก้ — ตัวแปรสะกดผิดจะถูกปฏิเสธ (ไม่อย่างนั้นผู้ป่วยจะเห็น {patinet} ในเอกสาร) */
 export function parseTemplate(b: Record<string, unknown>): Parsed {
   const title = line(b.title, 200);
   if (title.length < 3) return { error: "กรอกชื่อเอกสาร", field: "title" };
@@ -124,7 +124,7 @@ export function registerConsentRoutes(app: Express) {
 
   app.get("/api/patients/:patientId/consents", (req: AuthedRequest, res) => {
     const p = patientOf(req);
-    if (!p) return bad(res, 404, "ไม่พบคนไข้");
+    if (!p) return bad(res, 404, "ไม่พบผู้ป่วย");
     res.json(
       getDb()
         .consents.filter((c) => c.patientId === p.id)
@@ -136,7 +136,7 @@ export function registerConsentRoutes(app: Express) {
   app.post("/api/patients/:patientId/consents", requireRole("owner", "dentist", "receptionist", "assistant"), async (req: AuthedRequest, res) => {
     const db = getDb();
     const p = patientOf(req);
-    if (!p) return bad(res, 404, "ไม่พบคนไข้");
+    if (!p) return bad(res, 404, "ไม่พบผู้ป่วย");
     const t = db.consentTemplates.find((x) => x.id === req.body?.templateId && x.clinicId === p.clinicId && isActive(x));
     if (!t) return bad(res, 400, "เลือกเอกสาร");
     const dentist = db.users.find((u) => u.id === req.body?.dentistId && u.clinicId === p.clinicId && (u.role === "dentist" || u.role === "owner"));
@@ -203,7 +203,7 @@ export function registerConsentRoutes(app: Express) {
     res.json(view(c));
   });
 
-  /** คนไข้เซ็นบนแท็บเล็ต */
+  /** ผู้ป่วยเซ็นบนแท็บเล็ต */
   app.post("/api/consents/:id/sign", async (req: AuthedRequest, res) => {
     const c = find(req);
     if (!c) return bad(res, 404, "ไม่พบเอกสาร");

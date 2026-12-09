@@ -43,7 +43,7 @@ try {
   const pay = (id: string, amount: number, extra: Record<string, unknown> = {}) =>
     call("POST", `/api/invoices/${id}/pay`, { payments: [{ method: "transfer", amount }], ...extra }, O);
 
-  const pt = (await call("POST", "/api/patients", { fullName: "คนไข้ ภาษี", birthDate: "1985-01-01", sex: "F", address: "99 หมู่ 1 นนทบุรี" }, O)).body;
+  const pt = (await call("POST", "/api/patients", { fullName: "ผู้ป่วย ภาษี", birthDate: "1985-01-01", sex: "F", address: "99 หมู่ 1 นนทบุรี" }, O)).body;
 
   // ===== ใบกำกับภาษีในนามบริษัท =====
   const inv = await visit(pt.id, "ขูดหินปูน");
@@ -74,7 +74,7 @@ try {
   assert.equal(t1.seller.branchNo, undefined, "สำนักงานใหญ่");
   ok(`ใบกำกับภาษี ${t1.taxInvoiceNo}: แยกยกเว้น ${scale.price / 100} / ก่อน VAT 150 / VAT 10.50 · ผู้ซื้อ + ผู้ขาย ณ วันออก`);
 
-  // ===== ใบที่มีแต่ค่ารักษา → ใบเสร็จธรรมดา · ไม่ระบุผู้ซื้อ → ใช้คนไข้ =====
+  // ===== ใบที่มีแต่ค่ารักษา → ใบเสร็จธรรมดา · ไม่ระบุผู้ซื้อ → ใช้ผู้ป่วย =====
   const inv2 = await visit(pt.id, "ขูดหินปูน");
   const r2 = (await pay(inv2.id, inv2.total)).body;
   assert.equal(r2.taxInvoiceNo, undefined);
@@ -84,8 +84,8 @@ try {
   const items3 = [{ procedureId: brush.body.id, name: "แปรงสีฟัน", teeth: [], qty: 2, unitPrice: 10700, discount: 0 }];
   const r3 = (await pay(inv3.id, 21400, { items: items3 })).body;
   assert.match(r3.taxInvoiceNo, /-0002$/);
-  assert.deepEqual(r3.buyer, { name: "คนไข้ ภาษี", address: "99 หมู่ 1 นนทบุรี" });
-  ok("ค่ารักษาล้วน → ใบเสร็จธรรมดา (ไม่มีเลข TX) · ใบกำกับภาษีไม่ระบุผู้ซื้อ → ชื่อ/ที่อยู่คนไข้");
+  assert.deepEqual(r3.buyer, { name: "ผู้ป่วย ภาษี", address: "99 หมู่ 1 นนทบุรี" });
+  ok("ค่ารักษาล้วน → ใบเสร็จธรรมดา (ไม่มีเลข TX) · ใบกำกับภาษีไม่ระบุผู้ซื้อ → ชื่อ/ที่อยู่ผู้ป่วย");
 
   // ===== ยกเลิก → ใบใหม่: เลข TX เดิมคงอยู่ ใบใหม่ได้เลขถัดไป · ผู้ซื้อคัดลอกตาม =====
   const v = await call("POST", `/api/invoices/${t1.id}/void`, { reason: "แก้ชื่อบริษัท" }, O);
@@ -129,7 +129,7 @@ try {
   // ===== คลินิกไม่จด VAT: ใบเสร็จในนามบริษัทได้ แต่ไม่มีใบกำกับภาษี =====
   const o2 = await h.signupOwner({ clinicName: "คลินิกไม่จด VAT", email: "novat@example.com" });
   const me2 = (await call("GET", "/api/me", undefined, o2.token)).body.user;
-  const p2 = (await call("POST", "/api/patients", { fullName: "คนไข้ เบิก", birthDate: "1990-01-01", sex: "M" }, o2.token)).body;
+  const p2 = (await call("POST", "/api/patients", { fullName: "ผู้ป่วย เบิก", birthDate: "1990-01-01", sex: "M" }, o2.token)).body;
   const ch2 = (await call("GET", "/api/settings", undefined, o2.token)).body.chairs[0].id;
   const w = (await call("POST", "/api/queue/walk-in", { patientId: p2.id, dentistId: me2.id, procedure: "ขูดหินปูน" }, o2.token)).body;
   await call("POST", `/api/appointments/${w.id}/status`, { status: "in_room", chairId: ch2 }, o2.token);

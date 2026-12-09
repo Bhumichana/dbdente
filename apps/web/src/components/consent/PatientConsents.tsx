@@ -20,7 +20,7 @@ import { useSocketEvent } from "@/lib/realtime";
 import { useSession } from "@/lib/session";
 import { CONSENT_STATUS, SIGNER_RELATION, type Consent, type ConsentTemplate } from "@/lib/types";
 
-/** แท็บเอกสารยินยอมในแฟ้มคนไข้ */
+/** แท็บเอกสารยินยอมในแฟ้มผู้ป่วย */
 export function PatientConsents({ patientId }: { patientId: string }) {
   const router = useRouter();
   const [list, setList] = useState<Consent[] | null>(null);
@@ -56,7 +56,7 @@ export function PatientConsents({ patientId }: { patientId: string }) {
     <div className="mx-auto grid w-full max-w-4xl gap-4 p-4 sm:p-6">
       <div className="flex flex-wrap items-center gap-2">
         <p className="flex-1 text-sm text-ink-500">
-          สร้างเอกสาร แล้วให้คนไข้เซ็นบนแท็บเล็ต (โหมด Kiosk) เอกสารที่เซ็นแล้วแก้ไขไม่ได้
+          สร้างเอกสาร แล้วให้ผู้ป่วยเซ็นบนแท็บเล็ต (โหมด Kiosk) เอกสารที่เซ็นแล้วแก้ไขไม่ได้
         </p>
         <Button onClick={() => setCreating(true)}>
           <FilePlus2 />
@@ -151,7 +151,7 @@ function CreateConsent({ patientId, onCreated }: { patientId: string; onCreated:
           setError(null);
           try {
             await api(`/api/patients/${patientId}/consents`, { method: "POST", body: JSON.stringify({ templateId, procedure, teeth, dentistId }) });
-            toast("สร้างเอกสารแล้ว — ส่งไปแท็บเล็ตเพื่อให้คนไข้เซ็น");
+            toast("สร้างเอกสารแล้ว — ส่งไปแท็บเล็ตเพื่อให้ผู้ป่วยเซ็น");
             onCreated();
           } catch (err) {
             setError((err as ApiError).message);

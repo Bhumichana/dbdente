@@ -75,7 +75,7 @@ export function OverviewTab({
     <div className="mx-auto grid w-full max-w-6xl gap-4 p-4 sm:p-6 lg:grid-cols-2">
       <Card>
         <CardHeader
-          title="ข้อมูลคนไข้"
+          title="ข้อมูลผู้ป่วย"
           actions={
             canEditInfo && (
               <Link href={`/patients/${patient.id}/edit`} className={buttonClass("ghost", "sm")}>
@@ -214,7 +214,7 @@ export function OverviewTab({
                 ))}
               </div>
             ) : (
-              <p className="px-4 py-4 text-sm text-ink-500">ยังไม่มีฟิล์มของคนไข้รายนี้</p>
+              <p className="px-4 py-4 text-sm text-ink-500">ยังไม่มีฟิล์มของผู้ป่วยรายนี้</p>
             )}
           </Card>
 

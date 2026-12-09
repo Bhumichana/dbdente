@@ -185,7 +185,7 @@ export function CreatePlanDialog({
         }}
       >
         {!preset && (
-          <Field label="คนไข้">{(p) => <PatientPicker id={p.id} value={patient} onChange={setPatient} />}</Field>
+          <Field label="ผู้ป่วย">{(p) => <PatientPicker id={p.id} value={patient} onChange={setPatient} />}</Field>
         )}
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="ชื่อแผน">

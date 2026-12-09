@@ -10,11 +10,11 @@ import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import type { Patient } from "@/lib/types";
 
-/** ค้นหาคนไข้ด่วน (Ctrl/⌘ K) ด้วยชื่อ หรือ HN แล้วเปิดแฟ้มคนไข้ */
+/** ค้นหาผู้ป่วยด่วน (Ctrl/⌘ K) ด้วยชื่อ หรือ HN แล้วเปิดแฟ้มผู้ป่วย */
 export function PatientSearch({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title="ค้นหาคนไข้" hideHeader className="overflow-hidden p-0">
+      <DialogContent title="ค้นหาผู้ป่วย" hideHeader className="overflow-hidden p-0">
         {/* mount ใหม่ทุกครั้งที่เปิด → ช่องค้นหาว่างเสมอ */}
         <SearchBody onDone={() => onOpenChange(false)} />
       </DialogContent>
@@ -66,8 +66,8 @@ function SearchBody({ onDone }: { onDone: () => void }) {
           autoFocus
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="พิมพ์ชื่อ หรือ HN"
-          aria-label="ค้นหาคนไข้"
+          placeholder="พิมพ์ชื่อ, HN หรือเบอร์โทร"
+          aria-label="ค้นหาผู้ป่วย"
           role="combobox"
           aria-expanded
           aria-controls="patient-search-results"
@@ -78,7 +78,7 @@ function SearchBody({ onDone }: { onDone: () => void }) {
       </div>
 
       <ul id="patient-search-results" role="listbox" className="max-h-[50vh] overflow-y-auto p-2">
-        {list?.length === 0 && <li className="px-3 py-6 text-center text-sm text-ink-500">ไม่พบคนไข้ที่ตรงกับ “{q}”</li>}
+        {list?.length === 0 && <li className="px-3 py-6 text-center text-sm text-ink-500">ไม่พบผู้ป่วยที่ตรงกับ “{q}”</li>}
         {list?.map((p, i) => (
           <li
             key={p.id}
@@ -100,7 +100,7 @@ function SearchBody({ onDone }: { onDone: () => void }) {
           </li>
         ))}
       </ul>
-      <p className="border-t border-ink-100 px-4 py-2 text-xs text-ink-500">↑ ↓ เลือก · Enter เปิดแฟ้มคนไข้</p>
+      <p className="border-t border-ink-100 px-4 py-2 text-xs text-ink-500">↑ ↓ เลือก · Enter เปิดแฟ้มผู้ป่วย</p>
     </div>
   );
 }

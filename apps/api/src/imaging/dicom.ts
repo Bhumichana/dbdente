@@ -26,7 +26,7 @@ export function parseMeta(buf: Buffer): InstanceMeta {
 }
 
 /**
- * ผูกไฟล์ DICOM เข้ากับคนไข้ในระบบ: เขียนทับ PatientID / PatientName / IssuerOfPatientID
+ * ผูกไฟล์ DICOM เข้ากับผู้ป่วยในระบบ: เขียนทับ PatientID / PatientName / IssuerOfPatientID
  * (ระยะถัดไป Local Bridge จะทำขั้นตอนนี้ที่คลินิกก่อนส่งขึ้น Cloud)
  */
 export function assignPatient(

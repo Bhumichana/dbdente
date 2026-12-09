@@ -27,7 +27,7 @@ const errMsg = (e: unknown) => (e instanceof Error ? e.message : "ไม่ส�
 
 /**
  * Local Bridge: โปรแกรมบนเครื่องในคลินิกที่รับภาพจากเครื่อง X-ray แล้วส่งขึ้นระบบ
- * เพิ่มเครื่อง (รหัสจับคู่) · ตั้งโฟลเดอร์/DICOM จากที่นี่ · จับคู่ไฟล์ที่ระบุคนไข้ไม่ได้ · สั่งส่งซ้ำ (รีเฟรชทุก 15 วินาที)
+ * เพิ่มเครื่อง (รหัสจับคู่) · ตั้งโฟลเดอร์/DICOM จากที่นี่ · จับคู่ไฟล์ที่ระบุผู้ป่วยไม่ได้ · สั่งส่งซ้ำ (รีเฟรชทุก 15 วินาที)
  */
 export function BridgeStatus() {
   const [data, setData] = useState<Data | null>(null);
@@ -87,7 +87,7 @@ export function BridgeStatus() {
       <div className="flex flex-wrap items-start gap-3">
         <p className="min-w-64 flex-1 text-sm text-ink-500">
           Local Bridge คือโปรแกรมบนเครื่องคอมพิวเตอร์ในคลินิก รับภาพจากเครื่อง X-ray (โฟลเดอร์ที่ export หรือ DICOM ทางเครือข่าย) แล้วส่งเข้าระบบอัตโนมัติ
-          ไฟล์ที่ระบุคนไข้ไม่ได้จะรอให้จับคู่ที่หน้านี้
+          ไฟล์ที่ระบุผู้ป่วยไม่ได้จะรอให้จับคู่ที่หน้านี้
         </p>
         {data.installer && (
           <Button variant="secondary" onClick={() => downloadFile("/api/bridge/installer", "dbdente-bridge.exe").catch((e) => toast(errMsg(e), "error"))}>
@@ -103,7 +103,7 @@ export function BridgeStatus() {
 
       {data.pacsReadOnly && (
         <Alert tone="warning">
-          ระบบตั้ง PACS เป็นโหมดอ่านอย่างเดียว — จับคู่คนไข้ได้ แต่ภาพจะยังไม่ถูกส่งเข้า PACS (ขึ้น “ส่งไม่สำเร็จ”) และยังไม่แสดงในแฟ้มคนไข้
+          ระบบตั้ง PACS เป็นโหมดอ่านอย่างเดียว — จับคู่ผู้ป่วยได้ แต่ภาพจะยังไม่ถูกส่งเข้า PACS (ขึ้น “ส่งไม่สำเร็จ”) และยังไม่แสดงในแฟ้มผู้ป่วย
           · ติดต่อทีม DBD ให้เปิดสิทธิ์เขียน PACS แล้วกด “ส่งซ้ำ”
         </Alert>
       )}
@@ -123,10 +123,10 @@ export function BridgeStatus() {
           title={
             <span className="flex items-center gap-2">
               <ScanSearch className="size-4 text-warning" />
-              รอจับคู่คนไข้ <span className="font-mono text-ink-500">{unmatched.length}</span>
+              รอจับคู่ผู้ป่วย <span className="font-mono text-ink-500">{unmatched.length}</span>
             </span>
           }
-          description="ระบบจับคู่เองเมื่อไฟล์มี HN ที่ตรงกับคนไข้คนเดียว (PatientID ในไฟล์ หรือชื่อไฟล์ เช่น HN000123_PA.jpg) — นอกนั้นรอให้เลือกคนไข้ที่นี่"
+          description="ระบบจับคู่เองเมื่อไฟล์มี HN ที่ตรงกับผู้ป่วยคนเดียว (PatientID ในไฟล์ หรือชื่อไฟล์ เช่น HN000123_PA.jpg) — นอกนั้นรอให้เลือกผู้ป่วยที่นี่"
         />
         {unmatched.length === 0 ? (
           <p className="px-4 py-4 text-sm text-ink-400">ไม่มีไฟล์รอจับคู่</p>
@@ -144,7 +144,7 @@ export function BridgeStatus() {
                 </div>
                 <Button size="sm" onClick={() => setMatching(f)}>
                   <Link2 />
-                  จับคู่กับคนไข้
+                  จับคู่กับผู้ป่วย
                 </Button>
               </li>
             ))}
@@ -173,7 +173,7 @@ export function BridgeStatus() {
                   </p>
                   {f.error && <p className={cn("text-xs", f.status === "failed" ? "text-danger" : "text-ink-600")}>{f.error}</p>}
                   <p className="text-xs text-ink-500">
-                    {f.patient ? `${f.patient.fullName} (${f.patient.hn})` : "ยังไม่ระบุคนไข้"} · ลองแล้ว {f.attempts} ครั้ง
+                    {f.patient ? `${f.patient.fullName} (${f.patient.hn})` : "ยังไม่ระบุผู้ป่วย"} · ลองแล้ว {f.attempts} ครั้ง
                     {f.nextAttemptAt && <> · ลองใหม่ {thaiDate(f.nextAttemptAt, { hour: "2-digit", minute: "2-digit" })}</>}
                   </p>
                 </div>
@@ -333,7 +333,7 @@ function Preview({ file, className }: { file: BridgeFile; className?: string }) 
   }, [file.id]);
   return (
     <div className={cn("flex shrink-0 items-center justify-center overflow-hidden rounded-md bg-viewer text-[10px] text-ink-400", className)}>
-      {/* eslint-disable-next-line @next/next/no-img-element -- blob URL ของภาพคนไข้ */}
+      {/* eslint-disable-next-line @next/next/no-img-element -- blob URL ของภาพผู้ป่วย */}
       {url ? <img src={url} alt={`ตัวอย่าง ${file.fileName}`} className="size-full object-contain" /> : url === null ? "ไม่มีตัวอย่าง" : null}
     </div>
   );
@@ -344,7 +344,7 @@ function MatchDialog({ file, onDone }: { file: BridgeFile; onDone: () => void })
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
-    <DialogContent title="จับคู่ไฟล์กับคนไข้" description={`${file.fileName}${file.patientHint ? ` · ข้อมูลในไฟล์: ${file.patientHint}` : ""}`} className="max-w-xl">
+    <DialogContent title="จับคู่ไฟล์กับผู้ป่วย" description={`${file.fileName}${file.patientHint ? ` · ข้อมูลในไฟล์: ${file.patientHint}` : ""}`} className="max-w-xl">
       <form
         className="grid gap-4 overflow-y-auto p-5"
         onSubmit={async (e) => {
@@ -363,8 +363,8 @@ function MatchDialog({ file, onDone }: { file: BridgeFile; onDone: () => void })
         }}
       >
         <Preview file={file} className="h-64 w-full" />
-        <Field label="คนไข้">{(p) => <PatientPicker id={p.id} value={patient} onChange={setPatient} />}</Field>
-        <p className="text-xs text-ink-500">ตรวจภาพ ชื่อ และวันที่ถ่ายให้ตรงก่อนยืนยัน — ภาพจะถูกบันทึกในแฟ้มของคนไข้รายนี้และส่งเข้า PACS ทันที</p>
+        <Field label="ผู้ป่วย">{(p) => <PatientPicker id={p.id} value={patient} onChange={setPatient} />}</Field>
+        <p className="text-xs text-ink-500">ตรวจภาพ ชื่อ และวันที่ถ่ายให้ตรงก่อนยืนยัน — ภาพจะถูกบันทึกในแฟ้มของผู้ป่วยรายนี้และส่งเข้า PACS ทันที</p>
         {error && <Alert>{error}</Alert>}
         <div className="flex justify-end">
           <Button type="submit" disabled={!patient || busy}>
@@ -480,7 +480,7 @@ function ConfigDialog({ bridge, onDone }: { bridge: Bridge; onDone: () => void }
         <section className="grid gap-2">
           <h3 className="font-medium text-ink-800">โฟลเดอร์ที่โปรแกรมเครื่อง X-ray export ไฟล์</h3>
           <p className="text-xs text-ink-500">
-            รับ DICOM, JPG, PNG, TIFF (รวมโฟลเดอร์ย่อย) · ส่งเฉพาะไฟล์ใหม่หลังเพิ่มโฟลเดอร์ · ไม่ลบหรือย้ายไฟล์ต้นฉบับ · ตั้งชื่อไฟล์ให้มี HN (เช่น HN000123_PA.jpg) ระบบจะจับคู่คนไข้ให้เอง
+            รับ DICOM, JPG, PNG, TIFF (รวมโฟลเดอร์ย่อย) · ส่งเฉพาะไฟล์ใหม่หลังเพิ่มโฟลเดอร์ · ไม่ลบหรือย้ายไฟล์ต้นฉบับ · ตั้งชื่อไฟล์ให้มี HN (เช่น HN000123_PA.jpg) ระบบจะจับคู่ผู้ป่วยให้เอง
           </p>
           {cfg.watchFolders.map((f, i) => (
             <div key={i} className="flex flex-wrap gap-2">

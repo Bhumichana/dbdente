@@ -15,7 +15,7 @@ export const config = {
   port: Number(process.env.PORT ?? 4000),
   jwtSecret,
   webOrigin,
-  /** true = เปิดปุ่มเลือกผู้ใช้แบบเดโม (ไม่ต้องใช้รหัสผ่าน) — ห้ามเปิดในระบบที่มีข้อมูลคนไข้จริง */
+  /** true = เปิดปุ่มเลือกผู้ใช้แบบเดโม (ไม่ต้องใช้รหัสผ่าน) — ห้ามเปิดในระบบที่มีข้อมูลผู้ป่วยจริง */
   demoMode: process.env.DEMO_MODE === "true",
   /** กุญแจเข้ารหัส MFA secret (ไม่ตั้ง = ใช้ JWT_SECRET) — เปลี่ยนแล้ว MFA เดิมใช้ไม่ได้ */
   authSecretKey: process.env.AUTH_SECRET_KEY || jwtSecret,

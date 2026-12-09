@@ -319,7 +319,7 @@ export function registerSettingsRoutes(app: Express) {
     const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Bangkok" });
     const upcoming = db.appointments.filter((a) => a.chairId === chair.id && a.start >= today && ["booked", "arrived", "in_room"].includes(a.status));
     if (!active && isActive(chair)) {
-      if (upcoming.some((a) => a.status === "in_room")) return bad(res, 409, `${chair.name} มีคนไข้อยู่ในห้อง`);
+      if (upcoming.some((a) => a.status === "in_room")) return bad(res, 409, `${chair.name} มีผู้ป่วยอยู่ในห้อง`);
       if (upcoming.length) return bad(res, 409, `${chair.name} ยังมีนัดล่วงหน้า ${upcoming.length} นัด — ย้ายนัดไปเก้าอี้อื่นก่อน`);
       if (db.chairs.filter((c) => c.clinicId === cid && isActive(c)).length <= 1) return bad(res, 409, "ต้องมีเก้าอี้ที่ใช้งานอย่างน้อย 1 ตัว");
     }

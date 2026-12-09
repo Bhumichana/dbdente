@@ -23,7 +23,7 @@ export interface Clinic {
   /**
    * สถานะการใช้งาน (ไม่มีค่า = active — คลินิกที่ทีม DBD สร้างเอง)
    * trial = ทดลองใช้ถึง trialEndsAt · active = ใช้งานปกติ (ถ้ามี paidUntil ใช้ได้ถึงวันนั้น) · suspended = ระงับ
-   * หมดอายุ/ระงับ → ดูข้อมูลและส่งออกได้ แต่บันทึกใหม่ไม่ได้ (ข้อมูลคนไข้ไม่ถูกลบ)
+   * หมดอายุ/ระงับ → ดูข้อมูลและส่งออกได้ แต่บันทึกใหม่ไม่ได้ (ข้อมูลผู้ป่วยไม่ถูกลบ)
    */
   status?: ClinicStatus;
   trialEndsAt?: string;
@@ -311,7 +311,7 @@ export interface ProcedureItem {
   active?: boolean;
 }
 
-/** ผู้ซื้อ/ผู้รับใบเสร็จ (เช่น บริษัทที่เบิกค่ารักษา) — ไม่มีค่า = คนไข้ */
+/** ผู้ซื้อ/ผู้รับใบเสร็จ (เช่น บริษัทที่เบิกค่ารักษา) — ไม่มีค่า = ผู้ป่วย */
 export interface InvoiceParty {
   name: string;
   address?: string;
@@ -349,7 +349,7 @@ export interface InvoiceItem {
   vat?: boolean;
 }
 
-/** deposit = ตัดจากมัดจำคงเหลือของคนไข้ */
+/** deposit = ตัดจากมัดจำคงเหลือของผู้ป่วย */
 export type PaymentMethod = "cash" | "transfer" | "card" | "deposit";
 export interface EdcTerminal {
   id: string;
@@ -424,7 +424,7 @@ export interface Invoice {
   closeId?: string;
   /** ออกแทนใบที่ถูกยกเลิก */
   replaces?: string;
-  /** ออกใบเสร็จในนาม (ไม่มีค่า = คนไข้) · แก้ได้เฉพาะตอนเป็นร่าง — ใบที่ออกแล้วต้องยกเลิกแล้วออกใหม่ */
+  /** ออกใบเสร็จในนาม (ไม่มีค่า = ผู้ป่วย) · แก้ได้เฉพาะตอนเป็นร่าง — ใบที่ออกแล้วต้องยกเลิกแล้วออกใหม่ */
   buyer?: InvoiceParty;
   /** เลขที่ใบกำกับภาษี TX{ปี พ.ศ. 2 หลัก}{เดือน}-{ลำดับ} (เฉพาะคลินิกจด VAT และบิลมีรายการ VAT) */
   taxInvoiceNo?: string;
@@ -478,7 +478,7 @@ export interface ConsentTemplate {
   updatedBy?: string;
 }
 
-/** เอกสารยินยอม: เก็บข้อความที่คนไข้เห็นจริงไว้ทั้งชุด (snapshot) แก้เทมเพลตภายหลังไม่กระทบฉบับที่เซ็นแล้ว */
+/** เอกสารยินยอม: เก็บข้อความที่ผู้ป่วยเห็นจริงไว้ทั้งชุด (snapshot) แก้เทมเพลตภายหลังไม่กระทบฉบับที่เซ็นแล้ว */
 export interface Consent {
   id: string;
   clinicId: string;
@@ -641,7 +641,7 @@ export interface TreatmentPlanItem {
 
 /**
  * แผนการรักษา + ใบเสนอราคา
- * draft (แก้ได้) → accepted (คนไข้เซ็นรับ — ล็อกรายการและราคา เหลือแค่บันทึกว่าทำแล้ว) → completed (ทำครบ)
+ * draft (แก้ได้) → accepted (ผู้ป่วยเซ็นรับ — ล็อกรายการและราคา เหลือแค่บันทึกว่าทำแล้ว) → completed (ทำครบ)
  * draft/accepted → cancelled · แก้แผนที่เซ็นแล้ว = สร้างฉบับแก้ไข (replaces) เซ็นฉบับใหม่แล้วฉบับเดิมถูกยกเลิก
  */
 export interface TreatmentPlan {
@@ -663,7 +663,7 @@ export interface TreatmentPlan {
   createdBy: string;
   createdAt: string;
   updatedAt: string;
-  /** kiosk = คนไข้เซ็นบนแท็บเล็ต · paper = เซ็นบนใบเสนอราคาที่พิมพ์ (เจ้าหน้าที่ยืนยัน) */
+  /** kiosk = ผู้ป่วยเซ็นบนแท็บเล็ต · paper = เซ็นบนใบเสนอราคาที่พิมพ์ (เจ้าหน้าที่ยืนยัน) */
   acceptedVia?: "kiosk" | "paper";
   acceptedAt?: string;
   acceptedBy?: string;
@@ -788,7 +788,7 @@ export interface Bridge {
 }
 
 /**
- * unmatched = รอเจ้าหน้าที่จับคู่คนไข้ · matched = จับคู่แล้ว กำลังส่ง · retry = ส่งไม่สำเร็จชั่วคราว รอส่งซ้ำอัตโนมัติ
+ * unmatched = รอเจ้าหน้าที่จับคู่ผู้ป่วย · matched = จับคู่แล้ว กำลังส่ง · retry = ส่งไม่สำเร็จชั่วคราว รอส่งซ้ำอัตโนมัติ
  * sent = อยู่ใน PACS แล้ว · failed = ส่งไม่ได้ (ต้องให้คนดู)
  */
 export type BridgeFileStatus = "unmatched" | "matched" | "retry" | "sent" | "failed";

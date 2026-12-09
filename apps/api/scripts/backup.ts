@@ -37,7 +37,7 @@ async function main() {
     const file = await locate(arg);
     const out = file.replace(/\.dbk$/, ".tar.gz");
     await decryptTo(file, loadKey().key, out);
-    console.log(`✓ ${out} (ข้อมูลคนไข้ไม่ได้เข้ารหัสแล้ว — ลบทิ้งเมื่อใช้เสร็จ)`);
+    console.log(`✓ ${out} (ข้อมูลผู้ป่วยไม่ได้เข้ารหัสแล้ว — ลบทิ้งเมื่อใช้เสร็จ)`);
     return;
   }
   if (cmd === "restore") {

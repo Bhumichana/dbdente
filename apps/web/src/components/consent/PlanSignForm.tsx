@@ -13,7 +13,7 @@ import { SignaturePad } from "./SignaturePad";
 
 type Relation = keyof typeof SIGNER_RELATION;
 
-/** Kiosk: คนไข้อ่านแผนการรักษา/ค่าใช้จ่าย แล้วเซ็นรับ */
+/** Kiosk: ผู้ป่วยอ่านแผนการรักษา/ค่าใช้จ่าย แล้วเซ็นรับ */
 export function PlanSignForm({ plan, onSigned }: { plan: TreatmentPlan; onSigned: () => void }) {
   const [agree, setAgree] = useState(false);
   const [relation, setRelation] = useState<Relation>("self");

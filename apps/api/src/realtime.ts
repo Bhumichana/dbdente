@@ -29,7 +29,7 @@ export type RealtimeEvent =
   /** บิล/ใบเสร็จ/ปิดยอดเปลี่ยน */
   | { type: "billing:changed" }
   | { type: "schedule:changed" }
-  /** เอกสารยินยอมของคนไข้เปลี่ยน (สร้าง/เซ็น/ยกเลิก) */
+  /** เอกสารยินยอมของผู้ป่วยเปลี่ยน (สร้าง/เซ็น/ยกเลิก) */
   | { type: "consent:changed"; patientId: string }
   /** ส่งเอกสารไปเปิดบนแท็บเล็ต Kiosk (ส่งแค่ id — แท็บเล็ตดึงเนื้อหาผ่าน API) */
   | { type: "kiosk:open"; consentId: string }

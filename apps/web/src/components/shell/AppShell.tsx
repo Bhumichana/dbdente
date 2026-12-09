@@ -1,6 +1,6 @@
 "use client";
 
-import { LogOut, Menu, Search, ShieldAlert } from "lucide-react";
+import { ChevronRight, CircleUserRound, House, LogOut, Menu, Search, ShieldAlert } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
@@ -10,7 +10,7 @@ import { EmptyState } from "@/components/ui/feedback";
 import { Toaster } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
 import { useKioskLock } from "@/lib/kiosk";
-import { homeFor, navFor, navItemFor } from "@/lib/nav";
+import { homeFor, isActive, navFor, navItemFor, type NavItem } from "@/lib/nav";
 import { useHydrated, useSession } from "@/lib/session";
 import { ROLE_LABEL, type User } from "@/lib/types";
 import { PatientSearch } from "./PatientSearch";
@@ -21,7 +21,7 @@ const isWorkspace = (path: string) => /^\/patients\/(?!new$)[^/]+$/.test(path);
 
 const SlotContext = createContext<HTMLElement | null>(null);
 
-/** วางเนื้อหาลงแถบบนของ shell (เช่น ชื่อ/HN คนไข้ในห้องตรวจ) */
+/** วางเนื้อหาลงแถบบนของ shell (เช่น ชื่อ/HN ผู้ป่วยในห้องตรวจ) */
 export function TopbarSlot({ children }: { children: ReactNode }) {
   const slot = useContext(SlotContext);
   return slot ? createPortal(children, slot) : null;
@@ -42,7 +42,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     else if (kiosk) router.replace("/kiosk"); // แท็บเล็ตที่ล็อกโหมด Kiosk ไว้ เข้าเมนูอื่นไม่ได้
   }, [hydrated, token, kiosk, router]);
 
-  // Ctrl/⌘ + K = ค้นหาคนไข้ จากทุกหน้า
+  // Ctrl/⌘ + K = ค้นหาผู้ป่วย จากทุกหน้า
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
@@ -62,42 +62,56 @@ export function AppShell({ children }: { children: ReactNode }) {
   const allowed = !me || !item || item.roles.includes(me.role);
   const compact = isWorkspace(pathname);
 
+  const TitleIcon = item?.icon ?? House;
+
   return (
     <SlotContext.Provider value={slot}>
-      <div className="flex h-dvh print:block print:h-auto">
+      <div className="flex h-dvh bg-[#eef4fd] print:block print:h-auto print:bg-white">
         <aside
           className={cn(
-            "hidden shrink-0 flex-col bg-navy-950 text-navy-200 md:flex print:hidden",
-            compact ? "w-16" : "w-16 xl:w-60",
+            "relative hidden shrink-0 flex-col overflow-hidden text-white md:flex print:hidden",
+            SIDEBAR_BG,
+            compact ? "w-[76px]" : "w-[76px] xl:w-72",
           )}
         >
           <SidebarBody user={me} mode={compact ? "rail" : "auto"} pathname={pathname} />
         </aside>
 
-        <div className="flex min-w-0 flex-1 flex-col">
-          <header className="flex h-14 shrink-0 items-center gap-3 border-b border-ink-200 bg-white px-3 sm:px-4 print:hidden">
+        <div className="relative flex min-w-0 flex-1 flex-col">
+          {/* พื้นหลังฟ้าอ่อนมีแสง ใต้เนื้อหาทุกหน้า */}
+          <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_45%_at_100%_0%,#dbe9fd_0%,transparent_70%),radial-gradient(50%_50%_at_0%_100%,#e6effd_0%,transparent_70%)] print:hidden" />
+          <header className="relative z-10 flex h-16 shrink-0 items-center gap-3 border-b border-white bg-white/75 px-3 shadow-[0_1px_0_rgba(21,89,201,0.06)] backdrop-blur sm:px-5 print:hidden">
             <button
               aria-label="เปิดเมนู"
               onClick={() => setMenuOpen(true)}
-              className="-ml-1 rounded-lg p-2 text-ink-600 hover:bg-ink-100 md:hidden"
+              className="-ml-1 rounded-lg p-2 text-navy-800 hover:bg-navy-50 md:hidden"
             >
               <Menu className="size-5" />
             </button>
-            <span className={cn("shrink-0 font-semibold text-ink-900", compact && "hidden lg:inline")}>
+            <div className={cn("flex shrink-0 items-center gap-2.5 text-lg font-bold text-navy-950 sm:text-xl", compact && "hidden lg:flex")}>
+              <TitleIcon className="size-6 text-navy-700" strokeWidth={2} />
               {item?.label ?? (pathname === "/account" ? "บัญชีของฉัน" : "DBDenté")}
-            </span>
+            </div>
             <div ref={setSlot} className="flex min-w-0 flex-1 items-center gap-3 empty:hidden" />
             <span className="flex-1" />
             <button
               onClick={() => setSearchOpen(true)}
-              className="flex h-10 shrink-0 items-center gap-2 rounded-lg border border-ink-200 bg-navy-50 px-3 text-sm text-ink-500 hover:border-navy-200 sm:w-64"
+              className="flex h-11 shrink-0 items-center gap-2.5 rounded-xl border border-navy-100 bg-white px-3.5 text-sm text-ink-500 shadow-sm transition-colors hover:border-navy-300 sm:w-80"
             >
-              <Search className="size-4" />
-              <span className="hidden flex-1 text-left sm:inline">ค้นหาคนไข้ ชื่อ / HN</span>
-              <kbd className="hidden rounded border border-ink-200 bg-white px-1.5 font-mono text-[10px] lg:inline">
-                Ctrl K
-              </kbd>
+              <Search className="size-5 text-navy-800" />
+              <span className="hidden flex-1 truncate text-left sm:inline">ค้นหาผู้ป่วย (ชื่อ, HN, เบอร์โทร)</span>
+              <kbd className="hidden rounded-md border border-navy-100 bg-navy-50 px-1.5 py-0.5 font-sans text-[11px] text-navy-800 lg:inline">Ctrl + K</kbd>
             </button>
+            {me && (
+              <Link
+                href="/account"
+                title={`${me.name} — บัญชีของฉัน`}
+                aria-label="บัญชีของฉัน"
+                className="flex size-11 shrink-0 items-center justify-center rounded-full bg-white text-navy-700 shadow-sm ring-1 ring-navy-100 transition-colors hover:ring-navy-300"
+              >
+                <CircleUserRound className="size-6" />
+              </Link>
+            )}
           </header>
           {!signedOut && <SubscriptionBanner />}
 
@@ -117,7 +131,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* เมนูบนจอแคบ (มือถือ / iPad แนวตั้งแบบแบ่งจอ) */}
       <Dialog open={menuOpen} onOpenChange={setMenuOpen}>
-        <DialogContent title="เมนู" side="left" hideHeader className="bg-navy-950 text-navy-200">
+        <DialogContent title="เมนู" side="left" hideHeader className={cn("text-white", SIDEBAR_BG)}>
           <SidebarBody user={me} mode="full" pathname={pathname} onNavigate={() => setMenuOpen(false)} />
         </DialogContent>
       </Dialog>
@@ -127,6 +141,10 @@ export function AppShell({ children }: { children: ReactNode }) {
     </SlotContext.Provider>
   );
 }
+
+/** พื้นแถบเมนู: น้ำเงินไล่เฉด + แสงสะท้อน (ตามแบบเลย์เอาต์) */
+const SIDEBAR_BG =
+  "bg-navy-800 bg-[radial-gradient(120%_30%_at_0%_0%,rgba(91,165,244,0.45)_0%,transparent_60%),radial-gradient(90%_25%_at_100%_100%,rgba(43,140,240,0.35)_0%,transparent_70%),linear-gradient(180deg,var(--color-navy-700)_0%,var(--color-navy-800)_45%,var(--color-navy-900)_100%)]";
 
 function initials(name: string) {
   const word = name.split(/\s+/).find((w) => w && !w.endsWith(".")) ?? name;
@@ -152,94 +170,181 @@ function SidebarBody({
   const groups = navFor(user?.role);
   // ข้อความที่ซ่อนในโหมดไอคอน แต่ screen reader ยังอ่านได้
   const text = mode === "full" ? "" : mode === "rail" ? "sr-only" : "sr-only xl:not-sr-only";
-  const showWhenWide = mode === "full" ? "" : mode === "rail" ? "hidden" : "hidden xl:block";
+  const wide = mode === "full" ? "" : mode === "rail" ? "hidden" : "hidden xl:block";
+  const narrow = mode === "full" ? "hidden" : mode === "rail" ? "" : "xl:hidden";
   const center = mode === "full" ? "" : mode === "rail" ? "justify-center" : "justify-center xl:justify-start";
 
   return (
-    <div className="flex h-full flex-col pb-[env(safe-area-inset-bottom)]">
+    <div className="relative flex h-full flex-col pb-[env(safe-area-inset-bottom)]">
       <Link
         href={homeFor(user?.role)}
         onClick={onNavigate}
-        className={cn("flex h-14 shrink-0 items-center gap-2.5 px-3.5", center)}
+        className={cn("flex h-20 shrink-0 items-center gap-3 px-4", center)}
         title={user?.clinicName}
       >
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-navy-500 to-navy-800 font-bold text-white shadow-md shadow-navy-900/40">
+        <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-navy-400 to-navy-600 text-2xl font-bold text-white shadow-lg ring-1 shadow-navy-950/40 ring-white/30">
           D
         </span>
         <span className={cn("min-w-0 leading-tight", text)}>
-          <span className="block font-semibold text-white">DBDenté</span>
-          <span className="block truncate text-xs text-navy-200">{user?.clinicName}</span>
+          <span className="block text-2xl font-bold tracking-tight">DBDenté</span>
+          <span className="block truncate text-xs text-navy-100/85">{user?.clinicName ?? "Dental Clinic System"}</span>
         </span>
       </Link>
+      {/* เส้นแสงโค้งใต้โลโก้ */}
+      <div aria-hidden className={cn("mx-4 -mt-1 mb-2 h-px bg-gradient-to-r from-transparent via-white/60 to-transparent", wide)} />
 
-      <nav aria-label="เมนูหลัก" className="flex-1 space-y-4 overflow-y-auto px-2.5 py-3">
-        {groups.map((g) => (
+      <nav aria-label="เมนูหลัก" className="flex-1 overflow-y-auto px-3 py-2">
+        {groups.map((g, gi) => (
           <div key={g.label}>
-            <p className={cn("px-2.5 pb-1 text-[11px] font-medium tracking-wider text-navy-300/80", showWhenWide)}>
-              {g.label}
-            </p>
-            {mode !== "full" && <hr className={cn("mx-2 mb-2 border-navy-800", mode === "auto" && "xl:hidden")} />}
-            <ul className="space-y-0.5">
-              {g.items.map((i) => {
-                const active = pathname === i.href || pathname.startsWith(`${i.href}/`);
-                const Icon = i.icon;
-                return (
-                  <li key={i.href}>
-                    <Link
-                      href={i.href}
-                      onClick={onNavigate}
-                      title={i.label}
-                      aria-current={active ? "page" : undefined}
-                      className={cn(
-                        "flex h-11 items-center gap-3 rounded-lg px-2.5 text-sm transition-colors",
-                        center,
-                        active ? "bg-navy-800 font-medium text-white shadow-[inset_3px_0_0_var(--color-teal-400)]" : "hover:bg-navy-900 hover:text-white",
-                      )}
-                    >
-                      <Icon className={cn("size-5 shrink-0", active ? "text-teal-300" : "opacity-80")} />
-                      <span className={cn("flex-1 truncate", text)}>{i.label}</span>
-                      {i.soon && (
-                        <span className={cn("rounded-full border border-navy-700 px-1.5 text-[10px] text-navy-300", showWhenWide)}>
-                          {i.soon.phase.replace("Phase ", "P")}
-                        </span>
-                      )}
-                    </Link>
-                  </li>
-                );
-              })}
+            {gi > 0 && <hr className="mx-2 my-3 border-white/20" />}
+            <p className="sr-only">{g.label}</p>
+            <ul className="space-y-1">
+              {g.items.map((i) => (
+                <li key={i.label}>
+                  {/* จอไอคอน: แสดงทุกหน้าเป็นไอคอนเรียงกัน (ไม่มีกาง/หุบ) */}
+                  <ul className={cn("space-y-0.5", narrow)}>
+                    {[...(i.href ? [i] : []), ...(i.children ?? [])].map((l) => (
+                      <li key={l.href}>
+                        <NavLinkRow item={l} pathname={pathname} onNavigate={onNavigate} className="h-11 justify-center px-0" textClass="sr-only" />
+                      </li>
+                    ))}
+                  </ul>
+                  <div className={wide}>
+                    <NavEntry item={i} pathname={pathname} onNavigate={onNavigate} />
+                  </div>
+                </li>
+              ))}
             </ul>
           </div>
         ))}
       </nav>
 
       {user && (
-      <div className={cn("flex shrink-0 items-center gap-2.5 border-t border-navy-800 p-3", mode !== "full" && "flex-col", mode === "auto" && "xl:flex-row")}>
-        <Link
-          href="/account"
-          onClick={onNavigate}
-          title={`${user.name} · ${ROLE_LABEL[user.role]} — บัญชีของฉัน`}
-          className={cn("flex min-w-0 flex-1 items-center gap-2.5 rounded-lg hover:text-white", mode !== "full" && "flex-col", mode === "auto" && "xl:flex-row")}
+        <div
+          className={cn(
+            "m-3 flex shrink-0 items-center gap-2.5 rounded-2xl bg-white/10 p-2.5 ring-1 ring-white/15",
+            mode !== "full" && "flex-col bg-transparent ring-0",
+            mode === "auto" && "xl:flex-row xl:bg-white/10 xl:ring-1",
+          )}
         >
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-navy-800 text-xs font-semibold text-white">
-            {initials(user.name)}
-          </span>
-          <span className={cn("min-w-0 flex-1 leading-tight", text)}>
-            <span className="block truncate text-sm font-medium text-white">{user.name}</span>
-            <span className="block text-xs text-navy-300">{ROLE_LABEL[user.role]}</span>
-          </span>
-        </Link>
-        <button
-          aria-label="ออกจากระบบ"
-          title="ออกจากระบบ"
-          onClick={() => {
-            logout();
-            router.push("/");
-          }}
-          className="rounded-lg p-2 text-navy-200 hover:bg-navy-900 hover:text-white"
-        >
-          <LogOut className="size-5" />
+          <Link
+            href="/account"
+            onClick={onNavigate}
+            title={`${user.name} · ${ROLE_LABEL[user.role]} — บัญชีของฉัน`}
+            className={cn("flex min-w-0 flex-1 items-center gap-2.5 rounded-xl", mode !== "full" && "flex-col", mode === "auto" && "xl:flex-row")}
+          >
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-navy-400 to-navy-600 text-sm font-bold ring-2 ring-white/30">
+              {initials(user.name)}
+            </span>
+            <span className={cn("min-w-0 flex-1 leading-tight", text)}>
+              <span className="block truncate text-sm font-semibold">{user.name}</span>
+              <span className="block truncate text-xs text-navy-100/80">{ROLE_LABEL[user.role]}</span>
+            </span>
+          </Link>
+          <button
+            aria-label="ออกจากระบบ"
+            title="ออกจากระบบ"
+            onClick={() => {
+              logout();
+              router.push("/");
+            }}
+            className="rounded-lg p-2 text-white/85 hover:bg-white/15 hover:text-white"
+          >
+            <LogOut className="size-5" />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const ROW = "flex h-12 w-full items-center gap-3.5 rounded-xl px-3.5 text-base transition-colors";
+const ROW_IDLE = "text-white/90 hover:bg-white/10 hover:text-white";
+/** เมนูที่เลือกอยู่: แคปซูลฟ้าสว่างมีแสงเรือง */
+const ROW_ACTIVE =
+  "bg-gradient-to-r from-navy-400 to-navy-500 font-semibold text-white shadow-[0_8px_24px_-8px_rgba(90,165,244,0.9)] ring-1 ring-white/40";
+
+function NavLinkRow({
+  item,
+  pathname,
+  onNavigate,
+  className,
+  textClass,
+}: {
+  item: NavItem;
+  pathname: string;
+  onNavigate?: () => void;
+  className?: string;
+  textClass?: string;
+}) {
+  const active = isActive(pathname, item.href!);
+  const Icon = item.icon;
+  return (
+    <Link
+      href={item.href!}
+      onClick={onNavigate}
+      title={item.label}
+      aria-current={active ? "page" : undefined}
+      className={cn(ROW, active ? ROW_ACTIVE : ROW_IDLE, className)}
+    >
+      <Icon className="size-6 shrink-0" strokeWidth={1.8} />
+      <span className={cn("flex-1 truncate", textClass)}>{item.label}</span>
+    </Link>
+  );
+}
+
+/** เมนูแบบเต็ม: หัวข้อที่มีเมนูย่อยกาง/หุบได้ (กางเองเมื่ออยู่ในหน้าย่อย) */
+function NavEntry({ item, pathname, onNavigate }: { item: NavItem; pathname: string; onNavigate?: () => void }) {
+  const kids = item.children ?? [];
+  const inside = kids.some((c) => isActive(pathname, c.href!));
+  const [open, setOpen] = useState(inside);
+  const expanded = open || inside;
+  if (!kids.length) return <NavLinkRow item={item} pathname={pathname} onNavigate={onNavigate} />;
+
+  const Icon = item.icon;
+  const self = item.href ? isActive(pathname, item.href) : false;
+  const chevron = <ChevronRight className={cn("size-4 shrink-0 opacity-80 transition-transform", expanded && "rotate-90")} />;
+  return (
+    <div>
+      {item.href ? (
+        <div className={cn("flex items-center rounded-xl", self ? ROW_ACTIVE : ROW_IDLE)}>
+          <Link href={item.href} onClick={() => (setOpen(true), onNavigate?.())} aria-current={self ? "page" : undefined} className={cn(ROW, "flex-1 pr-1")}>
+            <Icon className="size-6 shrink-0" strokeWidth={1.8} />
+            <span className="flex-1 truncate">{item.label}</span>
+          </Link>
+          <button type="button" aria-label={`${expanded ? "หุบ" : "กาง"}เมนู${item.label}`} aria-expanded={expanded} onClick={() => setOpen(!expanded)} className="mr-1 rounded-lg p-2 hover:bg-white/10">
+            {chevron}
+          </button>
+        </div>
+      ) : (
+        <button type="button" aria-expanded={expanded} onClick={() => setOpen(!expanded)} className={cn(ROW, ROW_IDLE, inside && !expanded && "bg-white/10")}>
+          <Icon className="size-6 shrink-0" strokeWidth={1.8} />
+          <span className="flex-1 truncate text-left">{item.label}</span>
+          {chevron}
         </button>
-      </div>
+      )}
+      {expanded && (
+        <ul className="mt-1 space-y-0.5 border-l border-white/20 py-0.5 pl-3 ml-[26px]">
+          {kids.map((c) => {
+            const active = isActive(pathname, c.href!);
+            return (
+              <li key={c.href}>
+                <Link
+                  href={c.href!}
+                  onClick={onNavigate}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "flex h-10 items-center gap-2.5 rounded-lg px-3 text-[15px] transition-colors",
+                    active ? "bg-white/15 font-semibold text-white" : "text-white/80 hover:bg-white/10 hover:text-white",
+                  )}
+                >
+                  <span className={cn("size-1.5 rounded-full", active ? "bg-white" : "bg-white/40")} />
+                  {c.label}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
       )}
     </div>
   );

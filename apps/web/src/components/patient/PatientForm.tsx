@@ -102,7 +102,7 @@ function Section({ title, description, children }: { title: string; description?
   );
 }
 
-/** ฟอร์มลงทะเบียน / แก้ไขข้อมูลคนไข้ (เคาน์เตอร์ · เจ้าของคลินิก) */
+/** ฟอร์มลงทะเบียน / แก้ไขข้อมูลผู้ป่วย (เคาน์เตอร์ · เจ้าของคลินิก) */
 export function PatientForm({ patient }: { patient?: Patient }) {
   const router = useRouter();
   const [f, setF] = useState({
@@ -165,7 +165,7 @@ export function PatientForm({ patient }: { patient?: Patient }) {
         method: patient ? "PUT" : "POST",
         body: JSON.stringify(body),
       });
-      toast(patient ? "บันทึกข้อมูลคนไข้แล้ว" : `ลงทะเบียนแล้ว · ${saved.hn}`);
+      toast(patient ? "บันทึกข้อมูลผู้ป่วยแล้ว" : `ลงทะเบียนแล้ว · ${saved.hn}`);
       router.push(`/patients/${saved.id}?tab=overview`);
     } catch (err) {
       const e = err as ApiError;
@@ -193,7 +193,7 @@ export function PatientForm({ patient }: { patient?: Patient }) {
   return (
     <form onSubmit={submit} noValidate className="mx-auto grid w-full max-w-4xl gap-4 p-4 pb-28 sm:p-6 sm:pb-28">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-xl font-semibold">{patient ? `แก้ไขข้อมูล · ${patient.hn}` : "ลงทะเบียนคนไข้ใหม่"}</h1>
+        <h1 className="text-xl font-semibold">{patient ? `แก้ไขข้อมูล · ${patient.hn}` : "ลงทะเบียนผู้ป่วยใหม่"}</h1>
         {!patient && <span className="text-sm text-ink-500">ระบบออก HN ให้อัตโนมัติ</span>}
         <span className="flex-1" />
         <Button variant="secondary" disabled title="ต้องติดตั้ง DBDenté Bridge ที่เครื่องเคาน์เตอร์ (Phase 2)">
@@ -256,7 +256,7 @@ export function PatientForm({ patient }: { patient?: Patient }) {
         </Field>
       </Section>
 
-      <Section title="ประวัติสุขภาพ" description="แสดงเป็นแถบแดงทุกครั้งที่เปิดแฟ้มคนไข้ ต้องถามคนไข้ทุกครั้งที่ลงทะเบียน">
+      <Section title="ประวัติสุขภาพ" description="แสดงเป็นแถบแดงทุกครั้งที่เปิดแฟ้มผู้ป่วย ต้องถามผู้ป่วยทุกครั้งที่ลงทะเบียน">
         <div className="grid gap-2 sm:col-span-2">
           <div className="flex flex-wrap items-center gap-3">
             <label htmlFor="f-allergies" className="text-sm font-medium text-ink-700">

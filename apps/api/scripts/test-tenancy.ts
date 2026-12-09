@@ -1,7 +1,7 @@
 /**
  * ทดสอบ PostgreSQL ขั้นที่ 2: แยกคลินิก (RLS) · หลายเครื่องใช้ฐานข้อมูลเดียวกัน · กันบันทึกทับกัน
  *   npm run test:tenancy
- * ใช้ฐานข้อมูลชั่วคราว (ไม่แตะข้อมูลเดโม) · ไม่พิมพ์ชื่อคนไข้
+ * ใช้ฐานข้อมูลชั่วคราว (ไม่แตะข้อมูลเดโม) · ไม่พิมพ์ชื่อผู้ป่วย
  */
 import assert from "node:assert/strict";
 import pg from "pg";
@@ -27,7 +27,7 @@ async function asTenant<T>(clinicId: string | null, fn: () => Promise<T>): Promi
 try {
   const a = await h.signupOwner({ clinicName: "คลินิกทดสอบ A", email: "a@example.com" });
   const b = await h.signupOwner({ clinicName: "คลินิกทดสอบ B", email: "b@example.com", password: "คลินิกบี-รหัสต่างกัน-99" });
-  const patient = { fullName: "คนไข้ ทดสอบ", birthDate: "1990-01-01", sex: "F" };
+  const patient = { fullName: "ผู้ป่วย ทดสอบ", birthDate: "1990-01-01", sex: "F" };
   const pa = await call("POST", "/api/patients", patient, a.token);
   assert.equal(pa.status, 201);
   assert.equal((await call("POST", "/api/patients", patient, b.token)).status, 201);
@@ -63,18 +63,18 @@ try {
   const list = async (c: typeof call, token: string) => ((await c("GET", "/api/patients", undefined, token)).body as unknown[]).length;
   assert.equal(await list(two.call, a.token), 1, "token เดียวกันใช้ได้ทุกเครื่อง");
   assert.equal(await list(call, a.token), 1);
-  // เครื่อง 1 เพิ่มคนไข้ → เครื่อง 2 ได้รับแจ้ง (NOTIFY) แล้วโหลดใหม่
-  assert.equal((await call("POST", "/api/patients", { ...patient, fullName: "คนไข้ สอง" }, a.token)).status, 201);
+  // เครื่อง 1 เพิ่มผู้ป่วย → เครื่อง 2 ได้รับแจ้ง (NOTIFY) แล้วโหลดใหม่
+  assert.equal((await call("POST", "/api/patients", { ...patient, fullName: "ผู้ป่วย สอง" }, a.token)).status, 201);
   let seen = 0;
   for (let i = 0; i < 20 && seen !== 2; i++) {
     seen = await list(two.call, a.token);
     if (seen !== 2) await new Promise((r) => setTimeout(r, 100));
   }
-  assert.equal(seen, 2, "เครื่อง 2 เห็นคนไข้ที่เครื่อง 1 เพิ่ม");
+  assert.equal(seen, 2, "เครื่อง 2 เห็นผู้ป่วยที่เครื่อง 1 เพิ่ม");
   // แก้สลับเครื่องไปมา → rev เดินต่อเนื่อง ไม่มีใครเขียนทับใคร
   for (let i = 0; i < 4; i++) {
     const c = i % 2 ? call : two.call;
-    assert.equal((await c("POST", "/api/patients", { ...patient, fullName: `คนไข้ สลับ ${i}` }, a.token)).status, 201);
+    assert.equal((await c("POST", "/api/patients", { ...patient, fullName: `ผู้ป่วย สลับ ${i}` }, a.token)).status, 201);
   }
   await new Promise((r) => setTimeout(r, 200));
   assert.equal((await db.query("select count(*)::int n from patients where clinic_id = $1", [A])).rows[0].n, 6);
@@ -84,15 +84,15 @@ try {
 
   // ----- กันบันทึกทับ: เครื่องอื่นบันทึกไปก่อนโดยที่เครื่องนี้ไม่ได้รับแจ้ง -----
   await db.query("update clinics set rev = rev + 1 where id = $1", [A]); // จำลอง: แจ้งหาย
-  const lost = await call("POST", "/api/patients", { ...patient, fullName: "คนไข้ ชน" }, a.token);
+  const lost = await call("POST", "/api/patients", { ...patient, fullName: "ผู้ป่วย ชน" }, a.token);
   assert.equal(lost.status, 409);
   assert.equal(lost.body.code, "CONFLICT");
   assert.equal((await db.query("select count(*)::int n from patients where clinic_id = $1", [A])).rows[0].n, 6, "การแก้ไขที่ชนไม่ถูกบันทึก");
   assert.equal(await list(call, a.token), 6, "ในหน่วยความจำก็ไม่มี (คืนค่าแล้ว โหลดใหม่)");
-  assert.equal((await call("POST", "/api/patients", { ...patient, fullName: "คนไข้ ลองใหม่" }, a.token)).status, 201, "ลองใหม่สำเร็จ");
+  assert.equal((await call("POST", "/api/patients", { ...patient, fullName: "ผู้ป่วย ลองใหม่" }, a.token)).status, 201, "ลองใหม่สำเร็จ");
   assert.equal((await db.query("select count(*)::int n from patients where clinic_id = $1", [A])).rows[0].n, 7);
   // คลินิก B ไม่ได้รับผลกระทบ
-  assert.equal((await call("POST", "/api/patients", { ...patient, fullName: "คนไข้ บี" }, b.token)).status, 201);
+  assert.equal((await call("POST", "/api/patients", { ...patient, fullName: "ผู้ป่วย บี" }, b.token)).status, 201);
   ok("rev ไม่ตรง (เครื่องอื่นแก้ไปก่อน) → 409 ไม่เขียนทับ · ลองใหม่ได้ · คลินิกอื่นไม่กระทบ");
 
   // ----- แยกคลินิกในโค้ด: id ของคลินิกอื่น = ไม่พบ -----
@@ -153,11 +153,11 @@ try {
   assert.equal((await two.call("POST", `/api/admin/clinics/${b.clinicCode}`, { action: "suspend" }, undefined, { Authorization: "Admin test-admin-token" })).status, 200);
   let blocked = 0;
   for (let i = 0; i < 20 && blocked !== 402; i++) {
-    blocked = (await call("POST", "/api/patients", { ...patient, fullName: "คนไข้ ระงับ" }, b.token)).status;
+    blocked = (await call("POST", "/api/patients", { ...patient, fullName: "ผู้ป่วย ระงับ" }, b.token)).status;
     if (blocked !== 402) await new Promise((r) => setTimeout(r, 100));
   }
   assert.equal(blocked, 402);
-  ok("ทีม DBD: นับคนไข้/ผู้ใช้ทุกคลินิกถูก · ระงับจากเครื่องหนึ่ง อีกเครื่องรู้ทันที");
+  ok("ทีม DBD: นับผู้ป่วย/ผู้ใช้ทุกคลินิกถูก · ระงับจากเครื่องหนึ่ง อีกเครื่องรู้ทันที");
 
   // ----- seed / นำเข้า (replaceDb) ระหว่าง API ทำงาน → ทุกเครื่องทิ้งข้อมูลเก่าเอง ไม่ต้องรีสตาร์ท -----
   const { config } = await import("../src/config.js");

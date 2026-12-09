@@ -23,7 +23,7 @@ import { LAB_STATUS, type Lab, type LabCase, type LabStatus } from "@/lib/types"
 const WORKS = ["ครอบฟันเซรามิก (PFM)", "ครอบฟันเซรามิกล้วน (Emax)", "สะพานฟัน", "ฟันปลอมถอดได้ฐานอะคริลิก", "ฟันปลอมถอดได้โครงโลหะ", "รีเทนเนอร์ใส", "เฝือกสบฟัน (Night guard)", "Inlay / Onlay"];
 const open = (c: LabCase) => c.status === "sent" || c.status === "remake";
 
-/** งานแล็บ: ส่งงาน → รับกลับ → ใส่ให้คนไข้ · เรียงงานเลยกำหนดขึ้นก่อน */
+/** งานแล็บ: ส่งงาน → รับกลับ → ใส่ให้ผู้ป่วย · เรียงงานเลยกำหนดขึ้นก่อน */
 export function LabBoard() {
   const role = useRole();
   const [cases, setCases] = useState<LabCase[] | null>(null);
@@ -166,7 +166,7 @@ export function LabBoard() {
                 <>
                   <Button size="sm" disabled={busy === c.id} onClick={() => move(c, "fitted")}>
                     <CheckCheck />
-                    ใส่ให้คนไข้แล้ว
+                    ใส่ให้ผู้ป่วยแล้ว
                   </Button>
                   <Button size="sm" variant="secondary" onClick={() => setRemake(c)}>
                     <RotateCcw />
@@ -294,7 +294,7 @@ function LabCaseDialog({ initial, labs, onSaved }: { initial: LabCase | null; la
           }
         }}
       >
-        <Field label="คนไข้">
+        <Field label="ผู้ป่วย">
           {(p) => (
             <PatientPicker
               id={p.id}

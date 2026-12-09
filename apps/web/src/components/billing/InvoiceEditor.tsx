@@ -16,7 +16,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonClass } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Card, SURFACE } from "@/components/ui/card";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Alert, Skeleton } from "@/components/ui/feedback";
 import { Field, Input, Select, Textarea } from "@/components/ui/input";
@@ -71,7 +71,7 @@ export function InvoiceEditor({
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [voiding, setVoiding] = useState(false);
-  /** ออกใบเสร็จในนาม (null = คนไข้) */
+  /** ออกใบเสร็จในนาม (null = ผู้ป่วย) */
   const [buyer, setBuyer] = useState<InvoiceParty | null>(null);
 
   useEffect(() => {
@@ -80,7 +80,7 @@ export function InvoiceEditor({
         setInv(x);
         setItems(x.items);
         setBuyer(x.buyer ?? null);
-        // มัดจำคงเหลือของคนไข้ (ใช้จ่ายบิลนี้ได้ ยกเว้นบิลรับมัดจำเอง)
+        // มัดจำคงเหลือของผู้ป่วย (ใช้จ่ายบิลนี้ได้ ยกเว้นบิลรับมัดจำเอง)
         if (x.status === "draft" && x.kind !== "deposit")
           api<{ depositBalance: number }>(`/api/patients/${x.patientId}/finance`).then((f) => setDepositBal(f.depositBalance));
       })
@@ -287,7 +287,7 @@ export function InvoiceEditor({
         )}
 
         {/* รายการ */}
-        <div className="overflow-x-auto rounded-xl border border-ink-200 bg-white">
+        <div className={cn(SURFACE, "overflow-x-auto")}>
           <table className="w-full min-w-[720px] text-sm">
             <thead className="bg-navy-50 text-left text-xs text-ink-500">
               <tr>
@@ -506,7 +506,7 @@ export function InvoiceEditor({
                     setDirty(true);
                   }}
                 />
-                คนไข้ ({inv.patient?.fullName})
+                ผู้ป่วย ({inv.patient?.fullName})
               </label>
               <label className="flex items-center gap-1.5">
                 <input type="radio" className="accent-navy-700" checked={!!buyer} onChange={() => setBuyerField({})} />
@@ -559,7 +559,7 @@ export function InvoiceEditor({
               </div>
             )}
             {!buyer && taxable > 0 && !inv.patientAddress && (
-              <p className="text-xs text-warning">คนไข้ยังไม่มีที่อยู่ในระบบ — ใบกำกับภาษีเต็มรูปควรมีที่อยู่ผู้ซื้อ (แก้ที่ข้อมูลคนไข้ หรือกรอกด้านบน)</p>
+              <p className="text-xs text-warning">ผู้ป่วยยังไม่มีที่อยู่ในระบบ — ใบกำกับภาษีเต็มรูปควรมีที่อยู่ผู้ซื้อ (แก้ที่ข้อมูลผู้ป่วย หรือกรอกด้านบน)</p>
             )}
           </Card>
         ) : (
@@ -944,7 +944,7 @@ function VoidDialog({
               minLength={3}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="เช่น คิดราคาผิด, คนไข้ขอเปลี่ยนช่องทางชำระ"
+              placeholder="เช่น คิดราคาผิด, ผู้ป่วยขอเปลี่ยนช่องทางชำระ"
             />
           )}
         </Field>

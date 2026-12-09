@@ -3,7 +3,7 @@ import { config } from "../config.js";
 import { parseMeta, renderThumbnail } from "./dicom.js";
 import { PacsUnavailableError, ReadOnlyError, type ImageSource, type InstanceMeta } from "./types.js";
 
-/** PACS บน cloud ที่ค้าง ต้องไม่ทำให้หน้าแฟ้มคนไข้ค้างตาม */
+/** PACS บน cloud ที่ค้าง ต้องไม่ทำให้หน้าแฟ้มผู้ป่วยค้างตาม */
 const TIMEOUT_MS = 8000;
 
 /** fetch ไป PACS: ต่อไม่ติด/หมดเวลา → PacsUnavailableError (ส่วนสถานะ HTTP ผิดปกติ ผู้เรียกจัดการเอง) */

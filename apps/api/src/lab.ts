@@ -1,5 +1,5 @@
 /**
- * งานแล็บ (Phase 3): ส่งงาน → รับกลับ → ใส่ให้คนไข้ · เตือนงานใกล้/เลยกำหนด
+ * งานแล็บ (Phase 3): ส่งงาน → รับกลับ → ใส่ให้ผู้ป่วย · เตือนงานใกล้/เลยกำหนด
  * ค่าแล็บผูกกับรายการในบิลได้ → ถูกหักก่อนคิด DF
  */
 import crypto from "node:crypto";
@@ -56,7 +56,7 @@ function parse(req: AuthedRequest, base?: LabCase): { ok: Partial<LabCase> } | {
   const b = (req.body ?? {}) as Record<string, unknown>;
   const pick = <K extends keyof LabCase>(k: K) => (b[k] === undefined ? base?.[k] : b[k]);
   const patientId = String(pick("patientId") ?? "");
-  if (!db.patients.some((p) => p.id === patientId && p.clinicId === clinicId)) return { error: "เลือกคนไข้" };
+  if (!db.patients.some((p) => p.id === patientId && p.clinicId === clinicId)) return { error: "เลือกผู้ป่วย" };
   const dentistId = String(pick("dentistId") ?? "");
   if (!db.users.some((u) => u.id === dentistId && u.clinicId === clinicId && (u.role === "dentist" || u.role === "owner"))) return { error: "เลือกทันตแพทย์" };
   const labId = String(pick("labId") ?? "");
@@ -71,12 +71,12 @@ function parse(req: AuthedRequest, base?: LabCase): { ok: Partial<LabCase> } | {
   if (dueDate < sentAt) return { error: "วันนัดรับต้องไม่ก่อนวันที่ส่ง" };
   const cost = Number(pick("cost") ?? 0);
   if (!Number.isInteger(cost) || cost < 0 || cost > 100_000_000) return { error: "ค่าแล็บไม่ถูกต้อง" };
-  // ผูกกับรายการในบิลของคนไข้รายเดียวกัน
+  // ผูกกับรายการในบิลของผู้ป่วยรายเดียวกัน
   let invoiceId: string | undefined;
   const invoiceItemId = b.invoiceItemId === undefined ? base?.invoiceItemId : String(b.invoiceItemId || "") || undefined;
   if (invoiceItemId) {
     const inv = db.invoices.find((i) => i.clinicId === clinicId && i.patientId === patientId && i.status !== "void" && i.items.some((x) => x.id === invoiceItemId));
-    if (!inv) return { error: "ไม่พบรายการบิลของคนไข้รายนี้" };
+    if (!inv) return { error: "ไม่พบรายการบิลของผู้ป่วยรายนี้" };
     invoiceId = inv.id;
   }
   return {
@@ -114,7 +114,7 @@ export function registerLabRoutes(app: Express) {
     );
   });
 
-  /** รายการบิลของคนไข้ (สำหรับเลือกผูกค่าแล็บ) */
+  /** รายการบิลของผู้ป่วย (สำหรับเลือกผูกค่าแล็บ) */
   app.get("/api/lab-cases/billable", requireRole("owner", "receptionist", "dentist"), (req: AuthedRequest, res) => {
     const pid = String(req.query.patientId ?? "");
     res.json(

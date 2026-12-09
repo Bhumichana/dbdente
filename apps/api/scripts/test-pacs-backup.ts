@@ -63,7 +63,7 @@ async function main() {
     ok(`ภาพใหม่ถูกสำรองในรอบถัดไป (เฉพาะ study ที่เปลี่ยน)${s3Configured() ? " + ขึ้น Cloud" : ""}`);
     const row = (await db.query("select * from pacs_backup.instances where sop_uid = $1", [sop])).rows[0];
     assert.equal(row.patient_id, PID);
-    assert.ok(!fs.readFileSync(local(sop)).includes(Buffer.from(PID)), "ไฟล์สำรองต้องไม่มีข้อมูลคนไข้แบบอ่านออก");
+    assert.ok(!fs.readFileSync(local(sop)).includes(Buffer.from(PID)), "ไฟล์สำรองต้องไม่มีข้อมูลผู้ป่วยแบบอ่านออก");
     ok("ไฟล์สำรองเข้ารหัส (ไม่พบ PatientID ในไฟล์)");
 
     // 2. ลบจาก PACS → บันทึกว่าหาย แต่ไฟล์ยังอยู่
@@ -73,7 +73,7 @@ async function main() {
     assert.ok(fs.existsSync(local(sop)));
     ok("study ที่ถูกลบจาก PACS → บันทึก deletedAt · ไฟล์สำรองยังอยู่");
 
-    // 3. กู้คืนรายคนไข้
+    // 3. กู้คืนรายผู้ป่วย
     const dry = await restorePacs({ patientId: PID }, { dryRun: true });
     assert.equal(dry.restored, 1);
     const rs = await restorePacs({ patientId: PID });

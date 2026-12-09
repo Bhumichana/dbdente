@@ -59,14 +59,14 @@ try {
   ok("ทดลองใช้ 30 วัน");
 
   // ----- ใช้งานได้ปกติ + แยกข้อมูลระหว่างคลินิก -----
-  const patient = { fullName: "คนไข้ ทดสอบ", birthDate: "1990-01-01", sex: "F" };
+  const patient = { fullName: "ผู้ป่วย ทดสอบ", birthDate: "1990-01-01", sex: "F" };
   const p = await call("POST", "/api/patients", patient, a.token);
   assert.equal(p.status, 201, JSON.stringify(p.body));
   const b = await h.signupOwner({ clinicName: "คลินิกทดสอบ B", email: "b@example.com" });
   assert.notEqual(b.clinicCode, a.clinicCode);
   assert.equal((await call("GET", "/api/patients", undefined, b.token)).body.length, 0);
   assert.equal((await call("GET", `/api/patients/${p.body.id}`, undefined, b.token)).status, 404);
-  ok("คลินิก B มองไม่เห็นคนไข้ของคลินิก A");
+  ok("คลินิก B มองไม่เห็นผู้ป่วยของคลินิก A");
 
   // ----- ทีม DBD: ระงับ / หมดอายุ / ต่ออายุ -----
   const adm = { Authorization: "Admin test-admin-token" };
@@ -79,22 +79,22 @@ try {
 
   const setStatus = (body: unknown) => call("POST", `/api/admin/clinics/${a.clinicCode}`, body, undefined, adm);
   assert.equal((await setStatus({ action: "suspend" })).body.readOnly, true);
-  const blocked = await call("POST", "/api/patients", { ...patient, fullName: "คนไข้ สอง" }, a.token);
+  const blocked = await call("POST", "/api/patients", { ...patient, fullName: "ผู้ป่วย สอง" }, a.token);
   assert.equal(blocked.status, 402);
   assert.equal(blocked.body.code, "READ_ONLY");
   assert.equal((await call("GET", "/api/patients", undefined, a.token)).body.length, 1);
   assert.equal((await call("GET", `/api/patients/${p.body.id}`, undefined, a.token)).status, 200);
-  assert.equal((await call("POST", "/api/patients", { ...patient, fullName: "คนไข้ บี" }, b.token)).status, 201);
+  assert.equal((await call("POST", "/api/patients", { ...patient, fullName: "ผู้ป่วย บี" }, b.token)).status, 201);
   ok("ระงับคลินิก A → บันทึกไม่ได้ (402 READ_ONLY) แต่ยังดูข้อมูลได้ · คลินิก B ไม่ได้รับผลกระทบ");
 
   assert.equal((await setStatus({ action: "activate", until: "2020-01-31" })).body.reason, "expired");
-  assert.equal((await call("POST", "/api/patients", { ...patient, fullName: "คนไข้ สอง" }, a.token)).status, 402);
+  assert.equal((await call("POST", "/api/patients", { ...patient, fullName: "ผู้ป่วย สอง" }, a.token)).status, 402);
   ok("เลยวันที่ชำระไว้ → ดูได้อย่างเดียว");
 
   const active = await setStatus({ action: "activate" });
   assert.equal(active.body.readOnly, false);
   assert.equal(active.body.daysLeft, undefined);
-  assert.equal((await call("POST", "/api/patients", { ...patient, fullName: "คนไข้ สอง" }, a.token)).status, 201);
+  assert.equal((await call("POST", "/api/patients", { ...patient, fullName: "ผู้ป่วย สอง" }, a.token)).status, 201);
   ok("เปิดใช้งาน (ไม่หมดอายุ) → บันทึกได้อีกครั้ง");
 
   const ext = await call("POST", `/api/admin/clinics/${b.clinicCode}`, { action: "extend-trial", days: 14 }, undefined, adm);

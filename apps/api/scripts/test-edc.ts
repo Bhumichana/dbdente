@@ -13,7 +13,7 @@ try {
   const me = (await call("GET", "/api/me", undefined, O)).body.user;
   const month = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Bangkok" }).slice(0, 7);
   const chairId = (await call("GET", "/api/settings", undefined, O)).body.chairs[0].id;
-  const pt = (await call("POST", "/api/patients", { fullName: "คนไข้ รูดบัตร", birthDate: "1980-01-01", sex: "M" }, O)).body;
+  const pt = (await call("POST", "/api/patients", { fullName: "ผู้ป่วย รูดบัตร", birthDate: "1980-01-01", sex: "M" }, O)).body;
 
   /** walk-in → รอชำระ → บิลร่าง ราคาตามที่กำหนด */
   async function bill(price: number) {

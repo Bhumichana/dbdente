@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 
 /**
- * โหมด Kiosk (แท็บเล็ตให้คนไข้เซ็นเอกสาร): ล็อกเครื่องไว้ที่หน้า /kiosk
+ * โหมด Kiosk (แท็บเล็ตให้ผู้ป่วยเซ็นเอกสาร): ล็อกเครื่องไว้ที่หน้า /kiosk
  * เก็บใน localStorage → เปิดแท็บใหม่ก็ยังถูกล็อก · ออกได้ด้วย PIN พนักงาน (ตรวจที่ API)
  */
 const KEY = "dbdente-kiosk";

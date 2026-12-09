@@ -162,7 +162,7 @@ function ClinicTab({ clinic, setData }: { clinic: SettingsClinic; setData: SetDa
             </Field>
           </fieldset>
           <p className="text-xs text-ink-500">
-            รหัสคลินิก <span className="font-mono text-ink-700">{clinic.code}</span> ใช้นำหน้า PatientID ใน PACS — เปลี่ยนไม่ได้ เพื่อไม่ให้ภาพ X-ray เดิมหลุดจากคนไข้
+            รหัสคลินิก <span className="font-mono text-ink-700">{clinic.code}</span> ใช้นำหน้า PatientID ใน PACS — เปลี่ยนไม่ได้ เพื่อไม่ให้ภาพ X-ray เดิมหลุดจากผู้ป่วย
           </p>
           {err && !err.field && <Alert>{err.message}</Alert>}
           <div className="flex justify-end">
@@ -301,7 +301,7 @@ function LabsTab({ labs, setData }: { labs: SettingsLab[]; setData: SetData }) {
 }
 
 // ---------- เก้าอี้ทำฟัน ----------
-const CHAIR_STATUS = { available: "ว่าง", preparing: "เตรียมห้อง", in_use: "มีคนไข้", maintenance: "ปิดซ่อม" } as const;
+const CHAIR_STATUS = { available: "ว่าง", preparing: "เตรียมห้อง", in_use: "มีผู้ป่วย", maintenance: "ปิดซ่อม" } as const;
 
 function ChairsTab({ chairs, setData }: { chairs: SettingsChair[]; setData: SetData }) {
   const [showInactive, setShowInactive] = useState(false);

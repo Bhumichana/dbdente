@@ -120,7 +120,7 @@ export function SignupPage() {
         <label className="flex items-start gap-2.5 text-sm text-ink-700">
           <input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} className="mt-0.5 size-4 accent-teal-600" />
           <span>
-            ยอมรับเงื่อนไขการใช้งาน และรับทราบว่า DBD SOLUTION เป็นผู้ประมวลผลข้อมูลส่วนบุคคลของคนไข้แทนคลินิก ตาม พ.ร.บ.คุ้มครองข้อมูลส่วนบุคคล (PDPA)
+            ยอมรับเงื่อนไขการใช้งาน และรับทราบว่า DBD SOLUTION เป็นผู้ประมวลผลข้อมูลส่วนบุคคลของผู้ป่วยแทนคลินิก ตาม พ.ร.บ.คุ้มครองข้อมูลส่วนบุคคล (PDPA)
           </span>
         </label>
         {err("acceptTerms") && <p className="-mt-3 text-xs text-danger">{err("acceptTerms")}</p>}

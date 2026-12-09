@@ -1,5 +1,6 @@
 "use client";
 
+import { SURFACE } from "@/components/ui/card";
 import { ArrowLeft, CalendarCheck, Receipt, ReceiptText, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -84,7 +85,7 @@ export function BillingWorkspace() {
             ใบเสร็จวันนี้
             <span className="font-mono text-ink-500">{list?.today.length ?? "–"}</span>
           </h2>
-          <div className="divide-y divide-ink-100 overflow-hidden rounded-xl border border-ink-200 bg-white">
+          <div className={cn(SURFACE, "divide-y divide-ink-100 overflow-hidden")}>
             {list?.today.length === 0 && <p className="px-3 py-4 text-center text-sm text-ink-400">ยังไม่มีใบเสร็จ</p>}
             {list?.today.map((i) => (
               <button

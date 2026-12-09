@@ -1,5 +1,5 @@
 /**
- * สร้างภาพ X-ray ฟันแบบสังเคราะห์ (ไม่ใช่ภาพคนไข้จริง) สำหรับเดโม
+ * สร้างภาพ X-ray ฟันแบบสังเคราะห์ (ไม่ใช่ภาพผู้ป่วยจริง) สำหรับเดโม
  * ค่า pixel 12-bit (0–4095) MONOCHROME2: ความหนาแน่นสูง = ขาว
  */
 
@@ -273,7 +273,7 @@ export function panoramic(opts: { missing?: number[]; rct?: number[]; crowns?: n
   const crownHs = [100, 95, 105, 90, 90, 85, 85, 80];
   const draw = (quad: number) => {
     const upper = quad === 1 || quad === 2;
-    const dir = quad === 1 || quad === 4 ? -1 : 1; // ฝั่งขวาคนไข้ = ซ้ายของภาพ
+    const dir = quad === 1 || quad === 4 ? -1 : 1; // ฝั่งขวาผู้ป่วย = ซ้ายของภาพ
     let x = 800;
     for (let n = 1; n <= 8; n++) {
       const w = widths[n - 1];

@@ -186,7 +186,7 @@ export function XrayGallery({
 
       {list.length === 0 ? (
         <div className="flex h-28 items-center justify-center rounded-lg border border-dashed border-viewer-hover text-sm text-ink-400">
-          {selectedTooth ? `ยังไม่มีฟิล์มที่ผูกกับซี่ ${selectedTooth}` : "ยังไม่มีฟิล์มของคนไข้รายนี้"}
+          {selectedTooth ? `ยังไม่มีฟิล์มที่ผูกกับซี่ ${selectedTooth}` : "ยังไม่มีฟิล์มของผู้ป่วยรายนี้"}
         </div>
       ) : (
         <div className={layout === "grid" ? "grid min-h-0 grid-cols-2 content-start gap-2 overflow-y-auto pb-1" : "flex gap-2 overflow-x-auto pb-1"}>

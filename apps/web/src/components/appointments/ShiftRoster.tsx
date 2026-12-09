@@ -1,5 +1,6 @@
 "use client";
 
+import { SURFACE } from "@/components/ui/card";
 import { CalendarDays, ChevronLeft, ChevronRight, Copy, Plus } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
@@ -96,11 +97,11 @@ export function ShiftRoster() {
       </div>
 
       <p className="text-sm text-ink-500">
-        วันที่ลงเวรไว้แล้ว การนัดคนไข้นอกเวรของหมอจะถูกถามยืนยันก่อน · วันที่ยังไม่มีเวรของใครเลยจะไม่เตือน
+        วันที่ลงเวรไว้แล้ว การนัดผู้ป่วยนอกเวรของหมอจะถูกถามยืนยันก่อน · วันที่ยังไม่มีเวรของใครเลยจะไม่เตือน
         {canEdit ? " · คลิกช่องว่างเพื่อลงเวร คลิกเวรเพื่อแก้ไข" : ""}
       </p>
 
-      <div className="overflow-x-auto rounded-xl border border-ink-200 bg-white">
+      <div className={cn(SURFACE, "overflow-x-auto")}>
         <table className="w-full min-w-[880px] table-fixed border-collapse text-sm">
           <thead>
             <tr className="border-b border-ink-200 text-left">

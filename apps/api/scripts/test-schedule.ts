@@ -16,7 +16,7 @@ try {
   const D = (await call("POST", "/api/auth/change-password", { challenge: step.body.challenge, newPassword: "หมอฟัน-ใจดี-2569" })).body.token as string;
   const doc = nd.body.id as string;
   const chairs = (await call("GET", "/api/settings", undefined, O)).body.chairs as { id: string }[];
-  const pt = (await call("POST", "/api/patients", { fullName: "คนไข้ นัดเวร", birthDate: "1990-01-01", sex: "F" }, O)).body;
+  const pt = (await call("POST", "/api/patients", { fullName: "ผู้ป่วย นัดเวร", birthDate: "1990-01-01", sex: "F" }, O)).body;
 
   // วันจันทร์หน้า (อนาคตเสมอ)
   const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Bangkok" });

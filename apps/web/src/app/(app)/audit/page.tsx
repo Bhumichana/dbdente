@@ -8,7 +8,7 @@ import type { AuditEntry } from "@/lib/types";
 
 const ACTION_LABEL: Record<string, string> = {
   LOGIN: "เข้าสู่ระบบ",
-  VIEW_PATIENT: "เปิดประวัติคนไข้",
+  VIEW_PATIENT: "เปิดประวัติผู้ป่วย",
   VIEW_IMAGE: "เปิดดูฟิล์ม",
   UPLOAD_IMAGE: "อัปโหลดฟิล์ม",
   UPDATE_CHART: "แก้ไขผังฟัน",
@@ -25,7 +25,7 @@ export default function AuditPage() {
     <div className="mx-auto w-full max-w-5xl p-4 sm:p-6">
       <h1 className="mb-1 text-xl font-semibold">Audit Log</h1>
       <p className="mb-4 text-sm text-ink-500">
-        บันทึกทุกครั้งที่มีการเปิดดู อัปโหลด หรือแก้ไขข้อมูลคนไข้และฟิล์ม (ตามข้อกำหนด PDPA ใน PRD)
+        บันทึกทุกครั้งที่มีการเปิดดู อัปโหลด หรือแก้ไขข้อมูลผู้ป่วยและฟิล์ม (ตามข้อกำหนด PDPA ใน PRD)
       </p>
       {error && <Alert className="mb-4">{error}</Alert>}
       <Table>
@@ -34,7 +34,7 @@ export default function AuditPage() {
             <TH>เวลา</TH>
             <TH>ผู้ใช้</TH>
             <TH>การกระทำ</TH>
-            <TH>คนไข้</TH>
+            <TH>ผู้ป่วย</TH>
             <TH>รายการ</TH>
           </tr>
         </THead>

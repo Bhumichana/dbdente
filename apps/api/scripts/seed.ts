@@ -1,5 +1,5 @@
 /**
- * สร้างข้อมูลเดโม: คลินิก ผู้ใช้ 4 บทบาท คนไข้ ผังฟัน และภาพ X-ray สังเคราะห์
+ * สร้างข้อมูลเดโม: คลินิก ผู้ใช้ 4 บทบาท ผู้ป่วย ผังฟัน และภาพ X-ray สังเคราะห์
  *   npm run seed            → ล้างข้อมูลเดิม แล้วสร้างใหม่ (ภาพส่งไปยัง IMAGE_SOURCE ที่ตั้งไว้ใน .env)
  * ข้อมูลทั้งหมดเป็นข้อมูลสมมติ
  */
@@ -91,7 +91,7 @@ const patients: Patient[] = [
   },
 ];
 
-// คนไข้เพิ่มเติมสำหรับคิว/นัดหมาย (ข้อมูลสมมติ)
+// ผู้ป่วยเพิ่มเติมสำหรับคิว/นัดหมาย (ข้อมูลสมมติ)
 const extra: [string, string, string, "M" | "F", string[], string[]][] = [
   ["p4", "วรรณา ศรีทอง", "1979-02-11", "F", [], []],
   ["p5", "สมพร ดีใจ", "1965-07-30", "M", [], ["เบาหวาน"]],
@@ -295,7 +295,7 @@ for (const [pid, method] of [["p4", "cash"], ["p5", "transfer"]] as const) {
 // ---------- Phase 2–3: ประวัติย้อนหลัง, แผนผ่อน, มัดจำ, DF, แล็บ, สต็อก, Bridge (+ ออกเลขใบเสร็จ/ปิดยอดวันก่อนๆ) ----------
 seedOperations(db, { clinicId: clinic.id, today, uid });
 
-// ---------- แผนการรักษา: p2 = แผนร่างจากผังฟัน รอคนไข้เซ็น (p1 ยังไม่มีแผน — ไว้เดโมปุ่ม "สร้างแผนจากผังฟัน") ----------
+// ---------- แผนการรักษา: p2 = แผนร่างจากผังฟัน รอผู้ป่วยเซ็น (p1 ยังไม่มีแผน — ไว้เดโมปุ่ม "สร้างแผนจากผังฟัน") ----------
 {
   const p2 = patients.find((p) => p.id === "p2")!;
   const items = [
@@ -462,8 +462,8 @@ const films: Film[] = [
 
 const images = createImageSource();
 if (images.readOnly) {
-  console.log(`⚠ ${images.name} อยู่ในโหมดอ่านอย่างเดียว — ไม่ส่งภาพเดโมเข้า PACS (สร้างเฉพาะข้อมูลคลินิก/คนไข้)`);
-  console.log("  ผูกคนไข้เดโมกับ PatientID ที่มีใน PACS ด้วย: npm run pacs:check -- --patient <PatientID> --link p1");
+  console.log(`⚠ ${images.name} อยู่ในโหมดอ่านอย่างเดียว — ไม่ส่งภาพเดโมเข้า PACS (สร้างเฉพาะข้อมูลคลินิก/ผู้ป่วย)`);
+  console.log("  ผูกผู้ป่วยเดโมกับ PatientID ที่มีใน PACS ด้วย: npm run pacs:check -- --patient <PatientID> --link p1");
 } else {
   console.log(`กำลังสร้างภาพ ${films.length} ไฟล์ → ${images.name}`);
 }
@@ -480,7 +480,7 @@ for (const f of images.readOnly ? [] : films) {
 fs.rmSync(path.join(config.dataDir, "bridge-staging"), { recursive: true, force: true });
 {
   const base = toDicom(films[2]); // PA 11 สังเคราะห์
-  /** ไฟล์ DICOM ใหม่ (UID ใหม่ ข้อมูลคนไข้ตามที่เครื่อง X-ray ใส่มา) */
+  /** ไฟล์ DICOM ใหม่ (UID ใหม่ ข้อมูลผู้ป่วยตามที่เครื่อง X-ray ใส่มา) */
   const fromDevice = (key: string, patientId: string, name: string) => {
     const ab = base.buffer.slice(base.byteOffset, base.byteOffset + base.byteLength);
     const d = dcmjs.data.DicomMessage.readFile(ab);

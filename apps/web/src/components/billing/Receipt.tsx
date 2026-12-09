@@ -183,7 +183,7 @@ export function Receipt() {
                 ชำระด้วย{PAYMENT_METHOD[p.method]}
                 {p.method === "cash" && p.received && p.received !== p.amount && <span className="text-ink-600"> (รับมา {baht(p.received)})</span>}
                 {p.card ? (
-                  // ใบเสร็จให้คนไข้: ไม่แสดงชื่อเครื่อง/ค่าธรรมเนียม
+                  // ใบเสร็จให้ผู้ป่วย: ไม่แสดงชื่อเครื่อง/ค่าธรรมเนียม
                   <span className="text-ink-600">
                     {" "}
                     · {CARD_BRAND[p.card.brand]} ••{p.card.last4} · อนุมัติ <span className="font-mono">{p.card.approval}</span>

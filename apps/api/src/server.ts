@@ -66,7 +66,7 @@ type Handler = (req: AuthedRequest, res: Response) => Promise<unknown> | unknown
 const h = (fn: Handler) => (req: AuthedRequest, res: Response, next: NextFunction) =>
   Promise.resolve(fn(req, res)).catch(next);
 
-/** ดึงคนไข้โดยบังคับว่าต้องอยู่ในคลินิกเดียวกับผู้ใช้ (tenant isolation) */
+/** ดึงผู้ป่วยโดยบังคับว่าต้องอยู่ในคลินิกเดียวกับผู้ใช้ (tenant isolation) */
 function patientOf(req: AuthedRequest): Patient | null {
   const p = getDb().patients.find((x) => x.id === req.params.patientId);
   return p && p.clinicId === req.user!.clinicId ? p : null;
@@ -131,7 +131,7 @@ app.get("/api/patients", (req: AuthedRequest, res) => {
 
 app.get("/api/patients/:patientId", (req: AuthedRequest, res) => {
   const p = patientOf(req);
-  if (!p) return void res.status(404).json({ error: "ไม่พบคนไข้" });
+  if (!p) return void res.status(404).json({ error: "ไม่พบผู้ป่วย" });
   audit({ ...ctx(req), action: "VIEW_PATIENT", patientId: p.id });
   res.json({ ...p, dicomPatientId: pidOf(p) });
 });
@@ -139,7 +139,7 @@ app.get("/api/patients/:patientId", (req: AuthedRequest, res) => {
 // ---------- tooth chart ----------
 app.get("/api/patients/:patientId/chart", requireRole(...CLINICAL), (req: AuthedRequest, res) => {
   const p = patientOf(req);
-  if (!p) return void res.status(404).json({ error: "ไม่พบคนไข้" });
+  if (!p) return void res.status(404).json({ error: "ไม่พบผู้ป่วย" });
   res.json(Object.values(getDb().charts[p.id] ?? {}));
 });
 
@@ -149,7 +149,7 @@ app.put(
   async (req: AuthedRequest, res) => {
     const p = patientOf(req);
     const tooth = Number(req.params.tooth);
-    if (!p) return void res.status(404).json({ error: "ไม่พบคนไข้" });
+    if (!p) return void res.status(404).json({ error: "ไม่พบผู้ป่วย" });
     if (!isValidTooth(tooth)) return void res.status(400).json({ error: "เลขฟัน FDI ไม่ถูกต้อง" });
 
     const body = req.body as Partial<ToothRecord>;
@@ -208,7 +208,7 @@ function applyNoteBody(n: SoapNote, body: Record<string, unknown>) {
 
 app.get("/api/patients/:patientId/notes", requireRole(...CLINICAL), (req: AuthedRequest, res) => {
   const p = patientOf(req);
-  if (!p) return void res.status(404).json({ error: "ไม่พบคนไข้" });
+  if (!p) return void res.status(404).json({ error: "ไม่พบผู้ป่วย" });
   const list = getDb()
     .notes.filter((n) => n.patientId === p.id)
     .sort((a, b) => b.visitDate.localeCompare(a.visitDate) || b.createdAt.localeCompare(a.createdAt));
@@ -217,7 +217,7 @@ app.get("/api/patients/:patientId/notes", requireRole(...CLINICAL), (req: Authed
 
 app.post("/api/patients/:patientId/notes", requireRole("owner", "dentist"), async (req: AuthedRequest, res) => {
   const p = patientOf(req);
-  if (!p) return void res.status(404).json({ error: "ไม่พบคนไข้" });
+  if (!p) return void res.status(404).json({ error: "ไม่พบผู้ป่วย" });
   const now = new Date().toISOString();
   const n: SoapNote = {
     id: crypto.randomUUID(),
@@ -242,7 +242,7 @@ app.post("/api/patients/:patientId/notes", requireRole("owner", "dentist"), asyn
 
 app.put("/api/patients/:patientId/notes/:noteId", requireRole("owner", "dentist"), async (req: AuthedRequest, res) => {
   const p = patientOf(req);
-  if (!p) return void res.status(404).json({ error: "ไม่พบคนไข้" });
+  if (!p) return void res.status(404).json({ error: "ไม่พบผู้ป่วย" });
   const n = noteOf(req, res, p);
   if (!n) return;
   applyNoteBody(n, req.body ?? {});
@@ -253,7 +253,7 @@ app.put("/api/patients/:patientId/notes/:noteId", requireRole("owner", "dentist"
 
 app.post("/api/patients/:patientId/notes/:noteId/sign", requireRole("owner", "dentist"), async (req: AuthedRequest, res) => {
   const p = patientOf(req);
-  if (!p) return void res.status(404).json({ error: "ไม่พบคนไข้" });
+  if (!p) return void res.status(404).json({ error: "ไม่พบผู้ป่วย" });
   const n = noteOf(req, res, p);
   if (!n) return;
   if (!n.assessment.trim() && !n.plan.trim()) return void res.status(400).json({ error: "ต้องมี Assessment หรือ Plan ก่อนลงนาม" });
@@ -269,7 +269,7 @@ app.get(
   requireRole(...CLINICAL),
   h(async (req, res) => {
     const p = patientOf(req);
-    if (!p) return res.status(404).json({ error: "ไม่พบคนไข้" });
+    if (!p) return res.status(404).json({ error: "ไม่พบผู้ป่วย" });
     const links = getDb().imageLinks;
     const list = (await images.listByPatient(pidOf(p))).map((m) => ({
       ...m,
@@ -281,10 +281,10 @@ app.get(
   }),
 );
 
-/** ตรวจว่า instance เป็นของคนไข้รายนี้จริง ก่อนส่งไฟล์ออก (กันการเดา UID ข้ามคลินิก) */
+/** ตรวจว่า instance เป็นของผู้ป่วยรายนี้จริง ก่อนส่งไฟล์ออก (กันการเดา UID ข้ามคลินิก) */
 async function instanceOf(req: AuthedRequest, res: Response) {
   const p = patientOf(req);
-  if (!p) return void res.status(404).json({ error: "ไม่พบคนไข้" });
+  if (!p) return void res.status(404).json({ error: "ไม่พบผู้ป่วย" });
   const meta = await images.find(String(req.params.sop));
   if (!meta || meta.patientId !== pidOf(p)) return void res.status(404).json({ error: "ไม่พบภาพ" });
   return { p, meta };
@@ -342,7 +342,7 @@ app.post(
   upload.single("file"),
   h(async (req, res) => {
     const p = patientOf(req);
-    if (!p) return res.status(404).json({ error: "ไม่พบคนไข้" });
+    if (!p) return res.status(404).json({ error: "ไม่พบผู้ป่วย" });
     if (images.readOnly) return res.status(403).json({ error: new ReadOnlyError().message });
     if (!req.file) return res.status(400).json({ error: "ไม่พบไฟล์" });
     const clinic = getDb().clinics.find((c) => c.id === p.clinicId)!;
@@ -358,10 +358,10 @@ app.post(
     } catch {
       return res.status(400).json({ error: "อ่านไฟล์ DICOM ไม่ได้ (ระยะ 0 รองรับเฉพาะ .dcm)" });
     }
-    // ภาพเดียวกัน (SOP UID เดิม) ห้ามย้ายไปเป็นของคนไข้อื่น — กันการเขียนทับฟิล์มของคนไข้คนอื่น
+    // ภาพเดียวกัน (SOP UID เดิม) ห้ามย้ายไปเป็นของผู้ป่วยอื่น — กันการเขียนทับฟิล์มของผู้ป่วยคนอื่น
     const existing = await images.find(parseMeta(buf).sopInstanceUid);
     if (existing && existing.patientId !== pidOf(p)) {
-      return res.status(409).json({ error: "ภาพนี้เป็นของคนไข้รายอื่นอยู่แล้ว (SOP Instance UID ซ้ำ)" });
+      return res.status(409).json({ error: "ภาพนี้เป็นของผู้ป่วยรายอื่นอยู่แล้ว (SOP Instance UID ซ้ำ)" });
     }
     const meta = await images.store(buf);
     const teeth = String(req.body?.teeth ?? "")

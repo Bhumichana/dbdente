@@ -10,7 +10,7 @@ import type { Patient } from "@/lib/types";
 
 export type PickedPatient = Pick<Patient, "id" | "hn" | "fullName" | "allergies">;
 
-/** เลือกคนไข้ด้วยการค้นชื่อ / HN / เบอร์โทร */
+/** เลือกผู้ป่วยด้วยการค้นชื่อ / HN / เบอร์โทร */
 export function PatientPicker({
   id,
   value,
@@ -48,7 +48,7 @@ export function PatientPicker({
         {!disabled && (
           <button
             type="button"
-            aria-label="เปลี่ยนคนไข้"
+            aria-label="เปลี่ยนผู้ป่วย"
             onClick={() => {
               onChange(null);
               setQ("");
@@ -109,7 +109,7 @@ export function PatientPicker({
           ))}
         </ul>
       )}
-      {q.trim() && list.length === 0 && <p className="mt-1 text-xs text-ink-500">ไม่พบคนไข้ — ลงทะเบียนก่อนที่เมนูคนไข้</p>}
+      {q.trim() && list.length === 0 && <p className="mt-1 text-xs text-ink-500">ไม่พบผู้ป่วย — ลงทะเบียนก่อนที่เมนูผู้ป่วย</p>}
     </div>
   );
 }

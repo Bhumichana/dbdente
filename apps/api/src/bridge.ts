@@ -5,8 +5,8 @@
  *   POST /api/bridge/pair            รหัส 6 หลักจากหน้าเว็บ → token (ใช้ได้ครั้งเดียว อายุ 15 นาที)
  *   POST /api/bridge/device/heartbeat ทุก 30 วินาที: รายงานสถานะ ← รับการตั้งค่า (โฟลเดอร์ / DICOM) ที่ตั้งจากหน้าเว็บ
  *   POST /api/bridge/device/check    มีไฟล์นี้แล้วหรือยัง (SHA-256) — ไม่ต้องส่งซ้ำ
- *   POST /api/bridge/device/upload   ส่งไฟล์ (stream) → API จับคู่คนไข้ / แปลง / ส่งเข้า PACS
- * ฝั่งเจ้าหน้าที่: เพิ่มเครื่อง (ได้รหัสจับคู่) · ตั้งค่า · จับคู่ไฟล์กับคนไข้ · สั่งส่งซ้ำ · ดูภาพตัวอย่าง
+ *   POST /api/bridge/device/upload   ส่งไฟล์ (stream) → API จับคู่ผู้ป่วย / แปลง / ส่งเข้า PACS
+ * ฝั่งเจ้าหน้าที่: เพิ่มเครื่อง (ได้รหัสจับคู่) · ตั้งค่า · จับคู่ไฟล์กับผู้ป่วย · สั่งส่งซ้ำ · ดูภาพตัวอย่าง
  */
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -313,13 +313,13 @@ export function registerBridgeRoutes(app: Express) {
     return { ...f, patient: p && { id: p.id, hn: p.hn, fullName: p.fullName } };
   };
 
-  /** จับคู่ไฟล์ที่อ่าน HN ไม่ได้กับคนไข้ → ส่งเข้า PACS ทันที */
+  /** จับคู่ไฟล์ที่อ่าน HN ไม่ได้กับผู้ป่วย → ส่งเข้า PACS ทันที */
   app.post("/api/bridge/files/:id/match", staff, async (req: AuthedRequest, res) => {
     const f = fileOf(req);
     if (!f) return bad(res, 404, "ไม่พบไฟล์");
     if (f.status !== "unmatched") return bad(res, 409, "ไฟล์นี้จับคู่แล้ว");
     const p = getDb().patients.find((x) => x.id === req.body?.patientId && x.clinicId === f.clinicId);
-    if (!p) return bad(res, 400, "เลือกคนไข้");
+    if (!p) return bad(res, 400, "เลือกผู้ป่วย");
     Object.assign(f, { patientId: p.id, status: "matched", matchedBy: req.user!.id, updatedAt: new Date().toISOString() });
     await save();
     audit({ ...ctx(req), action: "BRIDGE_MATCH", patientId: p.id, target: f.id });

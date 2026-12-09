@@ -13,7 +13,7 @@
  *   [8] "DBDPAC1\0" · [8] key id · [4] ความยาว meta (uint32 BE) · [12] IV ของ meta · [n] AES-GCM(meta JSON) · [16] tag
  *   [12] IV ของเนื้อไฟล์ · [..] AES-GCM(gzip(DICOM Part 10)) · [16] tag
  *   meta (patientId / UID / sha256) อ่านได้จาก 4 KB แรก → สร้างสารบัญใหม่จาก Cloud ได้โดยไม่ต้องโหลดไฟล์ทั้งก้อน
- *   ชื่อไฟล์ = sha256(SOP Instance UID) → ไม่มีข้อมูลคนไข้ในชื่อไฟล์
+ *   ชื่อไฟล์ = sha256(SOP Instance UID) → ไม่มีข้อมูลผู้ป่วยในชื่อไฟล์
  */
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -495,7 +495,7 @@ export interface RestoreFilter {
   all?: boolean;
   patientId?: string;
   studyUid?: string;
-  /** --all ปกติข้ามภาพที่ถูกลบจาก PACS ไปแล้ว · เลือกคนไข้/study = รวมภาพที่ถูกลบเสมอ (เป็นเหตุผลหลักที่กู้) */
+  /** --all ปกติข้ามภาพที่ถูกลบจาก PACS ไปแล้ว · เลือกผู้ป่วย/study = รวมภาพที่ถูกลบเสมอ (เป็นเหตุผลหลักที่กู้) */
   includeDeleted?: boolean;
 }
 

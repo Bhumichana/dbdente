@@ -575,7 +575,7 @@ export function registerDfRoutes(app: Express) {
     const only = req.user!.role === "dentist" ? req.user!.id : (req.query.dentistId as string | undefined);
     const baht = (s: number) => (s / 100).toFixed(2);
     const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const rows = [["วันที่", "ทันตแพทย์", "ใบเสร็จ", "คนไข้", "รายการ", "หมวด", "ยอดสุทธิ", "ค่าวัสดุ", "ค่าแล็บ", "ฐานคำนวณ", "%", "DF", "สถานะรอบ"]];
+    const rows = [["วันที่", "ทันตแพทย์", "ใบเสร็จ", "ผู้ป่วย", "รายการ", "หมวด", "ยอดสุทธิ", "ค่าวัสดุ", "ค่าแล็บ", "ฐานคำนวณ", "%", "DF", "สถานะรอบ"]];
     for (const d of dentistsOf(clinicId).filter((x) => !only || x.id === only)) {
       const r = summaryOf(clinicId, month, d.id);
       const status = r.payout ? (r.payout.status === "paid" ? `จ่ายแล้ว ${r.payout.paidAt}` : "ปิดรอบแล้ว") : "ยังไม่ปิดรอบ";

@@ -14,7 +14,7 @@ import type { ConsentCheck, SettingsConsentTemplate } from "@/lib/types";
 import { ActiveBadge, ActiveToggle, EditDialog, isActive, Toolbar, upsert } from "./parts";
 
 const VAR_LABEL: Record<string, string> = {
-  patient: "ชื่อคนไข้",
+  patient: "ชื่อผู้ป่วย",
   procedure: "หัตถการ",
   teeth: "ซี่ฟัน",
   dentist: "ทันตแพทย์",
@@ -240,7 +240,7 @@ function TemplateEditor({ form, setForm, vars, fe, isNew }: { form: Form; setFor
       </div>
 
       <div className="grid gap-2">
-        <span className="text-sm font-medium text-ink-700">ข้อยินยอม (คนไข้ติ๊กบนแท็บเล็ต)</span>
+        <span className="text-sm font-medium text-ink-700">ข้อยินยอม (ผู้ป่วยติ๊กบนแท็บเล็ต)</span>
         {form.checks.map((c, i) => (
           <div key={i} className="flex items-center gap-2">
             <Input aria-label={`ข้อยินยอม ${i + 1}`} value={c.label} onChange={(e) => setForm({ ...form, checks: form.checks.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })} maxLength={300} className="flex-1" />
@@ -263,7 +263,7 @@ function TemplateEditor({ form, setForm, vars, fe, isNew }: { form: Form; setFor
       {!isNew && <ActiveToggle checked={form.active} onChange={(active) => setForm({ ...form, active })} hint="ปิดแล้วจะไม่มีให้เลือกตอนออกเอกสารใหม่ เอกสารที่ออกไปแล้วยังเปิดดู/พิมพ์ได้" />}
 
       <details className="rounded-lg border border-ink-200 bg-navy-50/40 px-4 py-3" open>
-        <summary className="cursor-pointer text-sm font-medium text-ink-700">ตัวอย่างที่คนไข้จะเห็น</summary>
+        <summary className="cursor-pointer text-sm font-medium text-ink-700">ตัวอย่างที่ผู้ป่วยจะเห็น</summary>
         <div className="mt-3 grid gap-2 text-sm leading-relaxed text-ink-800">
           <p className="text-center font-semibold">{form.title.trim() ? fill(form.title) : "—"}</p>
           {form.body.filter((b) => b.trim()).map((b, i) => (

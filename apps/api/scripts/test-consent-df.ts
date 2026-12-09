@@ -58,10 +58,10 @@ try {
   );
   ok("สร้างเทมเพลตใหม่ (ข้อยินยอมได้ id อัตโนมัติ)");
 
-  const patient = (await call("POST", "/api/patients", { fullName: "คนไข้ ยินยอม", birthDate: "1985-05-05", sex: "M" }, O)).body;
+  const patient = (await call("POST", "/api/patients", { fullName: "ผู้ป่วย ยินยอม", birthDate: "1985-05-05", sex: "M" }, O)).body;
   const consent = await call("POST", `/api/patients/${patient.id}/consents`, { templateId: created.body.id, dentistId: me.id, procedure: "ฟอกสีฟัน" }, O);
   assert.equal(consent.status, 201);
-  assert.equal(consent.body.body[0], "ข้าพเจ้า คนไข้ ยินยอม ยินยอมรับการฟอกสีฟันที่ คลินิกทดสอบ DF");
+  assert.equal(consent.body.body[0], "ข้าพเจ้า ผู้ป่วย ยินยอม ยินยอมรับการฟอกสีฟันที่ คลินิกทดสอบ DF");
 
   const edited = await call("PUT", `/api/settings/consent-templates/${created.body.id}`, { ...created.body, body: ["ข้อความใหม่ของ {clinic}"], checks: [...created.body.checks, { label: "ข้อใหม่", required: false }] }, O);
   assert.equal(edited.status, 200);
@@ -71,7 +71,7 @@ try {
   );
   assert.equal(edited.body.used, 1);
   const still = await call("GET", `/api/consents/${consent.body.id}`, undefined, O);
-  assert.equal(still.body.body[0], "ข้าพเจ้า คนไข้ ยินยอม ยินยอมรับการฟอกสีฟันที่ คลินิกทดสอบ DF");
+  assert.equal(still.body.body[0], "ข้าพเจ้า ผู้ป่วย ยินยอม ยินยอมรับการฟอกสีฟันที่ คลินิกทดสอบ DF");
   assert.equal(still.body.body.length, 2);
   ok("แก้เทมเพลตแล้ว เอกสารที่ออกไปแล้วยังเป็นข้อความเดิม · id ข้อยินยอมเดิมคงอยู่");
 
@@ -92,7 +92,7 @@ try {
 
   /** walk-in → เข้าห้อง → เสร็จ → รับชำระ (คืน id บิล) */
   async function visit(dentist: string, proc: { id: string; name: string; price: number }) {
-    const p = (await call("POST", "/api/patients", { fullName: `คนไข้ ${Math.random().toString(36).slice(2, 8)}`, birthDate: "1990-01-01", sex: "F" }, O)).body;
+    const p = (await call("POST", "/api/patients", { fullName: `ผู้ป่วย ${Math.random().toString(36).slice(2, 8)}`, birthDate: "1990-01-01", sex: "F" }, O)).body;
     const a = await call("POST", "/api/queue/walk-in", { patientId: p.id, dentistId: dentist, procedure: proc.name }, O);
     assert.equal(a.status, 201, JSON.stringify(a.body));
     assert.equal((await call("POST", `/api/appointments/${a.body.id}/status`, { status: "in_room", chairId }, O)).status, 200);

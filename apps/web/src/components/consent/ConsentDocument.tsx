@@ -28,7 +28,7 @@ export function ConsentView() {
       <div className="flex flex-wrap items-center gap-2 print:hidden">
         <Link href={`/patients/${id}?tab=consent`} className={buttonClass("ghost", "sm")}>
           <ArrowLeft />
-          แฟ้มคนไข้
+          แฟ้มผู้ป่วย
         </Link>
         <span className="flex-1" />
         {c.status === "signed" &&

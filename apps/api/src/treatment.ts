@@ -1,7 +1,7 @@
 /**
  * แผนการรักษา + ใบเสนอราคา
  *  - ทันตแพทย์จัดรายการเป็นครั้ง (visit) ราคาตั้งต้นจากรายการหัตถการของคลินิก · ดึงรายการตั้งต้นจากผังฟัน (ซี่ที่ "วางแผน") ได้
- *  - คนไข้เซ็นรับบนแท็บเล็ต (Kiosk) หรือเซ็นใบที่พิมพ์แล้วเจ้าหน้าที่ยืนยัน → ล็อกรายการและราคา (เก็บ hash)
+ *  - ผู้ป่วยเซ็นรับบนแท็บเล็ต (Kiosk) หรือเซ็นใบที่พิมพ์แล้วเจ้าหน้าที่ยืนยัน → ล็อกรายการและราคา (เก็บ hash)
  *  - "ทำเสร็จ" ทีละรายการ → ผังฟันซี่นั้นเปลี่ยนจากวางแผนเป็นทำเสร็จ + รายการเข้าบิลร่างของ visit วันนี้
  *    (สถานะการเงินของรายการดูจากบิลที่มี planItemId ตรงกัน — ไม่เก็บซ้ำในแผน)
  */
@@ -44,7 +44,7 @@ export const itemTotal = (i: Pick<TreatmentPlanItem, "qty" | "unitPrice" | "disc
 const planTotal = (items: TreatmentPlanItem[]) => items.reduce((s, i) => s + itemTotal(i), 0);
 
 /**
- * hash ของสิ่งที่คนไข้ตกลง: รายการ ราคา ครั้งที่ทำ (ไม่รวมสถานะ "ทำแล้ว" ซึ่งเปลี่ยนภายหลัง) + ลายเซ็น
+ * hash ของสิ่งที่ผู้ป่วยตกลง: รายการ ราคา ครั้งที่ทำ (ไม่รวมสถานะ "ทำแล้ว" ซึ่งเปลี่ยนภายหลัง) + ลายเซ็น
  * เรียงคีย์เองทั้งหมด — jsonb ไม่รักษาลำดับคีย์
  */
 export const planHash = (p: TreatmentPlan) =>
@@ -198,7 +198,7 @@ function parseHead(b: Record<string, unknown>, clinicId: string, current?: Treat
   return { ok: { title, dentistId: dentist.id, validUntil, note } };
 }
 
-/** นัดของวันนี้ที่คนไข้มาแล้ว (ใช้ผูกบิล) — ห้องตรวจก่อน แล้วค่อยสถานะอื่น */
+/** นัดของวันนี้ที่ผู้ป่วยมาแล้ว (ใช้ผูกบิล) — ห้องตรวจก่อน แล้วค่อยสถานะอื่น */
 function todaysVisit(db: Db, patientId: string): Appointment | undefined {
   const order = ["in_room", "arrived", "awaiting_payment", "done", "booked"];
   return db.appointments
@@ -253,7 +253,7 @@ export function registerTreatmentRoutes(app: Express) {
 
   app.get("/api/patients/:patientId/treatment-plans", requireRole(...ALL), (req: AuthedRequest, res) => {
     const p = patientOf(req);
-    if (!p) return bad(res, 404, "ไม่พบคนไข้");
+    if (!p) return bad(res, 404, "ไม่พบผู้ป่วย");
     res.json(
       getDb()
         .treatmentPlans.filter((x) => x.patientId === p.id)
@@ -265,14 +265,14 @@ export function registerTreatmentRoutes(app: Express) {
   /** รายการตั้งต้นจากผังฟัน (ซี่ที่วางแผนไว้ และยังไม่อยู่ในแผนที่ใช้อยู่) */
   app.get("/api/patients/:patientId/treatment-plans/suggestions", requireRole(...DOCTOR), (req: AuthedRequest, res) => {
     const p = patientOf(req);
-    if (!p) return bad(res, 404, "ไม่พบคนไข้");
+    if (!p) return bad(res, 404, "ไม่พบผู้ป่วย");
     res.json(chartSuggestions(getDb(), p));
   });
 
   app.post("/api/patients/:patientId/treatment-plans", requireRole(...DOCTOR), async (req: AuthedRequest, res) => {
     const db = getDb();
     const p = patientOf(req);
-    if (!p) return bad(res, 404, "ไม่พบคนไข้");
+    if (!p) return bad(res, 404, "ไม่พบผู้ป่วย");
     const b = (req.body ?? {}) as Record<string, unknown>;
     const head = parseHead({ ...b, dentistId: b.dentistId ?? req.user!.id }, p.clinicId); // ไม่ระบุ = ผู้สร้าง (หมอ/เจ้าของ)
     if ("error" in head) return bad(res, 400, head.error!);
@@ -326,7 +326,7 @@ export function registerTreatmentRoutes(app: Express) {
     res.json(view(plan));
   });
 
-  /** ส่งไปให้คนไข้เซ็นบนแท็บเล็ต */
+  /** ส่งไปให้ผู้ป่วยเซ็นบนแท็บเล็ต */
   app.post("/api/treatment-plans/:id/push", requireRole(...ALL), (req: AuthedRequest, res) => {
     const plan = find(req);
     if (!plan) return bad(res, 404, "ไม่พบแผนการรักษา");
@@ -338,7 +338,7 @@ export function registerTreatmentRoutes(app: Express) {
   });
 
   /**
-   * ยอมรับแผน: via=kiosk (คนไข้เซ็นบนแท็บเล็ต — บัญชีที่เปิด Kiosk อยู่) หรือ via=paper (เจ้าหน้าที่ยืนยันว่าเซ็นใบที่พิมพ์แล้ว)
+   * ยอมรับแผน: via=kiosk (ผู้ป่วยเซ็นบนแท็บเล็ต — บัญชีที่เปิด Kiosk อยู่) หรือ via=paper (เจ้าหน้าที่ยืนยันว่าเซ็นใบที่พิมพ์แล้ว)
    * ฉบับแก้ไขที่ถูกยอมรับ → ฉบับเดิมถูกยกเลิก
    */
   app.post("/api/treatment-plans/:id/accept", requireRole(...ALL), async (req: AuthedRequest, res) => {
@@ -434,7 +434,7 @@ export function registerTreatmentRoutes(app: Express) {
     const db = getDb();
     const plan = find(req);
     if (!plan) return bad(res, 404, "ไม่พบแผนการรักษา");
-    if (plan.status !== "accepted") return bad(res, 409, plan.status === "draft" ? "ให้คนไข้เซ็นรับแผนก่อน" : "แผนนี้ปิดแล้ว");
+    if (plan.status !== "accepted") return bad(res, 409, plan.status === "draft" ? "ให้ผู้ป่วยเซ็นรับแผนก่อน" : "แผนนี้ปิดแล้ว");
     const ids = Array.isArray(req.body?.itemIds) ? (req.body.itemIds as unknown[]).map(String) : [];
     const items = plan.items.filter((i) => ids.includes(i.id));
     if (!items.length || items.length !== new Set(ids).size) return bad(res, 400, "เลือกรายการที่ทำเสร็จ");

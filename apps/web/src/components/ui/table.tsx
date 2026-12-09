@@ -1,10 +1,11 @@
+import { SURFACE } from "@/components/ui/card";
 import type { HTMLAttributes, TdHTMLAttributes, ThHTMLAttributes } from "react";
 import { cn } from "@/lib/cn";
 
 /** ตารางในกรอบการ์ด เลื่อนแนวนอนเองเมื่อจอแคบ */
 export function Table({ className, ...p }: HTMLAttributes<HTMLTableElement>) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-ink-200 bg-white">
+    <div className={cn(SURFACE, "overflow-x-auto")}>
       <table className={cn("w-full text-sm", className)} {...p} />
     </div>
   );

@@ -502,7 +502,7 @@ export function nextRun(now = new Date()) {
 export function startBackupScheduler() {
   if (!config.backup.enabled) return console.log("[backup] ปิดอยู่ (BACKUP_ENABLED=false)");
   const { insecure } = loadKey();
-  if (insecure) console.warn("[backup] ⚠ ไม่ได้ตั้ง BACKUP_KEY — ห้ามใช้แบบนี้กับข้อมูลคนไข้จริง");
+  if (insecure) console.warn("[backup] ⚠ ไม่ได้ตั้ง BACKUP_KEY — ห้ามใช้แบบนี้กับข้อมูลผู้ป่วยจริง");
   if (!s3Configured()) console.warn("[backup] ⚠ ยังไม่ได้ตั้ง Cloud Storage (BACKUP_S3_*) — สำรองไว้ในเครื่องอย่างเดียว");
   const schedule = () => {
     const at = nextRun();

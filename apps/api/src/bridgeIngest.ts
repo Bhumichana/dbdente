@@ -2,11 +2,11 @@
  * รับไฟล์จาก Local Bridge แล้วส่งเข้า PACS (ทำที่เซิร์ฟเวอร์ — แก้กติกาที่นี่ที่เดียว ไม่ต้องอัปเดตโปรแกรมทุกคลินิก)
  *
  * 1. ไฟล์ที่ Bridge ส่งมาเก็บไว้ที่ data/bridge-staging/<clinic>/<fileId> ก่อน (ส่ง PACS ไม่ได้ก็ไม่หาย)
- * 2. จับคู่คนไข้อัตโนมัติ — เฉพาะกรณีที่มั่นใจ (ผิดคนอันตรายกว่าไม่จับคู่):
+ * 2. จับคู่ผู้ป่วยอัตโนมัติ — เฉพาะกรณีที่มั่นใจ (ผิดคนอันตรายกว่าไม่จับคู่):
  *    PatientID ในไฟล์ = HN / {รหัสคลินิก}-{HN} / PatientID เดิมใน PACS · ไฟล์ภาพ: มี HN ในชื่อไฟล์ เช่น HN000123_PA.jpg
  *    ถ้าวันเกิดในไฟล์ไม่ตรงกับในระบบ → ไม่จับคู่
- *    ไม่เข้าเงื่อนไข → "รอจับคู่" ให้เจ้าหน้าที่เลือกคนไข้ในหน้าเว็บ
- * 3. ภาพ JPG/PNG/TIFF → DICOM Secondary Capture · เขียนข้อมูลคนไข้ลงไฟล์ → STOW เข้า PACS
+ *    ไม่เข้าเงื่อนไข → "รอจับคู่" ให้เจ้าหน้าที่เลือกผู้ป่วยในหน้าเว็บ
+ * 3. ภาพ JPG/PNG/TIFF → DICOM Secondary Capture · เขียนข้อมูลผู้ป่วยลงไฟล์ → STOW เข้า PACS
  * 4. PACS ล่ม/เน็ตหลุด → ส่งซ้ำอัตโนมัติ (1, 2, 5, 10, 30, 60 นาที แล้วทุกชั่วโมง ไม่เกิน 24 ครั้ง)
  */
 import fs from "node:fs";
@@ -36,7 +36,7 @@ export function initBridgeIngest(src: ImageSource) {
   void retryDue();
 }
 
-// ---------- จับคู่คนไข้ ----------
+// ---------- จับคู่ผู้ป่วย ----------
 
 interface Hints {
   patientId?: string;
@@ -77,17 +77,17 @@ function dicomHints(buf: Buffer): Hints {
 
 const norm = (s: string) => s.trim().toUpperCase();
 
-/** คืนคนไข้เมื่อมั่นใจ 1 คนเท่านั้น */
+/** คืนผู้ป่วยเมื่อมั่นใจ 1 คนเท่านั้น */
 export function autoMatch(clinic: Clinic, fileName: string, h: Hints): { patient?: Patient; hint: string } {
   const patients = getDb().patients.filter((p) => p.clinicId === clinic.id);
-  const hint = [h.name, h.patientId && `ID: ${h.patientId}`].filter(Boolean).join(" ") || "ไม่มีข้อมูลคนไข้ในไฟล์";
+  const hint = [h.name, h.patientId && `ID: ${h.patientId}`].filter(Boolean).join(" ") || "ไม่มีข้อมูลผู้ป่วยในไฟล์";
   const ids = new Set<string>();
   if (h.patientId) ids.add(norm(h.patientId));
   const fromName = fileName.match(/(?:^|[^a-z0-9])(hn\d{3,})(?![0-9])/i)?.[1];
   if (fromName) ids.add(norm(fromName));
   if (!ids.size) return { hint };
   const found = patients.filter((p) => [p.hn, dicomPatientId(clinic, p), p.pacsPatientId].some((x) => x && ids.has(norm(x))));
-  if (found.length !== 1) return { hint: found.length > 1 ? `${hint} (ตรงกับคนไข้หลายคน)` : hint };
+  if (found.length !== 1) return { hint: found.length > 1 ? `${hint} (ตรงกับผู้ป่วยหลายคน)` : hint };
   const p = found[0];
   if (h.birthDate && h.birthDate !== p.birthDate) return { hint: `${hint} (วันเกิดในไฟล์ไม่ตรงกับ ${p.hn})` };
   return { patient: p, hint };
@@ -139,7 +139,7 @@ async function run(f: BridgeFile, byUserId?: string) {
   }
   f.kind = kind === "dicom" ? "dicom" : "image";
 
-  // 1) จับคู่คนไข้
+  // 1) จับคู่ผู้ป่วย
   if (!f.patientId) {
     let hints: Hints = {};
     try {
@@ -163,7 +163,7 @@ async function run(f: BridgeFile, byUserId?: string) {
     return void (await save());
   }
 
-  // 2) แปลง + ใส่ข้อมูลคนไข้ + ส่งเข้า PACS
+  // 2) แปลง + ใส่ข้อมูลผู้ป่วย + ส่งเข้า PACS
   const pid = dicomPatientId(clinic, p);
   try {
     if (images.readOnly) throw new ReadOnlyError();
@@ -181,7 +181,7 @@ async function run(f: BridgeFile, byUserId?: string) {
     const out = assignPatient(dicom, { patientId: pid, name: p.fullName, issuer: clinic.code, birthDate: p.birthDate, sex: p.sex });
     const sop = parseMeta(out).sopInstanceUid;
     const existing = await images.find(sop);
-    if (existing && existing.patientId !== pid) throw Object.assign(new Error("ภาพนี้อยู่ใน PACS เป็นของคนไข้รายอื่นแล้ว (SOP Instance UID ซ้ำ)"), { permanent: true });
+    if (existing && existing.patientId !== pid) throw Object.assign(new Error("ภาพนี้อยู่ใน PACS เป็นของผู้ป่วยรายอื่นแล้ว (SOP Instance UID ซ้ำ)"), { permanent: true });
     const meta = await images.store(out);
     f.attempts += 1;
     Object.assign(f, { status: "sent", sopInstanceUid: meta.sopInstanceUid, error: undefined, nextAttemptAt: undefined, updatedAt: now() });
@@ -236,7 +236,7 @@ async function cleanupStaging() {
   for (const f of old) await fs.promises.rm(stagingPath(f), { force: true }).catch(() => undefined);
 }
 
-/** ภาพตัวอย่างของไฟล์ที่รอจับคู่ (ให้เจ้าหน้าที่ดูก่อนเลือกคนไข้) */
+/** ภาพตัวอย่างของไฟล์ที่รอจับคู่ (ให้เจ้าหน้าที่ดูก่อนเลือกผู้ป่วย) */
 export async function previewOf(f: BridgeFile): Promise<{ type: string; body: Buffer } | null> {
   const raw = await fs.promises.readFile(stagingPath(f)).catch(() => null);
   if (!raw) return null;

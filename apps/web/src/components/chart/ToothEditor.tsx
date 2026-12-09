@@ -1,5 +1,7 @@
 "use client";
 
+import { SURFACE } from "@/components/ui/card";
+import { cn } from "@/lib/cn";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { STATUS_STYLE, SURFACE_LABEL } from "@/lib/fdi";
@@ -52,7 +54,7 @@ export function ToothEditor({
   }
 
   return (
-    <div className="rounded-xl border border-ink-200 bg-white p-3">
+    <div className={cn(SURFACE, "p-3")}>
       <div className="mb-2 flex items-baseline gap-2">
         <h3 className="text-lg font-semibold">ซี่ {tooth}</h3>
         {!canEdit && <span className="text-xs text-ink-400">ดูอย่างเดียว</span>}

@@ -23,7 +23,7 @@ try {
 
   const procs = (await call("GET", "/api/procedures", undefined, O)).body as { id: string; code: string; price: number; name: string }[];
   const by = (code: string) => procs.find((p) => p.code === code)!;
-  const patient = (await call("POST", "/api/patients", { fullName: "คนไข้ วางแผน", birthDate: "1980-03-03", sex: "F" }, O)).body;
+  const patient = (await call("POST", "/api/patients", { fullName: "ผู้ป่วย วางแผน", birthDate: "1980-03-03", sex: "F" }, O)).body;
   const P = patient.id as string;
 
   // ผังฟัน: 46 วางแผน RCT ทั้งซี่ · 36 วางแผนอุดด้าน O (ไม่ได้พิมพ์หัตถการ) · 11 ฟันเดิม (ไม่เสนอ)
@@ -79,7 +79,7 @@ try {
   assert.equal(acc.status, 200, JSON.stringify(acc.body));
   plan = acc.body;
   assert.equal(plan.status, "accepted");
-  assert.equal(plan.signerName, "คนไข้ วางแผน");
+  assert.equal(plan.signerName, "ผู้ป่วย วางแผน");
   assert.equal(plan.verified, true);
   assert.equal((await call("PUT", `/api/treatment-plans/${plan.id}`, { note: "x" }, O)).status, 409);
   assert.equal((await call("POST", `/api/treatment-plans/${plan.id}/accept`, { agree: true, signature: PNG }, R)).status, 409);
@@ -171,7 +171,7 @@ try {
   ok("ทำครบทุกรายการ → แผนเสร็จสิ้น · bill:false ไม่ออกบิล");
 
   // ===== จับคู่ราคาอุดหลายด้าน (คำจับคู่ยาวที่สุดชนะ) =====
-  const q = (await call("POST", "/api/patients", { fullName: "คนไข้ ผ่อนชำระ", birthDate: "1990-02-02", sex: "M" }, O)).body;
+  const q = (await call("POST", "/api/patients", { fullName: "ผู้ป่วย ผ่อนชำระ", birthDate: "1990-02-02", sex: "M" }, O)).body;
   await call("PUT", `/api/patients/${q.id}/chart/26`, { surfaces: { M: "planned", O: "planned" } }, O);
   await call("PUT", `/api/patients/${q.id}/chart/16`, { surfaces: { O: "planned" } }, O);
   await call("PUT", `/api/patients/${q.id}/chart/47`, { surfaces: {}, whole: "planned", procedure: "Composite MOD" }, O);
@@ -187,7 +187,7 @@ try {
   const lin = { patientId: q.id, dentistId: me.id, title: "ผ่อนค่ารักษา", total: qp.total, downPayment: 0, count: 3, firstDue: "2027-01-15", treatmentPlanId: qp.id };
   assert.equal((await call("POST", "/api/plans", lin, R)).status, 409, "แผนยังไม่ตกลง → ผ่อนไม่ได้");
   assert.equal((await call("POST", `/api/treatment-plans/${qp.id}/accept`, { agree: true, via: "paper" }, R)).status, 200);
-  assert.equal((await call("POST", "/api/plans", { ...lin, patientId: P }, R)).status, 400, "คนละคนไข้");
+  assert.equal((await call("POST", "/api/plans", { ...lin, patientId: P }, R)).status, 400, "คนละผู้ป่วย");
   const inst = await call("POST", "/api/plans", lin, R);
   assert.equal(inst.status, 201, JSON.stringify(inst.body));
   assert.equal(inst.body.plan.treatmentQuoteNo, qp.quoteNo);

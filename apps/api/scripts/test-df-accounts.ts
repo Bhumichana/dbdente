@@ -87,7 +87,7 @@ try {
   const procs = (await call("GET", "/api/procedures", undefined, O)).body as { id: string; code: string; name: string; price: number }[];
   const crown = procs.find((p) => p.code === "CROWN")!;
   const chairId = (await call("GET", "/api/settings", undefined, O)).body.chairs[0].id;
-  const pt = (await call("POST", "/api/patients", { fullName: "คนไข้ ครอบฟัน", birthDate: "1990-01-01", sex: "F" }, O)).body;
+  const pt = (await call("POST", "/api/patients", { fullName: "ผู้ป่วย ครอบฟัน", birthDate: "1990-01-01", sex: "F" }, O)).body;
   const a = await call("POST", "/api/queue/walk-in", { patientId: pt.id, dentistId, procedure: crown.name }, O);
   await call("POST", `/api/appointments/${a.body.id}/status`, { status: "in_room", chairId }, O);
   await call("POST", `/api/appointments/${a.body.id}/status`, { status: "awaiting_payment" }, O);

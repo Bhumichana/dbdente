@@ -12,14 +12,14 @@ import { TBody, TD, TH, THead, Table } from "@/components/ui/table";
 import { toast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { navFor } from "@/lib/nav";
+import { navLinksFor } from "@/lib/nav";
 import { useSession } from "@/lib/session";
 import { ROLE_LABEL, type Role, type SettingsUser } from "@/lib/types";
 import { ActiveBadge, ActiveToggle, EditDialog, isActive, Toolbar, upsert } from "./parts";
 import type { SetData } from "./SettingsPage";
 
 /** สรุปสิทธิ์จากเมนูจริงของบทบาทนั้น (lib/nav.ts) — ไม่ต้องเขียนซ้ำ */
-const roleHint = (r: Role) => `เห็นเมนู: ${navFor(r).flatMap((g) => g.items.map((i) => i.label)).join(" · ")}`;
+const roleHint = (r: Role) => `เห็นเมนู: ${navLinksFor(r).map((i) => i.label).join(" · ")}`;
 
 type UserForm = { name: string; role: Role; active: boolean; username: string; email: string; mfaRequired: boolean };
 const EMPTY: UserForm = { name: "", role: "assistant", active: true, username: "", email: "", mfaRequired: false };

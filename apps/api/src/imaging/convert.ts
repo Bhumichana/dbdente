@@ -101,7 +101,7 @@ const EXPLICIT_LE = "1.2.840.10008.1.2.1";
 export interface CaptureInfo {
   /** ใช้สร้าง UID ที่คงที่ (ส่งไฟล์เดิมซ้ำได้ภาพเดิม ไม่เกิดภาพซ้ำใน PACS) */
   sha256: string;
-  /** ภาพวันเดียวกันของคนไข้คนเดียวกันจากเครื่องเดียวกัน = study เดียวกัน */
+  /** ภาพวันเดียวกันของผู้ป่วยคนเดียวกันจากเครื่องเดียวกัน = study เดียวกัน */
   studyKey: string;
   modality: string;
   description: string;
@@ -112,7 +112,7 @@ export interface CaptureInfo {
 const da = (d: Date) => d.toLocaleDateString("sv-SE", { timeZone: "Asia/Bangkok" }).replaceAll("-", "");
 const tm = (d: Date) => d.toLocaleTimeString("en-GB", { timeZone: "Asia/Bangkok", hour12: false }).replaceAll(":", "");
 
-/** ห่อพิกเซลเป็นไฟล์ DICOM Part 10 (ข้อมูลคนไข้ใส่ทีหลังด้วย assignPatient) */
+/** ห่อพิกเซลเป็นไฟล์ DICOM Part 10 (ข้อมูลผู้ป่วยใส่ทีหลังด้วย assignPatient) */
 export function imageToDicom(buf: Buffer, kind: FileKind, info: CaptureInfo): Buffer {
   const px = decodeImage(buf, kind);
   const sop = uidFrom(`sop:${info.sha256}`);

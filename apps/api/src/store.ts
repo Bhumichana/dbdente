@@ -58,7 +58,7 @@ interface Spec {
   remove: (db: Db, key: string) => void;
   /** เงื่อนไขเลือกแถวของคลินิกเดียว */
   scope: (clinicId: string) => SQL;
-  /** คลินิกเจ้าของแถว (undefined = ดูจากคนไข้ — RLS ตรวจให้) */
+  /** คลินิกเจ้าของแถว (undefined = ดูจากผู้ป่วย — RLS ตรวจให้) */
   owner: (o: Row) => unknown;
 }
 

@@ -36,7 +36,7 @@ const byVisit = (items: TreatmentPlanItem[]) => {
 };
 const errMsg = (e: unknown) => (e as ApiError).message || "ทำรายการไม่สำเร็จ";
 
-/** แท็บแผนการรักษาในแฟ้มคนไข้ */
+/** แท็บแผนการรักษาในแฟ้มผู้ป่วย */
 export function TreatmentPlans({ patientId, role, onChartChanged }: { patientId: string; role: Role; onChartChanged: () => void }) {
   const doctor = role === "owner" || role === "dentist";
   const [plans, setPlans] = useState<TreatmentPlan[] | null>(null);
@@ -83,7 +83,7 @@ export function TreatmentPlans({ patientId, role, onChartChanged }: { patientId:
       <div className="flex flex-wrap items-center gap-2">
         <div className="min-w-0 flex-1">
           <h2 className="font-semibold text-ink-900">แผนการรักษาและใบเสนอราคา</h2>
-          <p className="text-sm text-ink-500">วางแผนเป็นครั้ง ๆ · คนไข้เซ็นรับบนแท็บเล็ต · กด “ทำเสร็จ” แล้วรายการเข้าบิลของวันนั้นเอง</p>
+          <p className="text-sm text-ink-500">วางแผนเป็นครั้ง ๆ · ผู้ป่วยเซ็นรับบนแท็บเล็ต · กด “ทำเสร็จ” แล้วรายการเข้าบิลของวันนั้นเอง</p>
         </div>
         {doctor && (
           <Button onClick={create} disabled={busy}>
@@ -187,7 +187,7 @@ function DraftEditor({ plan, procedures, role, onChanged }: { plan: TreatmentPla
   return (
     <Card className="overflow-visible">
       <PlanHeader plan={plan}>
-        <span className="text-xs text-ink-500">แก้ไขได้จนกว่าคนไข้จะเซ็นรับ</span>
+        <span className="text-xs text-ink-500">แก้ไขได้จนกว่าผู้ป่วยจะเซ็นรับ</span>
       </PlanHeader>
       <div className="grid gap-3 p-4">
         <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1.3fr)_minmax(0,1fr)]">
@@ -313,7 +313,7 @@ function DraftEditor({ plan, procedures, role, onChanged }: { plan: TreatmentPla
               <Button variant="ghost" onClick={() => (setHead({ title: plan.title, dentistId: plan.dentistId, validUntil: plan.validUntil, note: plan.note ?? "" }), setItems(plan.items))}>
                 ยกเลิกการแก้ไข
               </Button>
-              <span className="text-sm text-warning">บันทึกก่อนพิมพ์หรือส่งให้คนไข้เซ็น</span>
+              <span className="text-sm text-warning">บันทึกก่อนพิมพ์หรือส่งให้ผู้ป่วยเซ็น</span>
             </>
           ) : (
             <DraftActions plan={plan} role={role} onChanged={onChanged} />
@@ -331,7 +331,7 @@ function DraftActions({ plan, role, onChanged }: { plan: TreatmentPlan; role: Ro
   async function push() {
     try {
       await api(`/api/treatment-plans/${plan.id}/push`, { method: "POST" });
-      toast("ส่งไปแท็บเล็ตแล้ว — ให้คนไข้อ่านและเซ็นที่เครื่อง");
+      toast("ส่งไปแท็บเล็ตแล้ว — ให้ผู้ป่วยอ่านและเซ็นที่เครื่อง");
     } catch (e) {
       toast(errMsg(e));
     }
@@ -344,7 +344,7 @@ function DraftActions({ plan, role, onChanged }: { plan: TreatmentPlan; role: Ro
       </Link>
       <Button variant="secondary" disabled={!ready} onClick={push}>
         <Tablet />
-        ส่งให้คนไข้เซ็น (แท็บเล็ต)
+        ส่งให้ผู้ป่วยเซ็น (แท็บเล็ต)
       </Button>
       {role !== "assistant" && (
         <Button variant="ghost" disabled={!ready} onClick={() => setDialog("paper")}>
@@ -422,7 +422,7 @@ function PlanCard({ plan, role, onChanged }: { plan: TreatmentPlan; role: Role; 
   async function revise() {
     try {
       const v = await api<TreatmentPlan>(`/api/treatment-plans/${plan.id}/revise`, { method: "POST" });
-      toast(`สร้างฉบับแก้ไข ${v.quoteNo} — แก้แล้วให้คนไข้เซ็นใหม่ ฉบับเดิมจะถูกยกเลิกเมื่อเซ็นฉบับใหม่`);
+      toast(`สร้างฉบับแก้ไข ${v.quoteNo} — แก้แล้วให้ผู้ป่วยเซ็นใหม่ ฉบับเดิมจะถูกยกเลิกเมื่อเซ็นฉบับใหม่`);
       onChanged();
     } catch (e) {
       toast(errMsg(e));
@@ -496,7 +496,7 @@ function PlanCard({ plan, role, onChanged }: { plan: TreatmentPlan; role: Role; 
               {plan.cancelReason && ` · ${plan.cancelReason}`}
             </>
           )}
-          {plan.replacedBy && plan.status !== "cancelled" && <> · มีฉบับแก้ไข {plan.replacedBy} รอคนไข้เซ็น</>}
+          {plan.replacedBy && plan.status !== "cancelled" && <> · มีฉบับแก้ไข {plan.replacedBy} รอผู้ป่วยเซ็น</>}
         </p>
 
         {plan.status === "draft" && (
@@ -651,7 +651,7 @@ function VisitRows({
   );
 }
 
-/** เจ้าหน้าที่ยืนยันว่าคนไข้เซ็นใบเสนอราคาที่พิมพ์แล้ว (เก็บกระดาษไว้ในแฟ้ม) */
+/** เจ้าหน้าที่ยืนยันว่าผู้ป่วยเซ็นใบเสนอราคาที่พิมพ์แล้ว (เก็บกระดาษไว้ในแฟ้ม) */
 function PaperAcceptDialog({ plan, onDone }: { plan: TreatmentPlan; onDone: () => void }) {
   const [relation, setRelation] = useState<keyof typeof SIGNER_RELATION>("self");
   const [signerName, setSignerName] = useState("");
@@ -659,7 +659,7 @@ function PaperAcceptDialog({ plan, onDone }: { plan: TreatmentPlan; onDone: () =
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
-    <DialogContent title="ยืนยันว่าคนไข้เซ็นบนกระดาษแล้ว" description={`${plan.quoteNo} · ฿${baht(plan.total)}`}>
+    <DialogContent title="ยืนยันว่าผู้ป่วยเซ็นบนกระดาษแล้ว" description={`${plan.quoteNo} · ฿${baht(plan.total)}`}>
       <form
         className="grid gap-3 p-5"
         onSubmit={async (e) => {
@@ -671,7 +671,7 @@ function PaperAcceptDialog({ plan, onDone }: { plan: TreatmentPlan; onDone: () =
               method: "POST",
               body: JSON.stringify({ via: "paper", agree, signerRelation: relation, signerName: relation === "self" ? undefined : signerName }),
             });
-            toast(`${plan.quoteNo}: บันทึกว่าคนไข้ตกลงแผนแล้ว`);
+            toast(`${plan.quoteNo}: บันทึกว่าผู้ป่วยตกลงแผนแล้ว`);
             onDone();
           } catch (err) {
             setError(errMsg(err));
@@ -695,7 +695,7 @@ function PaperAcceptDialog({ plan, onDone }: { plan: TreatmentPlan; onDone: () =
         )}
         <label className="flex items-start gap-2 text-sm">
           <input type="checkbox" className="mt-0.5 size-4 accent-navy-700" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
-          คนไข้เซ็นรับใบเสนอราคาฉบับพิมพ์ (เลขที่ {plan.quoteNo}) เรียบร้อยแล้ว และเก็บเอกสารไว้ในแฟ้ม
+          ผู้ป่วยเซ็นรับใบเสนอราคาฉบับพิมพ์ (เลขที่ {plan.quoteNo}) เรียบร้อยแล้ว และเก็บเอกสารไว้ในแฟ้ม
         </label>
         {error && <Alert>{error}</Alert>}
         <Button type="submit" disabled={busy || !agree || (relation !== "self" && signerName.trim().length < 2)}>
@@ -712,7 +712,7 @@ function CancelDialog({ plan, onDone }: { plan: TreatmentPlan; onDone: () => voi
   const [error, setError] = useState<string | null>(null);
   const needReason = plan.status === "accepted";
   return (
-    <DialogContent title={`ยกเลิก ${plan.quoteNo}`} description={needReason ? "แผนนี้คนไข้ตกลงแล้ว — ระบุเหตุผล" : "แผนร่างนี้จะถูกยกเลิก"}>
+    <DialogContent title={`ยกเลิก ${plan.quoteNo}`} description={needReason ? "แผนนี้ผู้ป่วยตกลงแล้ว — ระบุเหตุผล" : "แผนร่างนี้จะถูกยกเลิก"}>
       <form
         className="grid gap-3 p-5"
         onSubmit={async (e) => {
@@ -728,7 +728,7 @@ function CancelDialog({ plan, onDone }: { plan: TreatmentPlan; onDone: () => voi
         }}
       >
         <Field label={needReason ? "เหตุผล" : "เหตุผล (ไม่บังคับ)"}>
-          {(p) => <Input {...p} autoFocus maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="เช่น คนไข้ขอเลื่อนการรักษา" />}
+          {(p) => <Input {...p} autoFocus maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="เช่น ผู้ป่วยขอเลื่อนการรักษา" />}
         </Field>
         {error && <Alert>{error}</Alert>}
         <Button type="submit" variant="danger" disabled={busy || (needReason && reason.trim().length < 3)}>

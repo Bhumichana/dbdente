@@ -146,7 +146,7 @@ export function DayClose() {
               <tr>
                 <TH>เวลา</TH>
                 <TH>เลขที่</TH>
-                <TH>คนไข้</TH>
+                <TH>ผู้ป่วย</TH>
                 <TH>ช่องทาง</TH>
                 <TH className="text-right">จำนวนเงิน</TH>
               </tr>

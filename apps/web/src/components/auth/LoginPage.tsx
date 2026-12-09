@@ -26,7 +26,7 @@ type LoginResult = Session | Challenge;
 const ROLE_HINT: Record<User["role"], string> = {
   owner: "เห็นทุกอย่าง รวมถึง Audit Log",
   dentist: "ผังฟัน บันทึกการรักษา และ DICOM Viewer",
-  receptionist: "ทะเบียนคนไข้ (ไม่เห็นข้อมูลการรักษาและฟิล์ม)",
+  receptionist: "ทะเบียนผู้ป่วย (ไม่เห็นข้อมูลการรักษาและฟิล์ม)",
   assistant: "อัปโหลดและผูกฟิล์ม X-ray กับซี่ฟัน",
 };
 
@@ -303,7 +303,7 @@ function ChallengeStep({
   return (
     <Shell title="ตั้งค่า MFA ก่อนใช้งาน" icon={<ShieldCheck />}>
       <p className="mb-4 text-sm text-ink-600">
-        บัญชีนี้ต้องใช้การยืนยันตัวตน 2 ขั้น (MFA) เพื่อป้องกันข้อมูลคนไข้และการเงิน แม้รหัสผ่านหลุดก็เข้าระบบไม่ได้หากไม่มีโทรศัพท์ของคุณ
+        บัญชีนี้ต้องใช้การยืนยันตัวตน 2 ขั้น (MFA) เพื่อป้องกันข้อมูลผู้ป่วยและการเงิน แม้รหัสผ่านหลุดก็เข้าระบบไม่ได้หากไม่มีโทรศัพท์ของคุณ
       </p>
       {setupError && <Alert className="mb-3">{setupError}</Alert>}
       {setup ? <MfaSetupForm data={setup} busy={busy} error={error} onConfirm={(code) => run("/api/auth/mfa-setup/confirm", { challenge: c, code })} /> : !setupError && <p className="text-ink-400">กำลังเตรียม QR…</p>}

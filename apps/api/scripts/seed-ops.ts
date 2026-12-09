@@ -114,7 +114,7 @@ export function seedOperations(db: Db, opts: { clinicId: string; today: string; 
     for (const l of it.lots)
       db.stockMoves.push({ id: id(`mv:${it.id}:${l.lot}`), clinicId, itemId: it.id, type: "in", qty: l.qty, lot: l.lot, reason: "ยอดยกมา", by: "u4", at: opening });
 
-  // ---------- คนไข้ (เพิ่ม) + วันที่ลงทะเบียน ----------
+  // ---------- ผู้ป่วย (เพิ่ม) + วันที่ลงทะเบียน ----------
   const NAMES: [string, "M" | "F"][] = [
     ["สมศักดิ์ บุญมา", "M"], ["มาลัย ทองคำ", "F"], ["ประเสริฐ ศรีสุข", "M"], ["สุนีย์ แก้วมณี", "F"], ["อนุชา สุขใจ", "M"], ["จิราพร มีชัย", "F"],
     ["ธีระ พรหมมา", "M"], ["ศิริพร วงศ์ใหญ่", "F"], ["วีระ จันทร์เพ็ญ", "M"], ["ปิยนุช อินทร์แก้ว", "F"], ["กิตติพงษ์ รุ่งเรือง", "M"], ["รัตนา สายบุญ", "F"],
@@ -377,7 +377,7 @@ export function seedOperations(db: Db, opts: { clinicId: string; today: string; 
   file("s2", { bridgeId: "br1", fileName: "IO_20261127_0915.dcm", modality: "IO", status: "sent", patientId: "p4" }, 297);
   file("s3", { bridgeId: "br1", fileName: "IO_20261127_1044.dcm", modality: "IO", status: "sent", patientId: "p3" }, 30);
   file("s4", { bridgeId: "br2", fileName: "PX_20261126_1530.dcm", modality: "PX", status: "sent", patientId: "p9" }, 1400);
-  file("u1", { bridgeId: "br1", fileName: "IMG_0458.jpg", modality: "IO", status: "unmatched", patientHint: "ไม่มีข้อมูลคนไข้ในไฟล์" }, 20);
+  file("u1", { bridgeId: "br1", fileName: "IMG_0458.jpg", modality: "IO", status: "unmatched", patientHint: "ไม่มีข้อมูลผู้ป่วยในไฟล์" }, 20);
   file("u2", { bridgeId: "br2", fileName: "PX_20261127_0950.dcm", modality: "PX", status: "unmatched", patientHint: "NAPA J (ID: 129)" }, 210);
   file("u3", { bridgeId: "br1", fileName: "IO_20261127_1102.dcm", modality: "IO", status: "unmatched", patientHint: "KAMON S" }, 8);
   file("f1", { bridgeId: "br2", fileName: "PX_20261127_1015.dcm", modality: "PX", status: "failed", patientId: "p5", error: "STOW-RS 503 Service Unavailable (PACS ไม่ตอบ)" }, 190);
