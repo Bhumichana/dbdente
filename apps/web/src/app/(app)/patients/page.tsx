@@ -8,6 +8,7 @@ import { buttonClass } from "@/components/ui/button";
 import { SURFACE } from "@/components/ui/card";
 import { EmptyState, Skeleton } from "@/components/ui/feedback";
 import { PageHero } from "@/components/ui/page-hero";
+import { PatientAvatar } from "@/components/ui/patient-avatar";
 import { age } from "@/lib/age";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -22,12 +23,6 @@ const FILTERS: { key: Filter; label: string }[] = [
 ];
 /** แสดงพร้อมกันได้สูงสุด — คลินิกที่มีผู้ป่วยมากให้ค้นหาเพื่อกรอง */
 const LIMIT = 200;
-
-/** ตัวอักษรแรกของชื่อ (ข้ามคำนำหน้า) สำหรับวงกลมรูปผู้ป่วย */
-function initial(name: string) {
-  const n = name.trim().replace(/^(นางสาว|นาง|นาย|น\.ส\.|ด\.ช\.|ด\.ญ\.|เด็กชาย|เด็กหญิง|Mr\.?|Mrs\.?|Ms\.?|Miss)\s*/i, "");
-  return (n.match(/[ก-ฮA-Za-z]/)?.[0] ?? n.charAt(0) ?? "?").toUpperCase();
-}
 
 export default function PatientsPage() {
   const role = useRole();
@@ -128,9 +123,7 @@ export default function PatientsPage() {
                     className="group grid grid-cols-[minmax(0,1fr)_1.5rem] items-center gap-x-4 gap-y-1.5 px-5 py-3.5 transition-colors hover:bg-navy-50/70 md:grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1.6fr)_1.5rem]"
                   >
                     <span className="flex min-w-0 items-center gap-3">
-                      <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-navy-100 to-navy-200 text-lg font-bold text-navy-800">
-                        {initial(p.fullName)}
-                      </span>
+                      <PatientAvatar name={p.fullName} />
                       <span className="min-w-0">
                         <span className="block truncate font-semibold text-navy-950">{p.fullName}</span>
                         <span className="block text-sm text-ink-500 tabular-nums">{p.hn}</span>

@@ -1,11 +1,11 @@
 "use client";
 
-import { ClipboardList, FileSignature, LayoutDashboard, NotebookPen, Receipt, ScanLine, TriangleAlert } from "lucide-react";
+import { ClipboardList, FileSignature, LayoutDashboard, NotebookPen, Phone, Receipt, ScanLine, ShieldCheck, TriangleAlert } from "lucide-react";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import type { Dentition } from "@/components/chart/ToothChart";
-import { TopbarSlot } from "@/components/shell/AppShell";
 import { Badge } from "@/components/ui/badge";
+import { PatientAvatar } from "@/components/ui/patient-avatar";
 import { Alert, Skeleton } from "@/components/ui/feedback";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
@@ -137,32 +137,50 @@ export function PatientFile() {
 
   return (
     <div className="flex h-full flex-col">
-      <TopbarSlot>
-        <span aria-hidden className="hidden h-5 w-px bg-ink-200 lg:block" />
-        <span className="flex min-w-0 items-center gap-3">
-          <span className="hidden font-mono text-sm text-ink-500 sm:inline">{patient.hn}</span>
-          <span className="truncate font-semibold text-ink-900">{patient.fullName}</span>
-          <span className="hidden text-sm whitespace-nowrap text-ink-500 sm:inline">
-            {patient.sex === "M" ? "ชาย" : "หญิง"} · {age(patient.birthDate)} ปี
-          </span>
-        </span>
-      </TopbarSlot>
-
-      {hasAlert && (
-        <div role="alert" className="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-1 bg-danger px-4 py-2 text-sm text-white">
-          {patient.allergies.length > 0 && (
-            <span className="flex items-center gap-1.5">
-              <TriangleAlert className="size-4" />
-              <b>แพ้ยา:</b> {patient.allergies.join(", ")}
-            </span>
-          )}
-          {patient.medicalAlerts.length > 0 && (
-            <span>
-              <b>โรคประจำตัว/ข้อควรระวัง:</b> {patient.medicalAlerts.join(", ")}
+      {/* หัวแฟ้ม: ตัวตนผู้ป่วย + ข้อควรระวัง (แพ้ยาต้องเห็นทุกแท็บ) */}
+      <header className="relative shrink-0 overflow-hidden border-b border-white bg-gradient-to-r from-white/90 via-navy-50/80 to-navy-100/70">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-3 sm:px-5">
+          <PatientAvatar name={patient.fullName} className="size-12 text-xl ring-4 ring-white" />
+          <div className="min-w-0">
+            <h1 className="truncate text-xl font-bold text-navy-950">{patient.fullName}</h1>
+            <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-600">
+              <span className="rounded-full bg-white px-2.5 py-px font-medium text-navy-700 tabular-nums ring-1 ring-navy-100">{patient.hn}</span>
+              <span>
+                {patient.sex === "M" ? "ชาย" : "หญิง"} · {age(patient.birthDate)} ปี
+              </span>
+              {patient.phone && (
+                <span className="flex items-center gap-1 tabular-nums">
+                  <Phone className="size-3.5 text-navy-600" />
+                  {patient.phone}
+                </span>
+              )}
+            </p>
+          </div>
+          {hasAlert ? (
+            <div
+              role="alert"
+              className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1 rounded-xl bg-danger px-3.5 py-2 text-sm text-white shadow-md shadow-danger/25 sm:ml-auto"
+            >
+              {patient.allergies.length > 0 && (
+                <span className="flex items-center gap-1.5">
+                  <TriangleAlert className="size-4 shrink-0" />
+                  <b>แพ้ยา:</b> {patient.allergies.join(", ")}
+                </span>
+              )}
+              {patient.medicalAlerts.length > 0 && (
+                <span>
+                  <b>โรคประจำตัว/ข้อควรระวัง:</b> {patient.medicalAlerts.join(", ")}
+                </span>
+              )}
+            </div>
+          ) : (
+            <span className="flex items-center gap-1.5 rounded-full bg-success-soft px-3 py-1 text-sm font-medium text-success sm:ml-auto">
+              <ShieldCheck className="size-4" />
+              ไม่มีประวัติแพ้ยา
             </span>
           )}
         </div>
-      )}
+      </header>
 
       <Tabs value={tab} onValueChange={go} className="flex min-h-0 flex-1 flex-col">
         <TabsList>
