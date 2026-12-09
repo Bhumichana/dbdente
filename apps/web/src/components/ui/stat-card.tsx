@@ -27,6 +27,7 @@ export function StatCard({
   note,
   tone = "blue",
   href,
+  compact,
   className,
 }: {
   icon: ComponentType<{ className?: string }>;
@@ -36,21 +37,23 @@ export function StatCard({
   note?: ReactNode;
   tone?: StatTone;
   href?: string;
+  /** แถวรอง: ตัวเลข/ไอคอนเล็กลง */
+  compact?: boolean;
   className?: string;
 }) {
   const t = STAT_TONE[tone];
   const body = (
     <>
-      <span className={cn("flex size-14 shrink-0 items-center justify-center rounded-2xl [&_svg]:size-7", t.icon)}>
+      <span className={cn("flex shrink-0 items-center justify-center rounded-2xl", compact ? "size-11 [&_svg]:size-5" : "size-14 [&_svg]:size-7", t.icon)}>
         <Icon />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="line-clamp-2 block leading-snug font-semibold text-navy-950">{label}</span>
+        <span className={cn("line-clamp-2 block leading-snug font-semibold text-navy-950", compact && "text-sm")}>{label}</span>
         {value === null ? (
           <Skeleton className="mt-1.5 h-8 w-16" />
         ) : (
           <span className="block truncate">
-            <span className={cn("text-3xl font-bold tabular-nums", t.num)}>{value}</span>
+            <span className={cn("font-bold tabular-nums", compact ? "text-2xl" : "text-3xl", t.num)}>{value}</span>
             {unit && <span className="text-ink-600"> {unit}</span>}
           </span>
         )}
@@ -59,7 +62,7 @@ export function StatCard({
       {href && <ChevronRight className="size-5 self-start text-ink-400 group-hover:text-navy-700" />}
     </>
   );
-  const cls = cn(SURFACE, "group flex items-center gap-4 bg-gradient-to-br p-4", t.card, className);
+  const cls = cn(SURFACE, "group flex items-center bg-gradient-to-br", compact ? "gap-3 p-3.5" : "gap-4 p-4", t.card, className);
   return href ? (
     <Link href={href} className={cn(cls, "transition-shadow hover:shadow-[0_14px_36px_-18px_rgba(21,89,201,0.5)]")}>
       {body}
