@@ -163,7 +163,7 @@ function SidebarBody({
         className={cn("flex h-14 shrink-0 items-center gap-2.5 px-3.5", center)}
         title={user?.clinicName}
       >
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-navy-700 font-bold text-white ring-1 ring-teal-400/70">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-navy-500 to-navy-800 font-bold text-white shadow-md shadow-navy-900/40">
           D
         </span>
         <span className={cn("min-w-0 leading-tight", text)}>

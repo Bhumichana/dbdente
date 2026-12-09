@@ -1,6 +1,7 @@
 "use client";
 
-import { ArrowLeft, KeyRound, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Building2, KeyRound, LockKeyhole, LogIn, ShieldCheck, UserRound } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
@@ -9,6 +10,7 @@ import { Alert } from "@/components/ui/feedback";
 import { Field, Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import { api, ApiError } from "@/lib/api";
+import { cn } from "@/lib/cn";
 import { homeFor } from "@/lib/nav";
 import { useHydrated, useSession } from "@/lib/session";
 import { ROLE_LABEL, type User } from "@/lib/types";
@@ -122,26 +124,44 @@ export function LoginPage() {
 
   return (
     <Shell title="เข้าสู่ระบบ" wide={demoMode}>
-      <div className={demoMode ? "grid gap-6 md:grid-cols-2" : undefined}>
+      <div className="grid gap-6">
         <form className="grid gap-4" onSubmit={login} noValidate>
-          <Field label="รหัสคลินิก" hint="ขอได้จากเจ้าของคลินิก เช่น DEMO01 (เครื่องนี้จะจำไว้)">
-            {(p) => <Input {...p} value={clinicCode} onChange={(e) => setClinicCode(e.target.value.toUpperCase())} autoCapitalize="characters" autoComplete="organization" required />}
+          <Field label="รหัสคลินิก" hint="เช่น DBD001, Clinic001 (ตามที่ได้รับจากผู้ดูแลระบบ — เครื่องนี้จะจำไว้)">
+            {(p) => (
+              <WithIcon icon={<Building2 />}>
+                <Input {...p} value={clinicCode} onChange={(e) => setClinicCode(e.target.value.toUpperCase())} placeholder="กรอกรหัสคลินิก" className={LOGIN_FIELD} autoCapitalize="characters" autoComplete="organization" required />
+              </WithIcon>
+            )}
           </Field>
           <Field label="ชื่อผู้ใช้">
-            {(p) => <Input {...p} value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} autoCapitalize="none" autoComplete="username" autoFocus={Boolean(clinicCode)} required />}
+            {(p) => (
+              <WithIcon icon={<UserRound />}>
+                <Input {...p} value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} placeholder="กรอกชื่อผู้ใช้" className={LOGIN_FIELD} autoCapitalize="none" autoComplete="username" autoFocus={Boolean(clinicCode)} required />
+              </WithIcon>
+            )}
           </Field>
           <Field label="รหัสผ่าน">
-            {(p) => <PasswordInput {...p} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />}
+            {(p) => (
+              <WithIcon icon={<LockKeyhole />}>
+                <PasswordInput {...p} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="กรอกรหัสผ่าน" className={LOGIN_FIELD} autoComplete="current-password" required />
+              </WithIcon>
+            )}
           </Field>
           {error && <Alert>{error}</Alert>}
-          <Button type="submit" size="lg" disabled={busy || !clinicCode.trim() || !username.trim() || !password}>
+          <Button
+            type="submit"
+            size="lg"
+            className="mt-2 h-13 rounded-xl bg-gradient-to-r from-navy-500 via-navy-700 to-navy-900 text-lg shadow-lg shadow-blue-700/25 hover:brightness-110 disabled:from-ink-300 disabled:via-ink-300 disabled:to-ink-300 disabled:shadow-none [&_svg]:size-5"
+            disabled={busy || !clinicCode.trim() || !username.trim() || !password}
+          >
+            <LogIn />
             {busy ? "กำลังตรวจสอบ…" : "เข้าสู่ระบบ"}
           </Button>
-          <button type="button" onClick={() => { setError(null); setMode("forgot"); }} className="justify-self-center text-sm text-navy-700 hover:underline">
+          <button type="button" onClick={() => { setError(null); setMode("forgot"); }} className="justify-self-center font-medium text-navy-700 hover:underline">
             ลืมรหัสผ่าน?
           </button>
           {signup && (
-            <p className="border-t border-ink-100 pt-4 text-center text-sm text-ink-600">
+            <p className="border-t border-navy-100 pt-4 text-center text-sm text-ink-600">
               คลินิกยังไม่มีบัญชี?{" "}
               <Link href="/signup" className="font-medium text-teal-700 hover:underline">
                 สมัครใช้งาน ทดลองฟรี {signup.trialDays} วัน
@@ -157,15 +177,22 @@ export function LoginPage() {
 
 export function Shell({ title, icon, wide, children }: { title: string; icon?: ReactNode; wide?: boolean; children: ReactNode }) {
   return (
-    <main className="flex flex-1 items-center justify-center p-6">
-      <div className={wide ? "w-full max-w-3xl" : "w-full max-w-md"}>
-        <div className="mb-6 text-center">
-          <div className="mx-auto mb-3 flex size-12 items-center justify-center rounded-xl bg-navy-700 text-xl font-bold text-white ring-1 ring-teal-400/70">D</div>
-          <p className="text-2xl font-semibold">DBDenté</p>
-          <p className="text-ink-500">ระบบคลินิกทันตกรรม + Integrated PACS</p>
+    <main className="relative flex flex-1 items-center justify-center overflow-hidden bg-[#e6eefb] p-4 sm:p-8">
+      {/* พื้นหลังคลื่นแสงฟ้าอ่อน */}
+      <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_50%_at_10%_10%,#ffffff_0%,transparent_60%),radial-gradient(55%_60%_at_95%_90%,#b9d1f5_0%,transparent_65%),radial-gradient(40%_40%_at_90%_5%,#cfe0fa_0%,transparent_70%)]" />
+      <div
+        className={cn(
+          "relative grid w-full overflow-hidden rounded-[28px] border border-white/80 bg-[#f1f5fd]/90 shadow-[0_30px_80px_-20px_rgba(11,47,138,0.3)] backdrop-blur-xl",
+          "grid-cols-1 lg:grid-cols-[1.2fr_1fr]",
+          wide ? "max-w-7xl" : "max-w-6xl",
+        )}
+      >
+        <div className="relative hidden min-h-[600px] lg:block">
+          <Image src="/login-hero.webp" alt="" fill preload sizes="(min-width: 1024px) 680px, 0px" className="object-cover object-right" />
         </div>
-        <div className="rounded-2xl border border-ink-200 bg-white p-6 shadow-sm">
-          <h1 className="mb-4 flex items-center gap-2 text-lg font-semibold text-ink-900 [&_svg]:size-5 [&_svg]:text-teal-600">
+        <div className="flex min-w-0 flex-col justify-center px-6 py-10 sm:px-12 lg:py-12 lg:pr-14 lg:pl-6">
+          <Brand />
+          <h1 className="mt-8 mb-5 flex items-center gap-2 text-2xl font-bold text-navy-950 [&_svg]:size-6 [&_svg]:text-navy-600">
             {icon}
             {title}
           </h1>
@@ -173,6 +200,38 @@ export function Shell({ title, icon, wide, children }: { title: string; icon?: R
         </div>
       </div>
     </main>
+  );
+}
+
+function Brand() {
+  return (
+    <div className="text-center">
+      <div className="inline-flex items-center gap-3 sm:gap-4">
+        <div className="flex size-14 items-center justify-center rounded-2xl bg-gradient-to-br from-navy-500 to-navy-800 text-3xl font-bold text-white shadow-lg shadow-blue-600/30">
+          D
+        </div>
+        <p className="text-3xl font-bold tracking-tight sm:text-4xl">
+          <span className="text-navy-950">DB</span>
+          <span className="bg-gradient-to-r from-navy-700 to-navy-500 bg-clip-text text-transparent">Denté</span>
+        </p>
+      </div>
+      <p className="mt-3 text-ink-700">ระบบบริหารคลินิกทันตกรรม + Integrated PACS</p>
+      <div className="mx-auto mt-3 h-1 w-20 rounded-full bg-gradient-to-r from-navy-700 to-navy-500" />
+    </div>
+  );
+}
+
+/** ช่องกรอกหน้าเข้าระบบ: ไอคอนนำหน้า พื้นฟ้าอ่อน สูง 48px */
+const LOGIN_FIELD = "h-12 rounded-xl border-navy-100 bg-white/70 pl-11 text-base focus:bg-white";
+
+function WithIcon({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+  return (
+    <div className="relative">
+      <span aria-hidden className="pointer-events-none absolute top-1/2 left-3.5 z-10 -translate-y-1/2 text-ink-500 [&_svg]:size-5">
+        {icon}
+      </span>
+      {children}
+    </div>
   );
 }
 
@@ -348,10 +407,10 @@ function DemoUsers({ onPick }: { onPick: (u: User) => void }) {
     api<User[]>("/api/auth/demo-users").then(setUsers).catch(() => setUsers([]));
   }, []);
   return (
-    <div className="border-t border-ink-100 pt-5 md:border-t-0 md:border-l md:pt-0 md:pl-6">
+    <div className="border-t border-navy-100 pt-5">
       <p className="mb-2 text-sm font-medium text-ink-700">โหมดเดโม — ทดลองตามบทบาท</p>
       <p className="mb-3 text-xs text-ink-500">ข้อมูลทั้งหมดเป็นข้อมูลสมมติ ไม่ต้องใช้รหัสผ่าน</p>
-      <ul className="-mx-2">
+      <ul className="-mx-2 grid sm:grid-cols-2">
         {users?.map((u) => (
           <li key={u.id}>
             <button onClick={() => onPick(u)} className="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-navy-50 active:bg-navy-100">

@@ -151,7 +151,7 @@ export function XrayGallery({
           <button
             disabled={compare.length !== 2}
             onClick={() => onOpen(compare)}
-            className="rounded-lg bg-navy-500 px-3 py-1.5 font-medium text-white disabled:bg-viewer-hover disabled:text-ink-400"
+            className="rounded-lg bg-navy-600 px-3 py-1.5 font-medium text-white disabled:bg-viewer-hover disabled:text-ink-400"
             title="เลือก 2 ภาพ (ติ๊กมุมขวาบนของภาพ) เพื่อเทียบก่อน-หลังการรักษา"
           >
             เทียบ 1x2 ({compare.length}/2)

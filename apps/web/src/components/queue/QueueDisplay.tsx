@@ -75,9 +75,9 @@ export function QueueDisplay() {
   const current = inRoom.find((i) => i.queueNo === flash) ?? inRoom[0];
 
   return (
-    <div className="flex h-dvh flex-col bg-navy-950 text-white select-none">
-      <header className="flex items-center gap-4 bg-navy-900 px-8 py-4">
-        <span className="flex size-11 items-center justify-center rounded-xl bg-navy-700 text-xl font-bold ring-1 ring-teal-400/70">D</span>
+    <div className="flex h-dvh flex-col bg-navy-975 text-white select-none">
+      <header className="flex items-center gap-4 bg-navy-950 border-b border-navy-900 px-8 py-4">
+        <span className="flex size-11 items-center justify-center rounded-xl bg-gradient-to-br from-navy-500 to-navy-800 text-xl font-bold shadow-md shadow-navy-950/40">D</span>
         <span className="text-2xl font-semibold">{clinicName}</span>
         <span className="flex-1" />
         <span className={cn("size-3 rounded-full", live ? "bg-teal-400" : "bg-ink-500")} title={live ? "เชื่อมต่อแล้ว" : "กำลังเชื่อมต่อ"} />
@@ -88,8 +88,8 @@ export function QueueDisplay() {
         <section className="flex min-h-0 flex-col gap-6">
           <div
             className={cn(
-              "flex flex-1 flex-col items-center justify-center rounded-3xl bg-navy-800 p-8 text-center transition-colors",
-              flash && current?.queueNo === flash && "anim-pop bg-navy-600",
+              "flex flex-1 flex-col items-center justify-center rounded-3xl bg-navy-950 p-8 ring-1 ring-navy-900 text-center transition-colors",
+              flash && current?.queueNo === flash && "anim-pop bg-navy-800",
             )}
           >
             {current ? (
@@ -109,7 +109,7 @@ export function QueueDisplay() {
                 .filter((i) => i !== current)
                 .slice(0, 4)
                 .map((i) => (
-                  <div key={i.queueNo} className="rounded-2xl bg-navy-900 px-5 py-4">
+                  <div key={i.queueNo} className="rounded-2xl bg-navy-950 ring-1 ring-navy-900 px-5 py-4">
                     <p className="font-mono text-4xl">{i.queueNo}</p>
                     <p className="text-xl text-navy-200">{i.chairName}</p>
                   </div>
@@ -118,13 +118,13 @@ export function QueueDisplay() {
           )}
         </section>
 
-        <section className="flex min-h-0 flex-col rounded-3xl bg-navy-900 p-6">
+        <section className="flex min-h-0 flex-col rounded-3xl bg-navy-950 p-6 ring-1 ring-navy-900">
           <h2 className="mb-4 text-2xl font-semibold text-navy-200">
             คิวที่รอ <span className="font-mono">{waiting.length}</span>
           </h2>
           <ol className="grid min-h-0 gap-3 overflow-hidden">
             {waiting.slice(0, 8).map((i) => (
-              <li key={i.queueNo} className="flex items-baseline gap-4 border-b border-navy-800 pb-3">
+              <li key={i.queueNo} className="flex items-baseline gap-4 border-b border-navy-900 pb-3">
                 <span className="font-mono text-4xl">{i.queueNo}</span>
                 <span className="truncate text-xl text-navy-200">{i.maskedName}</span>
               </li>
@@ -141,7 +141,7 @@ export function QueueDisplay() {
           }
           setSound(!sound);
         }}
-        className="fixed right-6 bottom-6 flex items-center gap-2 rounded-full bg-navy-800/80 px-4 py-2 text-sm text-navy-100 hover:bg-navy-700"
+        className="fixed right-6 bottom-6 flex items-center gap-2 rounded-full bg-navy-950/90 px-4 py-2 text-sm text-navy-100 hover:bg-navy-900"
       >
         {sound ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
         {sound ? "เสียงเรียกคิว: เปิด" : "แตะเพื่อเปิดเสียงเรียกคิว"}
