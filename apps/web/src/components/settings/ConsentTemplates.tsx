@@ -188,7 +188,7 @@ function TemplateEditor({ form, setForm, vars, fe, isNew }: { form: Form; setFor
               type="button"
               onMouseDown={(e) => e.preventDefault()} // ไม่ให้ช่องที่กำลังพิมพ์เสีย focus
               onClick={() => insertVar(v)}
-              className="rounded-full border border-teal-200 bg-teal-50 px-2 py-0.5 text-xs text-teal-800 hover:bg-teal-100"
+              className="rounded-full border border-navy-100 bg-navy-50 px-2 py-0.5 text-xs text-navy-800 hover:bg-navy-100"
               title={`แทรก {${v}}`}
             >
               {VAR_LABEL[v] ?? v}
@@ -245,7 +245,7 @@ function TemplateEditor({ form, setForm, vars, fe, isNew }: { form: Form; setFor
           <div key={i} className="flex items-center gap-2">
             <Input aria-label={`ข้อยินยอม ${i + 1}`} value={c.label} onChange={(e) => setForm({ ...form, checks: form.checks.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })} maxLength={300} className="flex-1" />
             <label className="flex shrink-0 items-center gap-1.5 text-sm text-ink-700">
-              <input type="checkbox" className="size-4 accent-teal-600" checked={c.required} onChange={(e) => setForm({ ...form, checks: form.checks.map((x, j) => (j === i ? { ...x, required: e.target.checked } : x)) })} />
+              <input type="checkbox" className="size-4 accent-navy-700" checked={c.required} onChange={(e) => setForm({ ...form, checks: form.checks.map((x, j) => (j === i ? { ...x, required: e.target.checked } : x)) })} />
               บังคับ
             </label>
             <IconBtn label="ลบข้อยินยอม" disabled={form.checks.length <= 1} onClick={() => setForm({ ...form, checks: form.checks.filter((_, j) => j !== i) })}>

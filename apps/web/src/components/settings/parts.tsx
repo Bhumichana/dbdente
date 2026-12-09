@@ -50,7 +50,7 @@ export function Toolbar({
       {children}
       {inactiveCount > 0 && (
         <label className="flex items-center gap-2 text-sm text-ink-600">
-          <input type="checkbox" className="size-4 accent-teal-600" checked={showInactive} onChange={(e) => onShowInactive(e.target.checked)} />
+          <input type="checkbox" className="size-4 accent-navy-700" checked={showInactive} onChange={(e) => onShowInactive(e.target.checked)} />
           แสดงที่ปิดใช้งาน ({inactiveCount})
         </label>
       )}
@@ -147,7 +147,7 @@ export function EditDialog<T>({
 export function ActiveToggle({ checked, onChange, hint }: { checked: boolean; onChange: (v: boolean) => void; hint: string }) {
   return (
     <label className="flex items-start gap-3 rounded-lg border border-ink-200 px-3 py-2.5">
-      <input type="checkbox" className="mt-1 size-4 accent-teal-600" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <input type="checkbox" className="mt-1 size-4 accent-navy-700" checked={checked} onChange={(e) => onChange(e.target.checked)} />
       <span className="text-sm">
         <span className="block font-medium text-ink-800">ใช้งานอยู่</span>
         <span className="text-ink-500">{hint}</span>

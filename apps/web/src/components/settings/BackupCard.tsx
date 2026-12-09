@@ -53,7 +53,7 @@ const when = (iso?: string) => (iso ? new Date(iso).toLocaleString("th-TH", { da
 function Row({ ok, icon, label, children }: { ok: boolean; icon: ReactNode; label: string; children: ReactNode }) {
   return (
     <div className="flex items-start gap-3 py-2">
-      <span className={cn("mt-0.5 [&_svg]:size-5", ok ? "text-teal-600" : "text-warning")}>{icon}</span>
+      <span className={cn("mt-0.5 [&_svg]:size-5", ok ? "text-success" : "text-warning")}>{icon}</span>
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium text-ink-800">{label}</p>
         <div className="text-sm text-ink-600">{children}</div>
@@ -104,7 +104,7 @@ export function BackupCard() {
       <CardHeader
         title={
           <span className="flex items-center gap-2">
-            <DatabaseBackup className="size-5 text-teal-600" />
+            <DatabaseBackup className="size-5 text-navy-600" />
             การสำรองข้อมูล
           </span>
         }

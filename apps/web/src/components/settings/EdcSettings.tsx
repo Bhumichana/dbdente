@@ -57,7 +57,7 @@ export function EdcSettings({ terminals, setData }: { terminals: EdcTerminal[]; 
       <CardHeader
         title={
           <span className="flex items-center gap-2">
-            <CreditCard className="size-4 text-teal-600" />
+            <CreditCard className="size-5 text-navy-600" />
             เครื่องรูดบัตร (EDC)
           </span>
         }

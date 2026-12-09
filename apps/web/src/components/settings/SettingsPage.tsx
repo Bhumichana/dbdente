@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Alert, Skeleton } from "@/components/ui/feedback";
+import { PageHero } from "@/components/ui/page-hero";
 import { Field, Input, Textarea } from "@/components/ui/input";
 import { TBody, TD, TH, THead, Table } from "@/components/ui/table";
 import { EdcSettings } from "./EdcSettings";
@@ -54,7 +55,14 @@ export function SettingsPage() {
 
   return (
     <Tabs value={tab} onValueChange={setTab} className="flex min-h-full flex-col">
-      <TabsList aria-label="หมวดการตั้งค่า">
+      <PageHero title="ตั้งค่าระบบ">
+        <span className="flex items-center gap-1.5 text-ink-700">
+          <Building2 className="size-4 text-navy-700" />
+          {data.clinic.name}
+        </span>
+        <span className="text-sm text-ink-500">ค่าพื้นฐานที่หน้าอื่นดึงไปใช้ · เฉพาะเจ้าของคลินิก</span>
+      </PageHero>
+      <TabsList aria-label="หมวดการตั้งค่า" className="sticky top-0 z-10">
         {TABS.map((t) => (
           <TabsTrigger key={t.value} value={t.value}>
             <t.icon />
@@ -104,7 +112,15 @@ function ClinicTab({ clinic, setData }: { clinic: SettingsClinic; setData: SetDa
   return (
     <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
       <Card>
-        <CardHeader title="ข้อมูลคลินิก" description="แสดงบนหัวใบเสร็จและเอกสารยินยอม" />
+        <CardHeader
+          title={
+            <span className="flex items-center gap-2">
+              <Building2 className="size-5 text-navy-600" />
+              ข้อมูลคลินิก
+            </span>
+          }
+          description="แสดงบนหัวใบเสร็จและเอกสารยินยอม"
+        />
         <form
           className="grid gap-4 p-4"
           noValidate
@@ -140,7 +156,7 @@ function ClinicTab({ clinic, setData }: { clinic: SettingsClinic; setData: SetDa
               {(p) => <Input {...p} value={form.phone} onChange={set("phone")} inputMode="tel" className="font-mono" />}
             </Field>
           </div>
-          <fieldset className="grid gap-3 rounded-lg border border-ink-200 p-3">
+          <fieldset className="grid gap-3 rounded-xl border border-navy-100 bg-navy-50/30 p-3">
             <legend className="px-1 text-sm font-medium text-ink-700">ภาษีมูลค่าเพิ่ม</legend>
             <label className="flex items-start gap-2 text-sm">
               <input
@@ -177,7 +193,7 @@ function ClinicTab({ clinic, setData }: { clinic: SettingsClinic; setData: SetDa
         <CardHeader
           title={
             <span className="flex items-center gap-2">
-              <KeyRound className="size-4 text-teal-600" />
+              <KeyRound className="size-5 text-navy-600" />
               PIN ออกจากโหมด Kiosk
             </span>
           }
