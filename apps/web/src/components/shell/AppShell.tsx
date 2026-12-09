@@ -177,7 +177,7 @@ function SidebarBody({
   return (
     <div className="relative flex h-full flex-col pb-[env(safe-area-inset-bottom)]">
       <Link
-        href={homeFor(user?.role)}
+        href={homeFor()}
         onClick={onNavigate}
         className={cn("flex h-20 shrink-0 items-center gap-3 px-4", center)}
         title={user?.clinicName}

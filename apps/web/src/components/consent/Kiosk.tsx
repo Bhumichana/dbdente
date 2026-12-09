@@ -154,7 +154,7 @@ export function Kiosk() {
           <UnlockDialog
             onUnlocked={() => {
               setKioskLock(false);
-              router.replace(homeFor(useSession.getState().user?.role));
+              router.replace(homeFor());
             }}
           />
         )}

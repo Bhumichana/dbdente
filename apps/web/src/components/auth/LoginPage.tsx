@@ -48,7 +48,7 @@ export function LoginPage() {
   const [signup, setSignup] = useState<{ trialDays: number } | null>(null);
 
   useEffect(() => {
-    if (hydrated && token && !codes) router.replace(homeFor(user?.role));
+    if (hydrated && token && !codes) router.replace(homeFor());
   }, [hydrated, token, user, codes, router]);
 
   useEffect(() => {
@@ -64,7 +64,7 @@ export function LoginPage() {
     setSession(s.token, s.user);
     if (s.recoveryCodesLeft !== undefined)
       toast(`ใช้รหัสสำรองแล้ว เหลือ ${s.recoveryCodesLeft} รหัส${s.recoveryCodesLeft <= 3 ? " — สร้างชุดใหม่ที่หน้า “บัญชีของฉัน”" : ""}`, s.recoveryCodesLeft <= 3 ? "error" : "success");
-    router.push(homeFor(s.user.role));
+    router.push(homeFor());
   }
 
   /** เรียก API ขั้นตอนเข้าระบบ แล้วไปขั้นถัดไป */

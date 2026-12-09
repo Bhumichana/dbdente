@@ -6,6 +6,7 @@ import {
   ChartColumn,
   FlaskConical,
   HandCoins,
+  House,
   ImageIcon,
   ListOrdered,
   Package,
@@ -46,6 +47,7 @@ export const NAV: NavGroup[] = [
   {
     label: "เมนูหลัก",
     items: [
+      { href: "/home", label: "หน้าหลัก", icon: House, roles: ALL },
       { href: "/queue", label: "คิววันนี้", icon: ListOrdered, roles: ALL },
       {
         href: "/appointments",
@@ -115,5 +117,5 @@ export function navFor(role: Role | undefined): NavGroup[] {
 /** หน้าที่บทบาทนี้เปิดได้ (แบนราบ) */
 export const navLinksFor = (role: Role | undefined) => links(navFor(role).flatMap((g) => g.items));
 
-/** หน้าแรกหลัง login ตามบทบาท: เจ้าของ = Dashboard · คนอื่น = คิววันนี้ */
-export const homeFor = (role: Role | undefined) => (role === "owner" ? "/reports" : "/queue");
+/** หน้าแรกหลัง login: หน้าหลัก (Dashboard วันนี้) สำหรับทุกบทบาท */
+export const homeFor = () => "/home";
