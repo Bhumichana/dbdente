@@ -1,6 +1,6 @@
 "use client";
 
-import { Cable, CircleAlert, CircleCheck, Download, FileWarning, KeyRound, Link2, Plus, RefreshCw, ScanSearch, Settings2, Trash2 } from "lucide-react";
+import { Cable, CircleAlert, CircleCheck, Download, FileWarning, History, ImageUp, KeyRound, Link2, Plus, RefreshCw, ScanSearch, Settings2, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { PatientPicker, type PickedPatient } from "@/components/patient/PatientPicker";
@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Alert, Skeleton } from "@/components/ui/feedback";
+import { PageHero } from "@/components/ui/page-hero";
+import { StatCard } from "@/components/ui/stat-card";
 import { Field, Input, Select } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import { api, ApiError, downloadFile, fetchBlobUrl } from "@/lib/api";
@@ -82,23 +84,55 @@ export function BridgeStatus() {
   const recent = data.files.filter((f) => f.status === "sent").slice(0, 20);
   const bridges = data.bridges.filter((b) => b.active !== false);
 
+  const online = bridges.filter((b) => b.paired && b.online).length;
+  const sent24 = bridges.reduce((n, b) => n + (b.sentToday ?? 0), 0);
+
   return (
+    <div>
+      <PageHero
+        title="ภาพรังสี (PACS)"
+        actions={
+          <>
+            {data.installer && (
+              <Button
+                variant="secondary"
+                size="lg"
+                className="rounded-xl"
+                onClick={() => downloadFile("/api/bridge/installer", "dbdente-bridge.exe").catch((e) => toast(errMsg(e), "error"))}
+              >
+                <Download />
+                ดาวน์โหลดโปรแกรม
+              </Button>
+            )}
+            <Button size="lg" className="rounded-xl bg-gradient-to-r from-navy-500 to-navy-700 shadow-md shadow-navy-600/25 hover:brightness-110" onClick={() => setAdding(true)}>
+              <Plus />
+              เพิ่มเครื่อง
+            </Button>
+          </>
+        }
+      >
+        <span className="text-ink-700">Local Bridge รับภาพจากเครื่อง X-ray ในคลินิก แล้วส่งเข้าระบบอัตโนมัติ</span>
+      </PageHero>
     <div className="mx-auto grid max-w-5xl gap-5 p-4 sm:p-6">
-      <div className="flex flex-wrap items-start gap-3">
-        <p className="min-w-64 flex-1 text-sm text-ink-500">
-          Local Bridge คือโปรแกรมบนเครื่องคอมพิวเตอร์ในคลินิก รับภาพจากเครื่อง X-ray (โฟลเดอร์ที่ export หรือ DICOM ทางเครือข่าย) แล้วส่งเข้าระบบอัตโนมัติ
-          ไฟล์ที่ระบุผู้ป่วยไม่ได้จะรอให้จับคู่ที่หน้านี้
-        </p>
-        {data.installer && (
-          <Button variant="secondary" onClick={() => downloadFile("/api/bridge/installer", "dbdente-bridge.exe").catch((e) => toast(errMsg(e), "error"))}>
-            <Download />
-            ดาวน์โหลดโปรแกรม
-          </Button>
-        )}
-        <Button onClick={() => setAdding(true)}>
-          <Plus />
-          เพิ่มเครื่อง
-        </Button>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard
+          icon={Cable}
+          tone={bridges.length === 0 ? "gray" : online === bridges.length ? "green" : "amber"}
+          label="เครื่องออนไลน์"
+          value={`${online}/${bridges.length}`}
+          unit="เครื่อง"
+          note={bridges.length === 0 ? "ยังไม่มีเครื่อง" : online < bridges.length ? "มีเครื่องออฟไลน์" : "ทำงานปกติ"}
+        />
+        <StatCard icon={ImageUp} tone="blue" label="ส่งแล้ว 24 ชม." value={sent24} unit="ไฟล์" />
+        <StatCard icon={ScanSearch} tone={unmatched.length ? "amber" : "gray"} label="รอจับคู่ผู้ป่วย" value={unmatched.length} unit="ไฟล์" />
+        <StatCard
+          icon={FileWarning}
+          tone={failed.length ? "red" : retrying.length ? "amber" : "gray"}
+          label="ยังไม่เข้า PACS"
+          value={failed.length + retrying.length}
+          unit="ไฟล์"
+          note={failed.length ? `ส่งไม่สำเร็จ ${failed.length}` : retrying.length ? "รอส่งซ้ำอัตโนมัติ" : "ไม่มี"}
+        />
       </div>
 
       {data.pacsReadOnly && (
@@ -122,8 +156,9 @@ export function BridgeStatus() {
         <CardHeader
           title={
             <span className="flex items-center gap-2">
-              <ScanSearch className="size-4 text-warning" />
-              รอจับคู่ผู้ป่วย <span className="font-mono text-ink-500">{unmatched.length}</span>
+              <ScanSearch className="size-5 text-warning" />
+              รอจับคู่ผู้ป่วย
+              <span className="rounded-full bg-warning-soft px-2.5 text-sm font-semibold text-warning tabular-nums">{unmatched.length}</span>
             </span>
           }
           description="ระบบจับคู่เองเมื่อไฟล์มี HN ที่ตรงกับผู้ป่วยคนเดียว (PatientID ในไฟล์ หรือชื่อไฟล์ เช่น HN000123_PA.jpg) — นอกนั้นรอให้เลือกผู้ป่วยที่นี่"
@@ -131,7 +166,7 @@ export function BridgeStatus() {
         {unmatched.length === 0 ? (
           <p className="px-4 py-4 text-sm text-ink-400">ไม่มีไฟล์รอจับคู่</p>
         ) : (
-          <ul className="divide-y divide-ink-100">
+          <ul className="divide-y divide-navy-50">
             {unmatched.map((f) => (
               <li key={f.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
                 <Preview file={f} className="size-14" />
@@ -157,13 +192,16 @@ export function BridgeStatus() {
           <CardHeader
             title={
               <span className="flex items-center gap-2">
-                <FileWarning className={cn("size-4", failed.length ? "text-danger" : "text-navy-600")} />
-                ยังไม่เข้า PACS <span className="font-mono text-ink-500">{failed.length + retrying.length}</span>
+                <FileWarning className={cn("size-5", failed.length ? "text-danger" : "text-navy-600")} />
+                ยังไม่เข้า PACS
+                <span className={cn("rounded-full px-2.5 text-sm font-semibold tabular-nums", failed.length ? "bg-danger-soft text-danger" : "bg-navy-50 text-navy-700")}>
+                  {failed.length + retrying.length}
+                </span>
               </span>
             }
             description="“รอส่งซ้ำอัตโนมัติ” = PACS หรือเครือข่ายขัดข้องชั่วคราว ระบบส่งซ้ำเอง · “ส่งไม่สำเร็จ” = ต้องตรวจสอบ"
           />
-          <ul className="divide-y divide-ink-100">
+          <ul className="divide-y divide-navy-50">
             {[...failed, ...retrying].map((f) => (
               <li key={f.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
                 <div className="min-w-0 flex-1">
@@ -188,16 +226,23 @@ export function BridgeStatus() {
       )}
 
       <Card>
-        <CardHeader title="ส่งเข้า PACS ล่าสุด" />
+        <CardHeader
+          title={
+            <span className="flex items-center gap-2">
+              <History className="size-5 text-success" />
+              ส่งเข้า PACS ล่าสุด
+            </span>
+          }
+        />
         {recent.length === 0 ? (
           <p className="px-4 py-4 text-sm text-ink-400">ยังไม่มี</p>
         ) : (
-          <ul className="divide-y divide-ink-100">
+          <ul className="divide-y divide-navy-50">
             {recent.map((f) => (
               <li key={f.id} className="flex flex-wrap items-center gap-3 px-4 py-2.5 text-sm">
                 <span className="min-w-0 flex-1 truncate font-mono">{f.fileName}</span>
                 {f.patient && (
-                  <Link href={`/patients/${f.patient.id}?tab=chart`} className="text-teal-700 hover:underline">
+                  <Link href={`/patients/${f.patient.id}?tab=chart`} className="font-medium text-navy-700 hover:underline">
                     {f.patient.fullName}
                   </Link>
                 )}
@@ -249,6 +294,7 @@ export function BridgeStatus() {
         )}
       </Dialog>
     </div>
+    </div>
   );
 }
 
@@ -257,11 +303,13 @@ function BridgeCard({ b, now, onEdit, onPair }: { b: Bridge; now: number; onEdit
   return (
     <Card className="grid gap-2 p-4">
       <div className="flex items-center gap-2">
-        <Cable className="size-5 text-navy-600" />
-        <b className="min-w-0 flex-1 truncate text-ink-900">{b.name}</b>
+        <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl", b.paired && b.online ? "bg-success-soft text-success" : "bg-navy-50 text-navy-600")}>
+          <Cable className="size-5" />
+        </span>
+        <b className="min-w-0 flex-1 truncate text-navy-950">{b.name}</b>
         {b.paired ? (
-          <span className={cn("flex items-center gap-1.5 text-sm font-medium", b.online ? "text-teal-700" : "text-ink-500")}>
-            <span className={cn("size-2.5 rounded-full", b.online ? "bg-teal-500" : "bg-ink-300")} />
+          <span className={cn("flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-sm font-medium", b.online ? "bg-success-soft text-success" : "bg-ink-100 text-ink-500")}>
+            <span className={cn("size-2 rounded-full", b.online ? "animate-pulse bg-success" : "bg-ink-400")} />
             {b.online ? "ออนไลน์" : "ออฟไลน์"}
           </span>
         ) : (
@@ -288,7 +336,7 @@ function BridgeCard({ b, now, onEdit, onPair }: { b: Bridge; now: number; onEdit
         <ul className="grid gap-1 text-xs">
           {b.inputs!.map((i) => (
             <li key={`${i.kind}:${i.target}`} className="flex items-start gap-1.5">
-              {i.ok ? <CircleCheck className="mt-px size-3.5 shrink-0 text-teal-600" /> : <CircleAlert className="mt-px size-3.5 shrink-0 text-danger" />}
+              {i.ok ? <CircleCheck className="mt-px size-3.5 shrink-0 text-success" /> : <CircleAlert className="mt-px size-3.5 shrink-0 text-danger" />}
               <span className="min-w-0 break-all text-ink-600">
                 {i.kind === "dicom" ? "DICOM " : ""}
                 <span className="font-mono">{i.target}</span>
@@ -525,7 +573,7 @@ function ConfigDialog({ bridge, onDone }: { bridge: Bridge; onDone: () => void }
           <label className="flex items-start gap-3">
             <input
               type="checkbox"
-              className="mt-1 size-4 accent-teal-600"
+              className="mt-1 size-4 accent-navy-700"
               checked={cfg.dicom.enabled}
               onChange={(e) => setCfg({ ...cfg, dicom: { ...cfg.dicom, enabled: e.target.checked } })}
             />
