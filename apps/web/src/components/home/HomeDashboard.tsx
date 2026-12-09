@@ -16,10 +16,11 @@ import {
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { useCallback, useEffect, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { buttonClass } from "@/components/ui/button";
 import { SURFACE } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/feedback";
+import { StatCard } from "@/components/ui/stat-card";
 import { ToothIcon } from "@/components/ui/tooth-icon";
 import { api } from "@/lib/api";
 import { nowLocal } from "@/lib/clinic";
@@ -164,10 +165,10 @@ export function HomeDashboard() {
 
       {/* ตัวเลขวันนี้ */}
       <div className="grid gap-4 @xl:grid-cols-2 @5xl:grid-cols-4">
-        <Stat href="/appointments" icon={CalendarDays} label="นัดหมายวันนี้" value={appts && active.length} tone="blue" />
-        <Stat href="/queue" icon={Users} label="มารับบริการแล้ว" value={appts && count("arrived", "in_room", "awaiting_payment", "done")} tone="green" />
-        <Stat href="/queue" icon={Armchair} label="รอเรียกคิว" value={appts && count("arrived")} tone="amber" />
-        <Stat href="/queue" icon={ToothIcon} label="การรักษาที่กำลังดำเนินการ" value={appts && count("in_room")} tone="violet" />
+        <StatCard unit="ราย" href="/appointments" icon={CalendarDays} label="นัดหมายวันนี้" value={appts && active.length} tone="blue" />
+        <StatCard unit="ราย" href="/queue" icon={Users} label="มารับบริการแล้ว" value={appts && count("arrived", "in_room", "awaiting_payment", "done")} tone="green" />
+        <StatCard unit="ราย" href="/queue" icon={Armchair} label="รอเรียกคิว" value={appts && count("arrived")} tone="amber" />
+        <StatCard unit="ราย" href="/queue" icon={ToothIcon} label="การรักษาที่กำลังดำเนินการ" value={appts && count("in_room")} tone="violet" />
       </div>
 
       <div className="grid items-start gap-5 @5xl:grid-cols-[1.15fr_1fr]">
@@ -261,35 +262,6 @@ export function HomeDashboard() {
       </div>
     </div>
     </div>
-  );
-}
-
-const TONE = {
-  blue: { card: "from-white to-navy-50/70", icon: "bg-navy-100 text-navy-700" },
-  green: { card: "from-white to-success-soft/70", icon: "bg-success-soft text-success" },
-  amber: { card: "from-white to-warning-soft/70", icon: "bg-warning-soft text-warning" },
-  violet: { card: "from-white to-violet-50", icon: "bg-violet-100 text-violet-700" },
-} as const;
-
-function Stat({ href, icon: Icon, label, value, tone }: { href: string; icon: ComponentType<{ className?: string }>; label: string; value: number | null; tone: keyof typeof TONE }) {
-  const t = TONE[tone];
-  return (
-    <Link href={href} className={cn(SURFACE, "group flex items-center gap-4 bg-gradient-to-br p-4 transition-shadow hover:shadow-[0_14px_36px_-18px_rgba(21,89,201,0.5)]", t.card)}>
-      <span className={cn("flex size-14 shrink-0 items-center justify-center rounded-2xl [&_svg]:size-7", t.icon)}>
-        <Icon />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="line-clamp-2 block leading-snug font-semibold text-navy-950">{label}</span>
-        {value === null ? (
-          <Skeleton className="mt-1.5 h-8 w-16" />
-        ) : (
-          <span className="block">
-            <span className="text-3xl font-bold text-navy-950 tabular-nums">{value}</span> <span className="text-ink-600">ราย</span>
-          </span>
-        )}
-      </span>
-      <ChevronRight className="size-5 self-start text-ink-400 group-hover:text-navy-700" />
-    </Link>
   );
 }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { Banknote, Download, FileText, Landmark, Lock, LockOpen, Printer, Settings2, Undo2 } from "lucide-react";
+import { Banknote, Download, FileText, HandCoins, Landmark, Lock, LockOpen, Printer, Settings2, TrendingUp, Undo2, Users } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { MoneyInput } from "@/components/billing/inputs";
@@ -9,6 +9,8 @@ import { Button, buttonClass } from "@/components/ui/button";
 import { Card, CardHeader, SURFACE } from "@/components/ui/card";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Alert, EmptyState, Skeleton } from "@/components/ui/feedback";
+import { PageHero } from "@/components/ui/page-hero";
+import { StatCard } from "@/components/ui/stat-card";
 import { Field, Input, Select } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import { api, ApiError, downloadFile } from "@/lib/api";
@@ -76,8 +78,12 @@ export function DfPage() {
   const sum = (k: keyof Pick<DfSummary, "revenue" | "materialCost" | "labCost" | "df" | "topUp" | "total">) => (list ?? []).reduce((s, d) => s + d[k], 0);
 
   return (
+    <div>
+      <PageHero title="ค่ามือหมอ (DF)">
+        <span className="text-ink-700">{owner ? "สรุปค่าตอบแทนทันตแพทย์ทุกคนประจำ" : "ค่าตอบแทนของฉันประจำ"}{monthLabel(month)}</span>
+      </PageHero>
     <div className="mx-auto grid max-w-6xl gap-5 p-4 sm:p-6">
-      <div className="flex flex-wrap items-end gap-3">
+      <div className={cn(SURFACE, "flex flex-wrap items-end gap-3 p-3.5")}>
         <Field label="เดือน" className="w-44">
           {(p) => (
             <Input
@@ -125,10 +131,19 @@ export function DfPage() {
 
       {owner && period && <PeriodBar period={period} onClose={() => setCloseOpen(true)} />}
 
+      {owner && list && list.length > 0 && (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <StatCard icon={Users} tone="blue" label="ทันตแพทย์" value={list.length} unit="คน" />
+          <StatCard icon={TrendingUp} tone="green" label="รายได้จากเคส" value={`฿${baht(sum("revenue"))}`} />
+          <StatCard icon={HandCoins} tone="violet" label="รวม DF" value={`฿${baht(sum("total"))}`} />
+          <StatCard icon={Banknote} tone="amber" label="โอนสุทธิ" value={`฿${baht(list.reduce((t, d) => t + (d.net ?? d.total), 0))}`} />
+        </div>
+      )}
+
       {owner && list && (
         <div className={cn(SURFACE, "overflow-x-auto")}>
           <table className="w-full min-w-[900px] text-sm">
-            <thead className="bg-navy-50 text-left text-xs text-ink-500">
+            <thead className="border-b border-navy-100 bg-navy-50/70 text-left text-xs text-navy-800">
               <tr>
                 <th className="px-4 py-2.5 font-medium">ทันตแพทย์</th>
                 <th className="px-4 py-2.5 text-right font-medium">รายได้</th>
@@ -142,7 +157,7 @@ export function DfPage() {
                 <th className="px-4 py-2.5 font-medium">สถานะ</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-ink-100">
+            <tbody className="divide-y divide-navy-50">
               {list.map((d) => (
                 <tr
                   key={d.dentistId}
@@ -217,6 +232,7 @@ export function DfPage() {
         )}
       </Dialog>
     </div>
+    </div>
   );
 }
 
@@ -267,7 +283,7 @@ function DfDetail({ d, self, onChanged }: { d: DfSummary; self: boolean; onChang
                   <th className="px-4 py-2 text-right font-medium">จ่ายเพิ่ม</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-ink-100">
+              <tbody className="divide-y divide-navy-50">
                 {d.days.map((x) => (
                   <tr key={x.date}>
                     <td className="px-4 py-1.5 whitespace-nowrap">{thaiDate(x.date, { day: "numeric", month: "short", weekday: "short" })}</td>
@@ -285,7 +301,7 @@ function DfDetail({ d, self, onChanged }: { d: DfSummary; self: boolean; onChang
         ) : (
           <div className={cn(SURFACE, "overflow-x-auto")}>
             <table className="w-full min-w-[720px] text-sm">
-              <thead className="bg-navy-50 text-left text-xs text-ink-500">
+              <thead className="border-b border-navy-100 bg-navy-50/70 text-left text-xs text-navy-800">
                 <tr>
                   <th className="px-3 py-2.5 font-medium">วันที่</th>
                   <th className="px-3 py-2.5 font-medium">ผู้ป่วย / รายการ</th>
@@ -295,7 +311,7 @@ function DfDetail({ d, self, onChanged }: { d: DfSummary; self: boolean; onChang
                   <th className="px-3 py-2.5 text-right font-medium">DF</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-ink-100">
+              <tbody className="divide-y divide-navy-50">
                 {lines.map((l) => (
                   <tr key={l.itemId}>
                     <td className="px-3 py-2 whitespace-nowrap">{thaiDate(l.date, { day: "numeric", month: "short" })}</td>
@@ -329,9 +345,9 @@ function DfDetail({ d, self, onChanged }: { d: DfSummary; self: boolean; onChang
 
 function Stat({ label, value, strong, muted }: { label: string; value: string; strong?: boolean; muted?: boolean }) {
   return (
-    <Card className="grid gap-0.5 px-4 py-3">
-      <span className="text-xs text-ink-500">{label}</span>
-      <span className={cn("font-mono text-xl", strong ? "font-semibold text-navy-900" : muted ? "text-ink-600" : "text-ink-900")}>฿{value}</span>
+    <Card className={cn("grid gap-1 px-4 py-3.5", strong && "bg-gradient-to-br from-white to-navy-50")}>
+      <span className="text-sm text-ink-600">{label}</span>
+      <span className={cn("text-2xl font-bold tabular-nums", strong ? "text-navy-700" : muted ? "text-ink-600" : "text-navy-950")}>฿{value}</span>
     </Card>
   );
 }

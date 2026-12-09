@@ -1,14 +1,16 @@
 "use client";
 
-import { Ban, CalendarClock, ChevronDown, Phone, Plus } from "lucide-react";
+import { Ban, CalendarClock, ChevronDown, Phone, Plus, TriangleAlert, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Card, SURFACE } from "@/components/ui/card";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Alert, EmptyState, Skeleton } from "@/components/ui/feedback";
+import { PageHero } from "@/components/ui/page-hero";
+import { StatCard } from "@/components/ui/stat-card";
 import { Field, Textarea } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import { api, ApiError } from "@/lib/api";
@@ -49,45 +51,52 @@ export function Installments() {
   const outstanding = plans.filter((p) => p.status === "active").reduce((s, p) => s + p.total - p.paid, 0);
 
   return (
+    <div>
+      <PageHero
+        title="ผ่อนชำระ / มัดจำ"
+        actions={
+          <Button className="rounded-xl bg-gradient-to-r from-navy-500 to-navy-700 shadow-md shadow-navy-600/25 hover:brightness-110" size="lg" onClick={() => setCreating(true)}>
+            <Plus />
+            สร้างแผนผ่อน
+          </Button>
+        }
+      >
+        <span className="text-ink-700">แผนผ่อนทั้งหมดของคลินิก · งวดที่ค้างชำระขึ้นก่อน</span>
+      </PageHero>
     <div className="mx-auto grid max-w-5xl gap-5 p-4 sm:p-6">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-        <Card className="grid gap-0.5 px-4 py-3">
-          <span className="text-xs text-ink-500">แผนที่กำลังผ่อน</span>
-          <span className="font-mono text-xl">{plans.filter((p) => p.status === "active").length}</span>
-        </Card>
-        <Card className={cn("grid gap-0.5 px-4 py-3", overdueTotal > 0 && "border-danger/40 bg-danger-soft/40")}>
-          <span className="text-xs text-ink-500">งวดค้างชำระ</span>
-          <span className={cn("font-mono text-xl", overdueTotal > 0 ? "text-danger" : "text-ink-900")}>฿{baht(overdueTotal)}</span>
-        </Card>
-        <Card className="col-span-2 grid gap-0.5 px-4 py-3 lg:col-span-1">
-          <span className="text-xs text-ink-500">ยอดคงเหลือที่จะได้รับ</span>
-          <span className="font-mono text-xl">฿{baht(outstanding)}</span>
-        </Card>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <StatCard icon={CalendarClock} tone="blue" label="แผนที่กำลังผ่อน" value={plans.filter((p) => p.status === "active").length} unit="แผน" />
+        <StatCard
+          icon={TriangleAlert}
+          tone={overdueTotal > 0 ? "red" : "gray"}
+          label="งวดค้างชำระ"
+          value={`฿${baht(overdueTotal)}`}
+          note={overdueTotal > 0 ? `${plans.filter((p) => p.overdue.length > 0).length} ราย ต้องติดตาม` : "ไม่มีงวดค้าง"}
+        />
+        <StatCard icon={Wallet} tone="green" label="ยอดคงเหลือที่จะได้รับ" value={`฿${baht(outstanding)}`} />
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <div role="tablist" className="inline-flex rounded-lg border border-ink-200 bg-white p-0.5">
+        <div role="tablist" aria-label="กรองแผน" className="flex flex-wrap gap-1.5">
           {FILTERS.map((f) => (
             <button
               key={f.v}
               role="tab"
               aria-selected={filter === f.v}
               onClick={() => setFilter(f.v)}
-              className={cn("rounded-md px-3 py-1.5 text-sm", filter === f.v ? "bg-navy-700 font-medium text-white" : "text-ink-600 hover:bg-navy-50")}
+              className={cn(
+                "h-10 rounded-full px-4 text-sm font-medium transition-colors",
+                filter === f.v ? "bg-gradient-to-r from-navy-500 to-navy-700 text-white shadow-sm" : "bg-white text-navy-800 ring-1 ring-navy-100 hover:bg-navy-50",
+              )}
             >
               {f.label}
             </button>
           ))}
         </div>
-        <span className="flex-1" />
-        <Button onClick={() => setCreating(true)}>
-          <Plus />
-          สร้างแผนผ่อน
-        </Button>
       </div>
 
       {shown.length === 0 && (
-        <EmptyState icon={<CalendarClock />} title={filter === "attention" ? "ไม่มีงวดที่ต้องติดตาม" : "ไม่มีแผน"}>
+        <EmptyState className={cn(SURFACE, "border-solid py-14")} icon={<CalendarClock />} title={filter === "attention" ? "ไม่มีงวดที่ต้องติดตาม" : "ไม่มีแผน"}>
           {filter === "attention" ? "งวดที่ค้างหรือครบกำหนดวันนี้จะขึ้นที่นี่" : "สร้างแผนผ่อนจากปุ่มด้านบน หรือจากแท็บการเงินในแฟ้มผู้ป่วย"}
         </EmptyState>
       )}
@@ -169,6 +178,7 @@ export function Installments() {
           />
         )}
       </Dialog>
+    </div>
     </div>
   );
 }
