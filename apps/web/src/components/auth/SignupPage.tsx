@@ -118,7 +118,7 @@ export function SignupPage() {
         <input type="text" name="website" value={website} onChange={(e) => setWebsite(e.target.value)} tabIndex={-1} autoComplete="off" aria-hidden className="absolute -left-[9999px] h-0 w-0 opacity-0" />
 
         <label className="flex items-start gap-2.5 text-sm text-ink-700">
-          <input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} className="mt-0.5 size-4 accent-teal-600" />
+          <input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} className="mt-0.5 size-4 accent-navy-700" />
           <span>
             ยอมรับเงื่อนไขการใช้งาน และรับทราบว่า DBD SOLUTION เป็นผู้ประมวลผลข้อมูลส่วนบุคคลของผู้ป่วยแทนคลินิก ตาม พ.ร.บ.คุ้มครองข้อมูลส่วนบุคคล (PDPA)
           </span>

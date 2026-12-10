@@ -102,7 +102,7 @@ export function QueueDisplay() {
           <span className="h-9 w-px bg-navy-200" />
           <span className="truncate text-3xl font-medium text-navy-800">{clinicName ?? "ระบบจอคิวบริการคลินิกทันตกรรม"}</span>
           <span className="flex-1" />
-          <span className={cn("size-3 rounded-full", live ? "bg-teal-500" : "bg-ink-400")} title={live ? "เชื่อมต่อแล้ว" : "กำลังเชื่อมต่อ"} />
+          <span className={cn("size-3 rounded-full", live ? "bg-success" : "bg-ink-400")} title={live ? "เชื่อมต่อแล้ว" : "กำลังเชื่อมต่อ"} />
           <div className="text-right">
             <p className="flex items-center justify-end gap-2 text-5xl leading-none font-bold tabular-nums">
               <Clock className="size-10 text-navy-700" strokeWidth={2.2} />

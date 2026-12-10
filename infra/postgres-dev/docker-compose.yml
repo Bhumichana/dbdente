@@ -1,4 +1,4 @@
-# PostgreSQL สำหรับพัฒนา/ทดสอบในเครื่อง (รหัสผ่านเดโม — ห้ามใช้กับข้อมูลคนไข้จริง)
+# PostgreSQL สำหรับพัฒนา/ทดสอบในเครื่อง (รหัสผ่านเดโม — ห้ามใช้กับข้อมูลผู้ป่วยจริง)
 #   docker compose up -d        → postgres://dbdente:dbdente@localhost:5434/dbdente
 #   docker compose down -v      → ลบทิ้งทั้งหมดรวมข้อมูล
 name: dbdente-postgres

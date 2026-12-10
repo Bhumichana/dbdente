@@ -15,7 +15,7 @@ export function useClinicRefs() {
   return { dentists, chairs, setChairs, reloadChairs: () => api<Chair[]>("/api/chairs").then(setChairs) };
 }
 
-/** สีประจำทันตแพทย์ในปฏิทิน (ตามลำดับ) — แยกจากสีสถานะ และไม่ใช้ teal (สงวนให้ accent ของแบรนด์) */
+/** สีประจำทันตแพทย์ในปฏิทิน (ตามลำดับ) — แยกจากสีสถานะ */
 const PALETTE = [
   { block: "bg-navy-100 border-navy-700 text-navy-900", dot: "bg-navy-700" },
   { block: "bg-[#f1ebfa] border-[#6b4bb8] text-[#3e2a75]", dot: "bg-[#6b4bb8]" },

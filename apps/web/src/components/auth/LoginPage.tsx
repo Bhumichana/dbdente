@@ -163,7 +163,7 @@ export function LoginPage() {
           {signup && (
             <p className="border-t border-navy-100 pt-4 text-center text-sm text-ink-600">
               คลินิกยังไม่มีบัญชี?{" "}
-              <Link href="/signup" className="font-medium text-teal-700 hover:underline">
+              <Link href="/signup" className="font-medium text-navy-700 hover:underline">
                 สมัครใช้งาน ทดลองฟรี {signup.trialDays} วัน
               </Link>
             </p>

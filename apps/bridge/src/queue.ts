@@ -99,7 +99,7 @@ async function sendOne(it: QueueItem) {
     const known = await postJson<{ exists: boolean }>("/api/bridge/device/check", { sha256: it.sha256 });
     if (!known.exists) {
       const r = await upload(dataPath(it.id), it);
-      log.info(`ส่งแล้ว ${it.fileName} → ${r.status === "sent" ? "เข้า PACS แล้ว" : r.status === "unmatched" ? "รอเจ้าหน้าที่จับคู่คนไข้" : r.status}`);
+      log.info(`ส่งแล้ว ${it.fileName} → ${r.status === "sent" ? "เข้า PACS แล้ว" : r.status === "unmatched" ? "รอเจ้าหน้าที่จับคู่ผู้ป่วย" : r.status}`);
     } else log.info(`ข้าม ${it.fileName} (เซิร์ฟเวอร์มีไฟล์นี้แล้ว)`);
     done(it);
     const today = new Date().toDateString();

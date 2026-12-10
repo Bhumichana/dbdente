@@ -3,7 +3,7 @@
 #   docker compose -p dbdente-demo --env-file .env.demo -f docker-compose.yml -f docker-compose.demo.yml up -d --build
 #   seed (ล้างฐานเดโมแล้วสร้างใหม่):
 #   docker compose -p dbdente-demo --env-file .env.demo -f docker-compose.yml -f docker-compose.demo.yml exec api npx tsx scripts/seed.ts
-# ห้ามใช้ชุดนี้กับข้อมูลคนไข้จริง (DEMO_MODE เปิด · PACS ไม่มี security)
+# ห้ามใช้ชุดนี้กับข้อมูลผู้ป่วยจริง (DEMO_MODE เปิด · PACS ไม่มี security)
 services:
   api:
     networks: [default, pacslab]

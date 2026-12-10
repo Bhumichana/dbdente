@@ -376,8 +376,8 @@ export function AppointmentCalendar() {
                   const top = (Math.max(DAY_START, toMin(s.start)) - DAY_START) * PX;
                   const bottom = (Math.min(DAY_END, toMin(s.end)) - DAY_START) * PX;
                   return bottom > top ? (
-                    <div key={s.id} aria-hidden className="pointer-events-none absolute inset-x-0 border-y border-teal-200 bg-white/90" style={{ top, height: bottom - top }}>
-                      <span className="absolute top-0.5 right-1 text-[10px] text-teal-700">
+                    <div key={s.id} aria-hidden className="pointer-events-none absolute inset-x-0 border-y border-navy-100 bg-white/90" style={{ top, height: bottom - top }}>
+                      <span className="absolute top-0.5 right-1 text-[10px] text-navy-600">
                         เวร {s.start}–{s.end}
                         {s.chairName ? ` · ${s.chairName}` : ""}
                       </span>
@@ -409,7 +409,7 @@ export function AppointmentCalendar() {
                         draggable(a) ? "cursor-grab touch-none" : "cursor-pointer",
                         a.status === "done" && "opacity-60",
                         hidden && "opacity-50 line-through",
-                        a.status === "in_room" && "ring-2 ring-teal-500",
+                        a.status === "in_room" && "ring-2 ring-navy-500",
                         dragging && "z-20 cursor-grabbing opacity-90 shadow-lg",
                       )}
                       style={{

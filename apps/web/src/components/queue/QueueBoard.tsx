@@ -421,7 +421,7 @@ function WalkInDialog({ dentists, onDone }: { dentists: { id: string; name: stri
             ผู้ป่วย
           </label>
           <PatientPicker id="walkin-patient" value={patient} onChange={setPatient} />
-          <Link href="/patients/new" className="text-xs text-teal-700 underline">
+          <Link href="/patients/new" className="text-xs text-navy-700 underline">
             ผู้ป่วยใหม่? ลงทะเบียนก่อน
           </Link>
         </div>

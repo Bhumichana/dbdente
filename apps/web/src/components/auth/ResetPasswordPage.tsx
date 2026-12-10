@@ -28,7 +28,7 @@ export function ResetPasswordPage() {
   return (
     <main className="flex flex-1 items-center justify-center p-6">
       <div className="w-full max-w-md rounded-2xl border border-ink-200 bg-white p-6 shadow-sm">
-        <h1 className="mb-4 flex items-center gap-2 text-lg font-semibold [&_svg]:size-5 [&_svg]:text-teal-600">
+        <h1 className="mb-4 flex items-center gap-2 text-lg font-semibold [&_svg]:size-5 [&_svg]:text-navy-600">
           {done ? <CheckCircle2 /> : <KeyRound />}
           {done ? "ตั้งรหัสผ่านใหม่แล้ว" : "ตั้งรหัสผ่านใหม่"}
         </h1>

@@ -527,8 +527,8 @@ function PayoutBadge({ payout }: { payout?: DfPayoutMeta | null }) {
 function PeriodBar({ period, onClose }: { period: DfPeriod; onClose: () => void }) {
   const allClosed = period.closed > 0 && period.pending === 0;
   return (
-    <div className={cn("flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3 text-sm", allClosed ? "border-teal-200 bg-teal-50/60" : "border-ink-200 bg-white")}>
-      {allClosed ? <Lock className="size-4 text-teal-700" /> : <LockOpen className="size-4 text-ink-500" />}
+    <div className={cn("flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3 text-sm", allClosed ? "border-success/30 bg-success-soft/60" : "border-ink-200 bg-white")}>
+      {allClosed ? <Lock className="size-4 text-success" /> : <LockOpen className="size-4 text-ink-500" />}
       <div className="min-w-0 flex-1">
         {allClosed ? (
           <p className="text-ink-800">
@@ -612,8 +612,8 @@ function PayoutPanel({ d, owner, onChanged }: { d: DfSummary; owner: boolean; on
   }
 
   return (
-    <div className={cn("flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3 text-sm", p.status === "paid" ? "border-teal-200 bg-teal-50/60" : "border-warning/30 bg-warning-soft/60")}>
-      {p.status === "paid" ? <Banknote className="size-4 text-teal-700" /> : <Lock className="size-4 text-warning" />}
+    <div className={cn("flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3 text-sm", p.status === "paid" ? "border-success/30 bg-success-soft/60" : "border-warning/30 bg-warning-soft/60")}>
+      {p.status === "paid" ? <Banknote className="size-4 text-success" /> : <Lock className="size-4 text-warning" />}
       <p className="min-w-0 flex-1 text-ink-800">
         {p.status === "paid" ? (
           <>

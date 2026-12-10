@@ -1,4 +1,4 @@
-# dcm4chee-arc สำหรับพัฒนา/ทดสอบในเครื่อง (ไม่เปิด security — ห้ามใช้กับข้อมูลคนไข้จริง)
+# dcm4chee-arc สำหรับพัฒนา/ทดสอบในเครื่อง (ไม่เปิด security — ห้ามใช้กับข้อมูลผู้ป่วยจริง)
 #   docker compose up -d        → UI: http://localhost:8080/dcm4chee-arc/ui2
 #   docker compose down -v      → ลบทิ้งทั้งหมดรวมข้อมูล
 # DICOMweb: http://localhost:8080/dcm4chee-arc/aets/DCM4CHEE/rs
