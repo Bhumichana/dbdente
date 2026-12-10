@@ -1,6 +1,7 @@
 "use client";
 
-import { FilePlus2, FileSignature, FileText, Send, Tablet, X } from "lucide-react";
+import { FileCheck2, FilePlus2, FileSignature, FileText, Send, Tablet, X } from "lucide-react";
+import { cn } from "@/lib/cn";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -51,13 +52,21 @@ export function PatientConsents({ patientId }: { patientId: string }) {
   }
 
   if (!list) return <Skeleton className="m-6 h-40" />;
+  const pending = list.filter((c) => c.status === "pending").length;
 
   return (
     <div className="mx-auto grid w-full max-w-4xl gap-4 p-4 sm:p-6">
-      <div className="flex flex-wrap items-center gap-2">
-        <p className="flex-1 text-sm text-ink-500">
-          สร้างเอกสาร แล้วให้ผู้ป่วยเซ็นบนแท็บเล็ต (โหมด Kiosk) เอกสารที่เซ็นแล้วแก้ไขไม่ได้
-        </p>
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-navy-100 text-navy-700">
+          <FileSignature className="size-6" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="flex flex-wrap items-center gap-2 text-lg font-bold text-navy-950">
+            เอกสารยินยอม
+            {pending > 0 && <Badge tone="warning">รอเซ็น {pending}</Badge>}
+          </h2>
+          <p className="text-sm text-ink-500">สร้างเอกสาร แล้วให้ผู้ป่วยเซ็นบนแท็บเล็ต (โหมด Kiosk) เอกสารที่เซ็นแล้วแก้ไขไม่ได้</p>
+        </div>
         <Button onClick={() => setCreating(true)}>
           <FilePlus2 />
           สร้างเอกสารยินยอม
@@ -71,15 +80,26 @@ export function PatientConsents({ patientId }: { patientId: string }) {
       )}
 
       {list.map((c) => (
-        <Card key={c.id} className="flex flex-wrap items-center gap-3 p-4">
-          <FileText className="size-5 shrink-0 text-navy-600" />
+        <Card key={c.id} className={cn("flex flex-wrap items-center gap-3.5 p-4", c.status === "cancelled" && "opacity-70")}>
+          <span
+            className={cn(
+              "flex size-11 shrink-0 items-center justify-center rounded-xl",
+              c.status === "signed" ? "bg-success-soft text-success" : c.status === "pending" ? "bg-warning-soft text-warning" : "bg-ink-100 text-ink-500",
+            )}
+          >
+            {c.status === "signed" ? <FileCheck2 className="size-5" /> : <FileText className="size-5" />}
+          </span>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <b className="text-ink-900">{c.title}</b>
+              <b className="text-navy-950">{c.title}</b>
               <Badge tone={CONSENT_STATUS[c.status].tone}>{CONSENT_STATUS[c.status].label}</Badge>
             </div>
-            <p className="text-sm text-ink-500">
-              {[c.procedure, c.teeth.length ? `ซี่ ${c.teeth.join(", ")}` : "", c.dentistName].filter(Boolean).join(" · ")}
+            <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-600">
+              {c.procedure && <span>{c.procedure}</span>}
+              {c.teeth.length > 0 && (
+                <span className="rounded-full bg-navy-50 px-2 py-px text-xs font-medium text-navy-700 tabular-nums">ซี่ {c.teeth.join(", ")}</span>
+              )}
+              {c.dentistName && <span className="text-ink-500">· {c.dentistName}</span>}
             </p>
             <p className="text-xs text-ink-400">
               {c.status === "signed"

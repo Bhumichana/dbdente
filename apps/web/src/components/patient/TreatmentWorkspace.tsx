@@ -1,5 +1,6 @@
 "use client";
 
+import { MousePointerClick } from "lucide-react";
 import dynamic from "next/dynamic";
 import type { ReactNode } from "react";
 import { ToothChart, type Dentition } from "@/components/chart/ToothChart";
@@ -79,7 +80,7 @@ export function TreatmentWorkspace({
 
   return (
     <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[400px_minmax(0,1fr)] xl:grid-cols-[380px_minmax(0,1fr)_300px]">
-      <section className="min-h-0 space-y-3 overflow-y-auto border-ink-200 p-3 lg:border-r">
+      <section className="min-h-0 space-y-3 overflow-y-auto border-navy-100 p-3 sm:p-4 lg:border-r">
         <ToothChart
           records={chart}
           filmCount={filmCount}
@@ -97,7 +98,8 @@ export function TreatmentWorkspace({
             onSave={onSaveTooth}
           />
         ) : (
-          <p className="rounded-xl border border-dashed border-ink-300 p-4 text-center text-sm text-ink-500">
+          <p className="flex items-center justify-center gap-2 rounded-2xl border border-dashed border-navy-200 bg-white/60 p-4 text-center text-sm text-ink-500">
+            <MousePointerClick className="size-4 shrink-0 text-navy-500" />
             แตะซี่ฟันเพื่อดูฟิล์ม X-ray ของซี่นั้น และบันทึกการรักษา
           </p>
         )}
@@ -118,7 +120,7 @@ export function TreatmentWorkspace({
       </section>
 
       {wide && (
-        <aside className="flex min-h-0 flex-col border-l border-ink-200 bg-ink-50">
+        <aside className="flex min-h-0 flex-col border-l border-navy-100 bg-navy-50/40">
           {gallery("grid", "max-h-[55%] shrink-0")}
           <div className="min-h-0 flex-1 overflow-y-auto p-3">{notesPanel}</div>
         </aside>

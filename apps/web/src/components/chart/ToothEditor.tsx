@@ -54,10 +54,15 @@ export function ToothEditor({
   }
 
   return (
-    <div className={cn(SURFACE, "p-3")}>
-      <div className="mb-2 flex items-baseline gap-2">
-        <h3 className="text-lg font-semibold">ซี่ {tooth}</h3>
-        {!canEdit && <span className="text-xs text-ink-400">ดูอย่างเดียว</span>}
+    <div className={cn(SURFACE, "p-4")}>
+      <div className="mb-3 flex items-center gap-2.5">
+        <span className="flex h-9 min-w-11 items-center justify-center rounded-xl bg-gradient-to-b from-navy-500 to-navy-700 px-2 text-lg font-bold text-white tabular-nums shadow-sm">
+          {tooth}
+        </span>
+        <div className="min-w-0 leading-tight">
+          <h3 className="font-bold text-navy-950">ซี่ {tooth}</h3>
+          <p className="text-xs text-ink-500">{canEdit ? "แก้ไขสถานะฟันซี่นี้" : "ดูอย่างเดียว"}</p>
+        </div>
       </div>
       <div className="flex gap-4">
         <div className="shrink-0">
@@ -70,9 +75,12 @@ export function ToothEditor({
                 <button
                   key={b}
                   onClick={() => setBrush(b)}
-                  className={`flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs ${
-                    brush === b ? "border-navy-800 bg-navy-800 text-white" : "border-ink-200"
-                  }`}
+                  className={cn(
+                    "flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors",
+                    brush === b
+                      ? "border-transparent bg-gradient-to-b from-navy-500 to-navy-700 font-medium text-white shadow-sm"
+                      : "border-navy-100 bg-white text-ink-700 hover:border-navy-300",
+                  )}
                 >
                   {b !== "clear" && <span className="h-2.5 w-2.5 rounded-sm" style={{ background: STATUS_STYLE[b].fill }} />}
                   {b === "clear" ? "ลบสี" : STATUS_STYLE[b].label.split(" ")[0]}
@@ -92,7 +100,7 @@ export function ToothEditor({
               disabled={!canEdit}
               value={draft.whole ?? ""}
               onChange={(e) => setDraft({ ...draft, whole: (e.target.value || undefined) as ToothRecord["whole"] })}
-              className="min-w-0 flex-1 rounded-lg border border-ink-200 px-2 py-1.5"
+              className="h-9 min-w-0 flex-1 rounded-xl border border-navy-100 bg-white px-2.5 focus:border-navy-500 focus:ring-2 focus:ring-navy-100 focus:outline-none disabled:bg-ink-50"
             >
               {WHOLE.map((w) => (
                 <option key={w.l} value={w.v}>
@@ -108,7 +116,7 @@ export function ToothEditor({
               value={draft.procedure ?? ""}
               onChange={(e) => setDraft({ ...draft, procedure: e.target.value })}
               placeholder="เช่น Composite MO, RCT, Crown"
-              className="min-w-0 flex-1 rounded-lg border border-ink-200 px-2 py-1.5"
+              className="h-9 min-w-0 flex-1 rounded-xl border border-navy-100 bg-white px-2.5 placeholder:text-ink-400 focus:border-navy-500 focus:ring-2 focus:ring-navy-100 focus:outline-none disabled:bg-ink-50"
             />
           </label>
         </div>
@@ -119,10 +127,10 @@ export function ToothEditor({
         onChange={(e) => setDraft({ ...draft, note: e.target.value })}
         placeholder="บันทึกเพิ่มเติม"
         rows={2}
-        className="mt-2 w-full rounded-lg border border-ink-200 px-2 py-1.5 text-sm"
+        className="mt-3 w-full rounded-xl border border-navy-100 bg-white px-2.5 py-2 text-sm placeholder:text-ink-400 focus:border-navy-500 focus:ring-2 focus:ring-navy-100 focus:outline-none disabled:bg-ink-50"
       />
       {canEdit && (
-        <div className="mt-2 flex justify-end gap-2">
+        <div className="mt-3 flex justify-end gap-2">
           {dirty && (
             <Button variant="ghost" onClick={() => setDraft(record ?? { tooth, surfaces: {} })}>
               ยกเลิก

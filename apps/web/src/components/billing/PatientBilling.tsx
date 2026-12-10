@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarClock, Plus, ReceiptText, Wallet } from "lucide-react";
+import { BadgeCheck, CalendarClock, CircleAlert, Plus, ReceiptText, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -8,6 +8,7 @@ import { CreatePlanDialog, DepositDialog, PlanProgress, PlanSchedule } from "@/c
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { StatCard } from "@/components/ui/stat-card";
 import { Dialog } from "@/components/ui/dialog";
 import { EmptyState, Skeleton } from "@/components/ui/feedback";
 import { Table, TBody, TD, TH, THead } from "@/components/ui/table";
@@ -45,38 +46,55 @@ export function PatientBilling({ patient }: { patient: Patient }) {
   };
 
   return (
-    <div className="mx-auto grid w-full max-w-4xl gap-4 p-4 sm:p-6">
+    <div className="mx-auto grid w-full max-w-5xl gap-5 p-4 sm:p-6">
       <div className="grid gap-3 sm:grid-cols-3">
-        <Card className={cn("grid gap-0.5 px-4 py-3", due > 0 && "border-warning bg-warning-soft/40")}>
-          <span className="text-xs text-ink-500">ค้างชำระ</span>
-          <span className={cn("font-mono text-xl", due > 0 ? "text-warning" : "text-ink-900")}>฿{baht(due)}</span>
-        </Card>
-        <Card className="flex items-center gap-3 px-4 py-3">
-          <div className="grid flex-1 gap-0.5">
-            <span className="text-xs text-ink-500">มัดจำคงเหลือ</span>
-            <span className="font-mono text-xl text-ink-900">฿{baht(finance.depositBalance)}</span>
-          </div>
-          <Button size="sm" variant="secondary" onClick={() => setDialog("deposit")}>
-            <Wallet />
-            รับมัดจำ
-          </Button>
-        </Card>
-        <Card className="grid gap-0.5 px-4 py-3">
-          <span className="text-xs text-ink-500">ชำระค่ารักษาแล้วทั้งหมด</span>
-          <span className="font-mono text-xl text-ink-900">฿{baht(paid)}</span>
-        </Card>
+        <StatCard
+          compact
+          icon={CircleAlert}
+          tone={due > 0 ? "amber" : "gray"}
+          label="ค้างชำระ"
+          value={baht(due)}
+          unit="บาท"
+          note={due > 0 ? `${list.filter((i) => i.status === "draft").length} บิลรอชำระ` : "ไม่มียอดค้าง"}
+        />
+        <StatCard
+          compact
+          icon={Wallet}
+          tone={finance.depositBalance > 0 ? "blue" : "gray"}
+          label="มัดจำคงเหลือ"
+          value={baht(finance.depositBalance)}
+          unit="บาท"
+          note={
+            <button type="button" onClick={() => setDialog("deposit")} className="inline-flex items-center gap-1 font-medium text-navy-700 hover:underline">
+              <Plus className="size-3.5" />
+              รับมัดจำ
+            </button>
+          }
+        />
+        <StatCard
+          compact
+          icon={BadgeCheck}
+          tone={paid > 0 ? "green" : "gray"}
+          label="ชำระค่ารักษาแล้ว"
+          value={baht(paid)}
+          unit="บาท"
+          note="รวมทุกครั้ง (ไม่รวมมัดจำ)"
+        />
       </div>
 
       <section className="grid gap-2">
         <div className="flex items-center gap-2">
-          <h2 className="flex-1 font-semibold text-ink-900">แผนผ่อนชำระ</h2>
+          <h2 className="flex flex-1 items-center gap-2 text-lg font-bold text-navy-950">
+            <CalendarClock className="size-5 text-navy-600" />
+            แผนผ่อนชำระ
+          </h2>
           <Button size="sm" variant="secondary" onClick={() => setDialog("plan")}>
             <Plus />
             สร้างแผนผ่อน
           </Button>
         </div>
         {finance.plans.length === 0 && (
-          <p className="flex items-center gap-2 rounded-lg border border-dashed border-ink-200 px-4 py-3 text-sm text-ink-500">
+          <p className="flex items-center gap-2 rounded-2xl border border-dashed border-navy-200 bg-white/60 px-4 py-3 text-sm text-ink-500">
             <CalendarClock className="size-4" />
             ยังไม่มีแผนผ่อน (ใช้กับจัดฟัน / รากฟันเทียม)
           </p>
@@ -97,7 +115,10 @@ export function PatientBilling({ patient }: { patient: Patient }) {
       </section>
 
       <section className="grid gap-2">
-        <h2 className="font-semibold text-ink-900">บิลและใบเสร็จ</h2>
+        <h2 className="flex items-center gap-2 text-lg font-bold text-navy-950">
+          <ReceiptText className="size-5 text-navy-600" />
+          บิลและใบเสร็จ
+        </h2>
         {list.length === 0 ? (
           <EmptyState icon={<ReceiptText />} title="ยังไม่มีบิล">
             บิลจะถูกสร้างเมื่อจบการรักษาในแต่ละ visit
@@ -131,11 +152,11 @@ export function PatientBilling({ patient }: { patient: Patient }) {
                   </TD>
                   <TD>
                     {i.receiptNo ? (
-                      <Link href={`/billing/receipt/${i.id}`} className="font-mono text-teal-700 hover:underline">
+                      <Link href={`/billing/receipt/${i.id}`} className="font-medium whitespace-nowrap text-navy-700 tabular-nums hover:underline">
                         {i.receiptNo}
                       </Link>
                     ) : (
-                      <Link href={`/billing?id=${i.id}`} className="text-teal-700 hover:underline">
+                      <Link href={`/billing?id=${i.id}`} className="font-medium text-navy-700 hover:underline">
                         รับชำระ
                       </Link>
                     )}

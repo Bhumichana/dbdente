@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarClock, CheckCheck, ClipboardList, FilePenLine, Printer, Sparkles, Tablet, Trash2, Undo2, Wallet, X } from "lucide-react";
+import { BadgeCheck, CalendarClock, CheckCheck, ClipboardList, FilePenLine, FileText, Printer, Sparkles, Stethoscope, Tablet, Trash2, Undo2, Wallet, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -9,6 +9,7 @@ import { CreatePlanDialog, DepositDialog } from "@/components/finance/PlanParts"
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { StatCard } from "@/components/ui/stat-card";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Alert, EmptyState, Skeleton } from "@/components/ui/feedback";
 import { Field, Input, Select, Textarea } from "@/components/ui/input";
@@ -77,12 +78,21 @@ export function TreatmentPlans({ patientId, role, onChartChanged }: { patientId:
   if (!plans) return <Skeleton className="m-6 h-48" />;
   const active = plans.filter((p) => p.status === "draft" || p.status === "accepted");
   const history = plans.filter((p) => p.status === "completed" || p.status === "cancelled");
+  // ตัวเลขงาน/เงินนับเฉพาะแผนที่ผู้ป่วยตกลงแล้ว (ร่างยังเปลี่ยนได้)
+  const accepted = active.filter((p) => p.status === "accepted");
+  const sum = (f: (p: TreatmentPlan) => number) => accepted.reduce((s, p) => s + f(p), 0);
+  const drafts = active.length - accepted.length;
+  const itemCount = sum((p) => p.items.length);
+  const paidSum = sum((p) => p.paidTotal);
 
   return (
     <div className="mx-auto grid w-full max-w-5xl gap-4 p-4 sm:p-6">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-navy-100 text-navy-700">
+          <ClipboardList className="size-6" />
+        </span>
         <div className="min-w-0 flex-1">
-          <h2 className="font-semibold text-ink-900">แผนการรักษาและใบเสนอราคา</h2>
+          <h2 className="text-lg font-bold text-navy-950">แผนการรักษาและใบเสนอราคา</h2>
           <p className="text-sm text-ink-500">วางแผนเป็นครั้ง ๆ · ผู้ป่วยเซ็นรับบนแท็บเล็ต · กด “ทำเสร็จ” แล้วรายการเข้าบิลของวันนั้นเอง</p>
         </div>
         {doctor && (
@@ -92,6 +102,38 @@ export function TreatmentPlans({ patientId, role, onChartChanged }: { patientId:
           </Button>
         )}
       </div>
+
+      {active.length > 0 && (
+        <div className="grid gap-3 sm:grid-cols-3">
+          <StatCard
+            compact
+            icon={FileText}
+            tone="blue"
+            label="แผนที่ใช้อยู่"
+            value={active.length}
+            unit="แผน"
+            note={drafts ? `${drafts} แผนรอผู้ป่วยตกลง` : "ผู้ป่วยตกลงครบทุกแผน"}
+          />
+          <StatCard
+            compact
+            icon={Stethoscope}
+            tone={accepted.length ? "violet" : "gray"}
+            label="ทำแล้ว (แผนที่ตกลงแล้ว)"
+            value={accepted.length ? `${sum((p) => p.doneCount)}/${itemCount}` : "—"}
+            unit={accepted.length ? "รายการ" : undefined}
+            note={accepted.length ? `฿${baht(sum((p) => p.doneTotal))} จาก ฿${baht(sum((p) => p.total))}` : "ยังไม่มีแผนที่ผู้ป่วยตกลง"}
+          />
+          <StatCard
+            compact
+            icon={BadgeCheck}
+            tone={paidSum > 0 ? "green" : "gray"}
+            label="ชำระตามแผนแล้ว"
+            value={baht(paidSum)}
+            unit="บาท"
+            note={accepted.length ? `คงเหลือ ฿${baht(Math.max(0, sum((p) => p.total) - paidSum))}` : "—"}
+          />
+        </div>
+      )}
 
       {active.length === 0 && (
         <EmptyState icon={<ClipboardList />} title="ยังไม่มีแผนการรักษาที่ใช้อยู่">
@@ -111,7 +153,7 @@ export function TreatmentPlans({ patientId, role, onChartChanged }: { patientId:
 
       {history.length > 0 && (
         <section className="grid gap-2">
-          <button onClick={() => setShowHistory((s) => !s)} className="justify-self-start text-sm font-medium text-teal-700 hover:underline">
+          <button onClick={() => setShowHistory((s) => !s)} className="justify-self-start text-sm font-medium text-navy-700 hover:underline">
             {showHistory ? "ซ่อน" : "ดู"}แผนที่จบแล้ว / ยกเลิก ({history.length})
           </button>
           {showHistory && history.map((p) => <PlanCard key={p.id} plan={p} role={role} onChanged={load} />)}
@@ -124,9 +166,9 @@ export function TreatmentPlans({ patientId, role, onChartChanged }: { patientId:
 function PlanHeader({ plan, children }: { plan: TreatmentPlan; children?: React.ReactNode }) {
   const s = TREATMENT_STATUS[plan.status];
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-ink-100 px-4 py-3">
-      <span className="font-mono text-sm text-ink-500">{plan.quoteNo}</span>
-      <b className="text-ink-900">{plan.title}</b>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-navy-50 px-5 py-3.5">
+      <span className="rounded-full bg-navy-50 px-2.5 py-px text-xs font-medium text-navy-700 tabular-nums ring-1 ring-navy-100">{plan.quoteNo}</span>
+      <b className="text-navy-950">{plan.title}</b>
       <Badge tone={s.tone}>{s.label}</Badge>
       {plan.expired && <Badge tone="danger">ใบเสนอราคาหมดอายุ</Badge>}
       {plan.replacesQuoteNo && <span className="text-xs text-ink-500">ฉบับแก้ไขของ {plan.replacesQuoteNo}</span>}
@@ -442,22 +484,22 @@ function PlanCard({ plan, role, onChanged }: { plan: TreatmentPlan; role: Role; 
           <div className="grid gap-1">
             <div className="flex flex-wrap justify-between gap-2 text-sm">
               <span>
-                ทำแล้ว {plan.doneCount}/{plan.items.length} รายการ · <span className="font-mono">฿{baht(plan.doneTotal)}</span> จาก{" "}
-                <span className="font-mono">฿{baht(plan.total)}</span>
+                ทำแล้ว <b className="text-navy-950">{plan.doneCount}/{plan.items.length}</b> รายการ · <span className="tabular-nums">฿{baht(plan.doneTotal)}</span> จาก{" "}
+                <span className="tabular-nums">฿{baht(plan.total)}</span>
               </span>
               <span className="text-ink-500">
-                ชำระแล้ว <span className="font-mono">฿{baht(plan.paidTotal)}</span>
+                ชำระแล้ว <span className="font-medium text-success tabular-nums">฿{baht(plan.paidTotal)}</span>
               </span>
             </div>
-            <div className="h-2 overflow-hidden rounded-full bg-ink-100" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-              <div className="h-full rounded-full bg-teal-600" style={{ width: `${pct}%` }} />
+            <div className="h-2.5 overflow-hidden rounded-full bg-navy-50" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+              <div className="h-full rounded-full bg-gradient-to-r from-navy-400 to-navy-700" style={{ width: `${pct}%` }} />
             </div>
           </div>
         )}
 
-        <div className="overflow-x-auto rounded-xl border border-ink-200">
+        <div className="overflow-x-auto rounded-xl border border-navy-100">
           <table className="w-full min-w-[600px] text-sm">
-            <tbody className="divide-y divide-ink-100">
+            <tbody className="divide-y divide-navy-50">
               {byVisit(plan.items).map(([visit, list]) => (
                 <VisitRows
                   key={visit}
@@ -470,12 +512,12 @@ function PlanCard({ plan, role, onChanged }: { plan: TreatmentPlan; role: Role; 
                 />
               ))}
             </tbody>
-            <tfoot className="border-t border-ink-200 bg-ink-50">
+            <tfoot className="border-t border-navy-100 bg-navy-50/60">
               <tr>
-                <td colSpan={working ? 4 : 3} className="px-3 py-2 text-right font-medium">
+                <td colSpan={working ? 4 : 3} className="px-3 py-2.5 text-right font-medium text-ink-700">
                   รวมทั้งแผน
                 </td>
-                <td className="px-3 py-2 text-right font-mono font-semibold">{baht(plan.total)}</td>
+                <td className="px-3 py-2.5 text-right text-base font-bold text-navy-950 tabular-nums">{baht(plan.total)}</td>
               </tr>
             </tfoot>
           </table>
@@ -506,12 +548,12 @@ function PlanCard({ plan, role, onChanged }: { plan: TreatmentPlan; role: Role; 
         )}
 
         {plan.installment && (
-          <p className="flex flex-wrap items-center gap-2 rounded-lg bg-navy-50 px-3 py-2 text-sm text-navy-800">
+          <p className="flex flex-wrap items-center gap-2 rounded-xl bg-navy-50 px-3 py-2 text-sm text-navy-800 ring-1 ring-navy-100">
             <CalendarClock className="size-4" />
             ผ่อนชำระ: {plan.installment.title} · ฿{baht(plan.installment.total)} · {plan.installment.count} งวด
             {plan.installment.status === "completed" && <Badge tone="success">ผ่อนครบแล้ว</Badge>}
             {front && (
-              <Link href={`/patients/${plan.patientId}?tab=billing`} className="ml-auto text-teal-700 hover:underline">
+              <Link href={`/patients/${plan.patientId}?tab=billing`} className="ml-auto font-medium text-navy-700 hover:underline">
                 ดูตารางงวด
               </Link>
             )}
@@ -521,7 +563,7 @@ function PlanCard({ plan, role, onChanged }: { plan: TreatmentPlan; role: Role; 
         {finance && (
           <div className="flex flex-wrap items-center gap-2 border-t border-ink-100 pt-3">
             <span className="text-sm text-ink-500">
-              ยังไม่ชำระตามแผน <b className="font-mono text-ink-900">฿{baht(unpaid)}</b>
+              ยังไม่ชำระตามแผน <b className="text-ink-900 tabular-nums">฿{baht(unpaid)}</b>
             </span>
             <span className="flex-1" />
             <Button variant="secondary" size="sm" onClick={() => setDialog("deposit")}>
@@ -602,7 +644,7 @@ function VisitRows({
         <td colSpan={selectable ? 4 : 3} className="px-3 py-1.5 text-xs font-semibold text-navy-800">
           ครั้งที่ {visit}
         </td>
-        <td className="px-3 py-1.5 text-right font-mono text-xs text-navy-800">{baht(sub)}</td>
+        <td className="px-3 py-1.5 text-right text-xs font-semibold text-navy-800 tabular-nums">{baht(sub)}</td>
       </tr>
       {list.map((i) => {
         const done = i.status === "done";
@@ -623,7 +665,7 @@ function VisitRows({
             )}
             <td className="px-3 py-2">
               <span className={cn(done && "text-ink-600")}>{i.name}</span>
-              {i.teeth.length > 0 && <span className="ml-1.5 font-mono text-xs text-ink-500">ซี่ {i.teeth.join(", ")}</span>}
+              {i.teeth.length > 0 && <span className="ml-1.5 rounded-full bg-navy-50 px-1.5 py-px text-xs text-navy-700 tabular-nums">ซี่ {i.teeth.join(", ")}</span>}
               {i.qty > 1 && <span className="ml-1.5 text-xs text-ink-500">× {i.qty}</span>}
               {i.discount > 0 && <span className="ml-1.5 text-xs text-ink-500">(ลด {baht(i.discount)})</span>}
             </td>

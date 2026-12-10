@@ -1,5 +1,6 @@
 "use client";
 
+import { Grid3x3 } from "lucide-react";
 import { SURFACE } from "@/components/ui/card";
 import { cn } from "@/lib/cn";
 import { PERMANENT, PRIMARY, STATUS_STYLE } from "@/lib/fdi";
@@ -43,7 +44,7 @@ export function ToothChart({ records, filmCount, selected, onSelect, dentition, 
             key={t}
             onClick={() => onSelect(isSel ? null : t)}
             className={`relative flex flex-col items-center gap-1 rounded-md px-[2px] py-1 transition ${
-              isSel ? "bg-teal-50 ring-2 ring-teal-500" : "hover:bg-ink-100"
+              isSel ? "bg-navy-50 ring-2 ring-navy-500" : "hover:bg-ink-100"
             } ${midline ? "before:absolute before:top-1 before:bottom-1 before:-left-[2px] before:w-px before:bg-ink-400" : ""}`}
             data-tooth={t}
             title={[`ซี่ ${t}`, rec?.procedure, films ? `ฟิล์ม ${films} ภาพ` : ""].filter(Boolean).join(" · ")}
@@ -65,10 +66,15 @@ export function ToothChart({ records, filmCount, selected, onSelect, dentition, 
   );
 
   return (
-    <div className="space-y-2">
-      <div className="flex items-center gap-2">
-        <h2 className="font-semibold">ผังฟัน (FDI)</h2>
-        <div className="ml-auto flex rounded-lg bg-ink-100 p-0.5 text-xs">
+    <div className="space-y-2.5">
+      <div className="flex items-center gap-2.5">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-navy-50 text-navy-700">
+          <Grid3x3 className="size-[18px]" />
+        </span>
+        <h2 className="font-bold text-navy-950">
+          ผังฟัน <span className="text-sm font-medium text-ink-500">(FDI)</span>
+        </h2>
+        <div className="ml-auto flex rounded-full bg-navy-50 p-1 text-xs ring-1 ring-navy-100">
           {(
             [
               ["permanent", "ฟันแท้"],
@@ -79,7 +85,10 @@ export function ToothChart({ records, filmCount, selected, onSelect, dentition, 
             <button
               key={k}
               onClick={() => onDentition(k)}
-              className={`rounded-md px-2.5 py-1 ${dentition === k ? "bg-white font-medium shadow-sm" : "text-ink-500"}`}
+              className={cn(
+                "rounded-full px-3 py-1 transition-colors",
+                dentition === k ? "bg-gradient-to-b from-navy-500 to-navy-700 font-semibold text-white shadow-sm" : "text-ink-600 hover:text-navy-800",
+              )}
             >
               {l}
             </button>
@@ -87,7 +96,7 @@ export function ToothChart({ records, filmCount, selected, onSelect, dentition, 
         </div>
       </div>
 
-      <div className={cn(SURFACE, "space-y-1 p-2")}>
+      <div className={cn(SURFACE, "space-y-1 p-2.5")}>
         {showPermanent && row(PERMANENT.upper, true, 16)}
         {showPrimary && (
           <div className={showPermanent ? "px-[15.6%]" : ""}>{row(PRIMARY.upper, true, 10)}</div>
@@ -103,14 +112,14 @@ export function ToothChart({ records, filmCount, selected, onSelect, dentition, 
         {showPermanent && row(PERMANENT.lower, false, 16)}
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-600">
+      <div className="flex flex-wrap items-center gap-1.5 text-xs text-ink-600">
         {Object.entries(STATUS_STYLE).map(([k, v]) => (
-          <span key={k} className="flex items-center gap-1.5">
+          <span key={k} className="flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 ring-1 ring-navy-100">
             <span className="h-3 w-3 rounded-sm" style={{ background: v.fill }} />
             {v.label}
           </span>
         ))}
-        <span className="flex items-center gap-1.5">
+        <span className="flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 ring-1 ring-navy-100">
           <span className="rounded bg-navy-600 px-1 text-[10px] font-semibold text-white">36</span>
           มีฟิล์ม X-ray
         </span>

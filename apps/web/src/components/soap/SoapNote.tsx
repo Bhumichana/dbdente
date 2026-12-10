@@ -27,10 +27,10 @@ export function SoapView({ note, compact }: { note: SoapNote; compact?: boolean 
   return (
     <article className={cn("grid gap-2", compact ? "text-sm" : "")}>
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="font-semibold text-ink-900">{thaiDate(note.visitDate)}</span>
+        <span className="font-bold text-navy-950">{thaiDate(note.visitDate)}</span>
         <span className="text-sm text-ink-500">{note.authorName}</span>
         {note.teeth.length > 0 && (
-          <span className="font-mono text-sm text-navy-700">ซี่ {note.teeth.join(", ")}</span>
+          <span className="rounded-full bg-navy-50 px-2 py-px text-xs font-medium text-navy-700 tabular-nums ring-1 ring-navy-100">ซี่ {note.teeth.join(", ")}</span>
         )}
         <span className="flex-1" />
         {note.signedAt ? (
@@ -44,8 +44,8 @@ export function SoapView({ note, compact }: { note: SoapNote; compact?: boolean 
       </header>
       <dl className="grid gap-1.5">
         {SOAP_FIELDS.filter((f) => note[f.key].trim()).map((f) => (
-          <div key={f.key} className="grid grid-cols-[1.5rem_1fr] gap-2">
-            <dt className="font-mono font-medium text-navy-700" title={f.label}>
+          <div key={f.key} className="grid grid-cols-[1.5rem_1fr] items-start gap-2.5">
+            <dt className="mt-0.5 flex size-6 items-center justify-center rounded-md bg-navy-50 text-xs font-bold text-navy-700" title={f.label}>
               {f.letter}
             </dt>
             <dd className="whitespace-pre-line text-ink-800">{note[f.key]}</dd>
@@ -173,7 +173,7 @@ export function SoapEditor({
             <button
               key={t}
               onClick={() => setDraft((d) => ({ ...d, teeth: d.teeth.filter((x) => x !== t) }))}
-              className="flex items-center gap-1 rounded-full bg-navy-100 py-0.5 pr-1.5 pl-2.5 font-mono text-xs text-navy-800 hover:bg-navy-200"
+              className="flex items-center gap-1 rounded-full bg-navy-100 py-0.5 pr-1.5 pl-2.5 text-xs font-medium text-navy-800 tabular-nums hover:bg-navy-200"
               title={`เอาซี่ ${t} ออก`}
             >
               {t}
@@ -183,7 +183,7 @@ export function SoapEditor({
           {selectedTooth && !draft.teeth.includes(selectedTooth) && (
             <button
               onClick={() => setDraft((d) => ({ ...d, teeth: [...d.teeth, selectedTooth].sort() }))}
-              className="flex items-center gap-1 rounded-full border border-dashed border-navy-300 px-2.5 py-0.5 font-mono text-xs text-navy-700 hover:bg-navy-50"
+              className="flex items-center gap-1 rounded-full border border-dashed border-navy-300 px-2.5 py-0.5 text-xs text-navy-700 hover:bg-navy-50"
             >
               <Plus className="size-3" />
               {selectedTooth}
@@ -195,7 +195,7 @@ export function SoapEditor({
       {SOAP_FIELDS.map((f) => (
         <label key={f.key} className="grid grid-cols-[1.75rem_1fr] items-start gap-2">
           <span
-            className="mt-1.5 flex size-7 items-center justify-center rounded-md bg-navy-50 font-mono text-sm font-medium text-navy-700"
+            className="mt-1.5 flex size-7 items-center justify-center rounded-lg bg-gradient-to-b from-navy-500 to-navy-700 text-sm font-bold text-white shadow-sm"
             title={f.label}
           >
             {f.letter}
