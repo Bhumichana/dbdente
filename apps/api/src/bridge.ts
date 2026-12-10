@@ -9,6 +9,7 @@
  * ฝั่งเจ้าหน้าที่: เพิ่มเครื่อง (ได้รหัสจับคู่) · ตั้งค่า · จับคู่ไฟล์กับผู้ป่วย · สั่งส่งซ้ำ · ดูภาพตัวอย่าง
  */
 import crypto from "node:crypto";
+import { branchOf } from "./branches.js";
 import fs from "node:fs";
 import path from "node:path";
 import { Transform } from "node:stream";
@@ -249,7 +250,7 @@ export function registerBridgeRoutes(app: Express) {
     const db = getDb();
     const files = db.bridgeFiles.filter((f) => f.clinicId === req.user!.clinicId).sort((a, b) => b.receivedAt.localeCompare(a.receivedAt));
     res.json({
-      bridges: db.bridges.filter((b) => b.clinicId === req.user!.clinicId).map((b) => bridgeView(b, files)),
+      bridges: db.bridges.filter((b) => b.clinicId === req.user!.clinicId && b.branchId === branchOf(req)).map((b) => bridgeView(b, files)),
       files: files.slice(0, 200).map((f) => {
         const p = db.patients.find((x) => x.id === f.patientId);
         return { ...f, bridgeName: db.bridges.find((b) => b.id === f.bridgeId)?.name, patient: p && { id: p.id, hn: p.hn, fullName: p.fullName } };
@@ -273,7 +274,7 @@ export function registerBridgeRoutes(app: Express) {
   app.post("/api/bridge/devices", staff, async (req: AuthedRequest, res) => {
     const name = str(req.body?.name, 60).trim();
     if (name.length < 2) return bad(res, 400, "ตั้งชื่อเครื่อง เช่น ห้อง X-ray 1", "name");
-    const b: Bridge = { id: `br-${crypto.randomUUID().slice(0, 8)}`, clinicId: req.user!.clinicId, name, device: str(req.body?.device, 80).trim(), config: DEFAULT_CONFIG };
+    const b: Bridge = { id: `br-${crypto.randomUUID().slice(0, 8)}`, clinicId: req.user!.clinicId, branchId: branchOf(req), name, device: str(req.body?.device, 80).trim(), config: DEFAULT_CONFIG };
     const code = newPairingCode(b);
     getDb().bridges.push(b);
     await save();

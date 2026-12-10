@@ -14,6 +14,7 @@ import type { Clinic, Signup, User } from "./domain.js";
 import { sendMail } from "./mailer.js";
 import { hashPassword, passwordProblem, rateLimit, sha256 } from "./security.js";
 import { starterChairs, starterConsentTemplates, starterProcedures } from "./starter.js";
+import { mainBranchId } from "./branches.js";
 import { and, eq, gt, isNull, lt, sql } from "drizzle-orm";
 import { signups } from "./db/schema.js";
 import { audit, clinicIdByCode, fromRow, getDb, save, system, withClinic, withNewClinic } from "./store.js";
@@ -80,7 +81,7 @@ function fillClinic(clinic: Clinic, su: Signup, now: Date): User {
   db.credentials.push({ userId: owner.id, clinicId: clinic.id, passwordHash: su.passwordHash, passwordChangedAt: iso, tokenVersion: 0 });
   db.procedures.push(...starterProcedures(clinic.id, () => `proc-${short()}`));
   db.consentTemplates.push(...starterConsentTemplates(clinic.id, () => `ct-${short()}`));
-  db.chairs.push(...starterChairs(clinic.id, () => `chair-${short()}`, iso));
+  db.chairs.push(...starterChairs(clinic.id, mainBranchId(clinic.id), () => `chair-${short()}`, iso));
   return owner;
 }
 

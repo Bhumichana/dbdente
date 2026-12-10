@@ -4,6 +4,7 @@
  * - แผนผ่อน: ตารางงวดคำนวณจากแผน · กด "ออกบิลงวด" → บิลร่างไปรับชำระที่หน้าการเงิน
  */
 import crypto from "node:crypto";
+import { branchOf } from "./branches.js";
 import type { Express, Response } from "express";
 import { requireRole, type AuthedRequest } from "./auth.js";
 import { depositBalance } from "./billing.js";
@@ -75,6 +76,7 @@ function draftInvoice(req: AuthedRequest, base: Pick<Invoice, "patientId" | "kin
   const inv: Invoice = {
     id: crypto.randomUUID(),
     clinicId: req.user!.clinicId,
+    branchId: branchOf(req),
     status: "draft",
     payments: [],
     total: base.items.reduce((s, i) => s + i.qty * i.unitPrice - i.discount, 0),

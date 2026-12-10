@@ -93,6 +93,6 @@ export function starterConsentTemplates(clinicId: string, idOf: (key: string) =>
   ];
 }
 
-export function starterChairs(clinicId: string, idOf: (n: number) => string, now: string): Chair[] {
-  return [{ id: idOf(1), clinicId, name: "Unit 1", status: "available", updatedAt: now }];
+export function starterChairs(clinicId: string, branchId: string, idOf: (n: number) => string, now: string): Chair[] {
+  return [{ id: idOf(1), clinicId, branchId, name: "Unit 1", status: "available", updatedAt: now }];
 }

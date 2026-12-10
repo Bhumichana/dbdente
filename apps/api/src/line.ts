@@ -11,6 +11,7 @@
  * ข้อจำกัด: รหัสผูกบัญชีเก็บในหน่วยความจำ (รีสตาร์ท API แล้วต้องขอรหัสใหม่ · ใช้กับ API เครื่องเดียว)
  */
 import crypto from "node:crypto";
+import { branchHeader, branchesOfClinic } from "./branches.js";
 import type { Express, Request, Response } from "express";
 import QRCode from "qrcode";
 import { requireRole, type AuthedRequest } from "./auth.js";
@@ -88,15 +89,22 @@ const firstName = (full: string) => full.trim().replace(TITLE, "").split(/\s+/)[
 const thaiDay = (d: string) =>
   new Date(`${d}T00:00:00Z`).toLocaleDateString("th-TH", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
+/** ชื่อคลินิกในข้อความ: มีหลายสาขา → ต่อท้ายชื่อสาขา */
+function titleOf(clinic: Clinic, branchId: string) {
+  const multi = branchesOfClinic(clinic.id).filter((b) => b.active !== false).length > 1;
+  return multi ? `${clinic.name} (${branchHeader(clinic, branchId).branchName})` : clinic.name;
+}
+
 function apptLines(a: Appointment, clinic: Clinic) {
   const dentist = getDb().users.find((u) => u.id === a.dentistId)?.name;
+  const phone = branchHeader(clinic, a.branchId).phone;
   return [
     `📅 ${thaiDay(a.start.slice(0, 10))}`,
     `⏰ ${a.start.slice(11, 16)} น.`,
     `🦷 ${a.procedure}`,
     dentist ? `👨‍⚕️ ${dentist}` : "",
     "",
-    clinic.phone ? `หากต้องการเลื่อนนัด โทร ${clinic.phone}` : "หากต้องการเลื่อนนัด กรุณาติดต่อคลินิก",
+    phone ? `หากต้องการเลื่อนนัด โทร ${phone}` : "หากต้องการเลื่อนนัด กรุณาติดต่อคลินิก",
   ].filter((l, i, arr) => l || arr[i - 1]);
 }
 
@@ -110,17 +118,19 @@ const HEAD: Record<ApptEvent, string> = {
 
 export function appointmentMessage(kind: ApptEvent, a: Appointment, p: Patient, clinic: Clinic) {
   const hi = `คุณ${firstName(p.fullName)}`;
+  const title = titleOf(clinic, a.branchId);
+  const phone = branchHeader(clinic, a.branchId).phone;
   if (kind === "cancelled") {
     return [
-      `${HEAD.cancelled}\n${clinic.name}`,
+      `${HEAD.cancelled}\n${title}`,
       "",
       `${hi} นัดวัน${thaiDay(a.start.slice(0, 10))} เวลา ${a.start.slice(11, 16)} น. (${a.procedure}) ถูกยกเลิกแล้ว`,
       "",
-      clinic.phone ? `ต้องการนัดใหม่ โทร ${clinic.phone}` : "ต้องการนัดใหม่ กรุณาติดต่อคลินิก",
+      phone ? `ต้องการนัดใหม่ โทร ${phone}` : "ต้องการนัดใหม่ กรุณาติดต่อคลินิก",
     ].join("\n");
   }
   const lead = { created: `${hi} มีนัดที่คลินิกตามนี้`, moved: `${hi} นัดของคุณเปลี่ยนเป็น`, reminder: `${hi} มีนัดพรุ่งนี้` }[kind];
-  return [`${HEAD[kind]}\n${clinic.name}`, "", lead, ...apptLines(a, clinic)].join("\n");
+  return [`${HEAD[kind]}\n${title}`, "", lead, ...apptLines(a, clinic)].join("\n");
 }
 
 // ---------- ส่งตามเหตุการณ์ ----------
@@ -175,7 +185,7 @@ export function lineAfterPayment(inv: Invoice, userId: string) {
   if (!p?.lineUserId || !clinic) return;
   const amount = (inv.total / 100).toLocaleString("th-TH", { minimumFractionDigits: 2 });
   const msg = [
-    `🧾 ใบเสร็จรับเงิน\n${clinic.name}`,
+    `🧾 ใบเสร็จรับเงิน\n${titleOf(clinic, inv.branchId)}`,
     "",
     `คุณ${firstName(p.fullName)} ชำระเงินเรียบร้อยแล้ว ขอบคุณค่ะ`,
     `เลขที่ ${inv.receiptNo}`,

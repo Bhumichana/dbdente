@@ -8,6 +8,7 @@ import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { ToothIcon } from "@/components/ui/tooth-icon";
 import { useRealtime, type QueueCall } from "@/lib/realtime";
+import { useBranches } from "@/lib/branch";
 import { useSession } from "@/lib/session";
 
 interface DisplayItem {
@@ -47,7 +48,10 @@ function announce(ctx: AudioContext | null, c: QueueCall) {
 export function QueueDisplay() {
   const router = useRouter();
   const token = useSession((s) => s.token);
-  const clinicName = useSession((s) => s.user?.clinicName);
+  const branch = useBranches();
+  const baseName = useSession((s) => s.user?.clinicName);
+  // หลายสาขา → ต่อท้ายชื่อสาขาที่จอนี้แสดง
+  const clinicName = baseName && branch.multi && branch.current ? `${baseName} · ${branch.current.name}` : baseName;
   const [items, setItems] = useState<DisplayItem[]>([]);
   const [flash, setFlash] = useState<string | null>(null);
   const [clock, setClock] = useState(() => new Date());

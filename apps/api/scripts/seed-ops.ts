@@ -3,6 +3,7 @@
  * งานแล็บ, สต็อกวัสดุ และ Local Bridge — ข้อมูลสมมติทั้งหมด สุ่มแบบกำหนด seed (ได้ผลเดิมทุกครั้ง)
  */
 import crypto from "node:crypto";
+import { mainBranchId } from "../src/branches.js";
 import type { Appointment, CardInfo, CardSettlement, Db, Invoice, InvoiceItem, Patient, PaymentMethod, StockItem } from "../src/domain.js";
 
 const sha256 = (s: string) => crypto.createHash("sha256").update(s).digest("hex");
@@ -36,6 +37,7 @@ function mulberry32(seed: number) {
 
 export function seedOperations(db: Db, opts: { clinicId: string; today: string; uid: (k: string) => string }) {
   const { clinicId, today, uid } = opts;
+  const branchId = mainBranchId(clinicId);
   const rnd = mulberry32(20261127);
   // บัตร: ส่วนใหญ่รูดเครื่อง KBank (ตรงกับ edcTerminals ใน seed.ts) ค่าธรรมเนียมตามอัตราของเครื่อง
   const demoCard = (amount: number): CardInfo => {
@@ -81,7 +83,7 @@ export function seedOperations(db: Db, opts: { clinicId: string; today: string; 
   for (const [code, b] of Object.entries(BOM)) Object.assign(proc(code), { materialCost: b.cost, materials: b.m.map(([itemId, qty]) => ({ itemId, qty })) });
 
   // ---------- สต็อก ----------
-  const lot = (no: string, qty: number, expiryDays?: number) => ({ id: id(`lot:${no}`), lot: no, qty, expiry: expiryDays == null ? undefined : addDays(today, expiryDays) });
+  const lot = (no: string, qty: number, expiryDays?: number) => ({ id: id(`lot:${no}`), branchId, lot: no, qty, expiry: expiryDays == null ? undefined : addDays(today, expiryDays) });
   const items: StockItem[] = [
     ["st-anes", "ANES", "ยาชา Lidocaine 2% + Epinephrine", "หลอด", "ยา", 50, [lot("LD2604", 38, 25), lot("LD2611", 120, 420)]],
     ["st-needle", "NDL", "เข็มฉีดยาชา 27G สั้น", "ชิ้น", "เข็มและหลอดฉีด", 100, [lot("ND2608", 260, 600)]],
@@ -112,7 +114,7 @@ export function seedOperations(db: Db, opts: { clinicId: string; today: string; 
   const opening = at(addDays(today, -60), "08:30");
   for (const it of items)
     for (const l of it.lots)
-      db.stockMoves.push({ id: id(`mv:${it.id}:${l.lot}`), clinicId, itemId: it.id, type: "in", qty: l.qty, lot: l.lot, reason: "ยอดยกมา", by: "u4", at: opening });
+      db.stockMoves.push({ id: id(`mv:${it.id}:${l.lot}`), clinicId, branchId, itemId: it.id, type: "in", qty: l.qty, lot: l.lot, reason: "ยอดยกมา", by: "u4", at: opening });
 
   // ---------- ผู้ป่วย (เพิ่ม) + วันที่ลงทะเบียน ----------
   const NAMES: [string, "M" | "F"][] = [
@@ -174,7 +176,7 @@ export function seedOperations(db: Db, opts: { clinicId: string; today: string; 
       const teeth = ["COMP1", "COMP2", "EXT", "RCTM", "CROWN", "SEAL"].includes(code) ? [tooth()] : code === "SURG" ? [pick([38, 48])] : [];
       const a: Appointment = {
         id: id(`hist:${date}:${k}`),
-        clinicId,
+        clinicId, branchId,
         patientId: p.id,
         dentistId,
         chairId: CHAIR[dentistId],
@@ -204,7 +206,7 @@ export function seedOperations(db: Db, opts: { clinicId: string; today: string; 
       const paidAt = at(date, hhmm(start + (DUR[code] ?? 30) + 5));
       const inv: Invoice = {
         id: id(`hinv:${a.id}`),
-        clinicId,
+        clinicId, branchId,
         patientId: p.id,
         kind: "service",
         appointmentId: a.id,
@@ -227,7 +229,7 @@ export function seedOperations(db: Db, opts: { clinicId: string; today: string; 
   const depAt = at(addDays(today, -3), "15:20");
   db.invoices.push({
     id: id("dep:p2"),
-    clinicId,
+    clinicId, branchId,
     patientId: "p2",
     kind: "deposit",
     status: "paid",
@@ -246,7 +248,7 @@ export function seedOperations(db: Db, opts: { clinicId: string; today: string; 
     const paidAt = at(date, "11:10");
     db.invoices.push({
       id: id(`pinv:${planId}:${no}`),
-      clinicId,
+      clinicId, branchId,
       patientId,
       kind: "installment",
       planId,
@@ -312,7 +314,7 @@ export function seedOperations(db: Db, opts: { clinicId: string; today: string; 
       if (!demoDay && !p.days.includes(dow)) continue;
       db.shifts.push({
         id: id(`shift:${p.dentistId}:${date}`),
-        clinicId,
+        clinicId, branchId,
         dentistId: p.dentistId,
         date,
         start: demoDay ? "08:00" : p.start,
@@ -332,7 +334,7 @@ export function seedOperations(db: Db, opts: { clinicId: string; today: string; 
     { id: "lab3", clinicId, name: "Ortho Aligner Studio", phone: "02-000-3333" },
   ];
   const labCase = (k: string, c: Partial<Db["labCases"][number]> & Pick<Db["labCases"][number], "patientId" | "dentistId" | "labId" | "work" | "sentAt" | "dueDate" | "status" | "cost">) =>
-    db.labCases.push({ id: id(`lab:${k}`), clinicId, teeth: [], createdBy: "u3", createdAt: at(c.sentAt, "16:00"), updatedAt: at(c.sentAt, "16:00"), ...c });
+    db.labCases.push({ id: id(`lab:${k}`), clinicId, branchId, teeth: [], createdBy: "u3", createdAt: at(c.sentAt, "16:00"), updatedAt: at(c.sentAt, "16:00"), ...c });
   crownItems.slice(-4).forEach(({ inv, item }, i) => {
     const sent = addDays(localDate(inv.paidAt!), -10);
     labCase(`crown${i}`, {
@@ -357,13 +359,13 @@ export function seedOperations(db: Db, opts: { clinicId: string; today: string; 
   // ---------- Local Bridge ----------
   db.bridges = [
     {
-      id: "br1", clinicId, name: "ห้อง X-ray 1", device: "Vatech EzSensor (ฟิล์มในปาก)", tokenHash: sha256("demo-bridge-1"), pairedAt: new Date(Date.now() - 30 * 864e5).toISOString(),
+      id: "br1", clinicId, branchId, name: "ห้อง X-ray 1", device: "Vatech EzSensor (ฟิล์มในปาก)", tokenHash: sha256("demo-bridge-1"), pairedAt: new Date(Date.now() - 30 * 864e5).toISOString(),
       hostname: "XRAY-PC1", lastSeenAt: new Date().toISOString(), version: "1.0.0", queue: 0,
       config: { watchFolders: [{ path: "C:\\EzDent-i\\Export", modality: "IO" }], dicom: { enabled: false, aeTitle: "DBDENTE", port: 11112 } },
       inputs: [{ kind: "folder", target: "C:\\EzDent-i\\Export", ok: true, lastFileAt: new Date(Date.now() - 8 * 60_000).toISOString() }],
     },
     {
-      id: "br2", clinicId, name: "ห้อง Panoramic", device: "Carestream CS 8100", tokenHash: sha256("demo-bridge-2"), pairedAt: new Date(Date.now() - 30 * 864e5).toISOString(),
+      id: "br2", clinicId, branchId, name: "ห้อง Panoramic", device: "Carestream CS 8100", tokenHash: sha256("demo-bridge-2"), pairedAt: new Date(Date.now() - 30 * 864e5).toISOString(),
       hostname: "PANO-PC", lastSeenAt: new Date(Date.now() - 3 * 3600_000).toISOString(), version: "1.0.0", queue: 2,
       config: { watchFolders: [], dicom: { enabled: true, aeTitle: "DBDENTE", port: 11112 } },
       inputs: [{ kind: "dicom", target: "DBDENTE @ port 11112", ok: true }],
@@ -416,7 +418,7 @@ export function seedOperations(db: Db, opts: { clinicId: string; today: string; 
       }
     const c = {
       id: id(`close:${d}`),
-      clinicId,
+      clinicId, branchId,
       closedAt: at(d, "19:30"),
       closedBy: "u3",
       receiptCount: list.length,

@@ -3,6 +3,7 @@
  * จำนวนเงินทั้งหมดเป็น "สตางค์" (จำนวนเต็ม) ทั้งใน DB และ API
  */
 import crypto from "node:crypto";
+import { branchCodeOf, branchHeader, branchOf, canUseBranch, priceAt, terminalsAt } from "./branches.js";
 import { lineAfterPayment } from "./line.js";
 import type { Express, Response } from "express";
 import { requireRole, type AuthedRequest } from "./auth.js";
@@ -50,13 +51,13 @@ export function matchProcedure(procs: ProcedureItem[], text: string) {
 export const lineTotal = (i: Pick<InvoiceItem, "qty" | "unitPrice" | "discount">) => i.qty * i.unitPrice - i.discount;
 export const invoiceTotal = (items: InvoiceItem[]) => items.reduce((s, i) => s + lineTotal(i), 0);
 
-const item = (p: ProcedureItem | undefined, name: string, teeth: number[], dentistId: string): InvoiceItem => ({
+const item = (p: ProcedureItem | undefined, name: string, teeth: number[], dentistId: string, branchId: string): InvoiceItem => ({
   id: crypto.randomUUID(),
   procedureId: p?.id,
   name: p ? p.name : name,
   teeth,
   qty: 1,
-  unitPrice: p?.price ?? 0,
+  unitPrice: p ? priceAt(p, branchId) : 0,
   discount: 0,
   dentistId,
 });
@@ -76,10 +77,10 @@ export function draftItems(db: Db, a: Appointment): InvoiceItem[] {
         localDate(r.updatedAt) === day &&
         (r.whole === "completed" || Object.values(r.surfaces).includes("completed")),
     )
-    .map((r) => item(matchProcedure(procs, r.procedure!), r.procedure!, [r.tooth], a.dentistId));
+    .map((r) => item(matchProcedure(procs, r.procedure!), r.procedure!, [r.tooth], a.dentistId, a.branchId));
   if (fromChart.length) return fromChart;
   const p = matchProcedure(procs, a.procedure);
-  return p ? [item(p, a.procedure, teethIn(a.procedure), a.dentistId)] : [];
+  return p ? [item(p, a.procedure, teethIn(a.procedure), a.dentistId, a.branchId)] : [];
 }
 
 export function newInvoice(db: Db, a: Appointment, userId: string, items = draftItems(db, a)): Invoice {
@@ -87,6 +88,7 @@ export function newInvoice(db: Db, a: Appointment, userId: string, items = draft
   return {
     id: crypto.randomUUID(),
     clinicId: a.clinicId,
+    branchId: a.branchId,
     patientId: a.patientId,
     appointmentId: a.id,
     status: "draft",
@@ -109,18 +111,24 @@ export function ensureDraft(a: Appointment, userId: string) {
   return inv;
 }
 
-/** เลขใบเสร็จ RC{ปี พ.ศ. 2 หลัก}{เดือน}-{ลำดับ} เช่น RC6911-0001 */
-function nextReceiptNo(clinicId: string, at: Date) {
+/** รหัสสาขาในเลขเอกสาร: สาขาหลัก = ไม่มี · สาขาอื่น = "B2-" */
+const codePart = (branchId: string) => {
+  const c = branchCodeOf(branchId);
+  return c ? `${c}-` : "";
+};
+
+/** เลขใบเสร็จ RC{รหัสสาขา-}{ปี พ.ศ. 2 หลัก}{เดือน}-{ลำดับ} เช่น RC6911-0001 / RCB2-6911-0001 · รันแยกสาขา */
+function nextReceiptNo(clinicId: string, branchId: string, at: Date) {
   const [y, m] = localDate(at).split("-");
-  const prefix = `RC${String(Number(y) + 543).slice(2)}${m}-`;
+  const prefix = `RC${codePart(branchId)}${String(Number(y) + 543).slice(2)}${m}-`;
   const n = getDb().invoices.filter((i) => i.clinicId === clinicId && i.receiptNo?.startsWith(prefix)).length;
   return `${prefix}${String(n + 1).padStart(4, "0")}`;
 }
 
 /** เลขใบกำกับภาษี TX{ปี พ.ศ. 2 หลัก}{เดือน}-{ลำดับ} — ชุดแยกจากใบเสร็จ เรียงต่อเนื่อง (ใบที่ยกเลิกยังคงเลขไว้) */
-function nextTaxInvoiceNo(clinicId: string, at: Date) {
+function nextTaxInvoiceNo(clinicId: string, branchId: string, at: Date) {
   const [y, m] = localDate(at).split("-");
-  const prefix = `TX${String(Number(y) + 543).slice(2)}${m}-`;
+  const prefix = `TX${codePart(branchId)}${String(Number(y) + 543).slice(2)}${m}-`;
   const used = getDb()
     .invoices.filter((i) => i.clinicId === clinicId && i.taxInvoiceNo?.startsWith(prefix))
     .map((i) => Number(i.taxInvoiceNo!.slice(prefix.length)) || 0);
@@ -142,7 +150,11 @@ export function vatOf(items: InvoiceItem[], rate = VAT_RATE): InvoiceVat {
   return { rate, taxable, base: taxable - amount, amount, exempt: invoiceTotal(items) - taxable };
 }
 
-export const partyOfClinic = (c: Clinic): InvoiceParty => ({ name: c.name, address: c.address, taxId: c.taxId, branchNo: c.branchNo });
+/** ผู้ขาย = คลินิก + ที่อยู่/เลขสาขาของสาขาที่ออกเอกสาร */
+export const partyOfClinic = (c: Clinic, branchId?: string): InvoiceParty => {
+  const h = branchHeader(c, branchId);
+  return { name: c.name, address: h.address, taxId: c.taxId, branchNo: h.branchNo };
+};
 
 /** ข้อมูลผู้ซื้อ: null / ว่างทั้งหมด = ล้าง (ออกในนามผู้ป่วย) */
 export function parseParty(raw: unknown): { ok: InvoiceParty | undefined } | { error: string } {
@@ -177,6 +189,8 @@ function summary(inv: Invoice) {
     id: inv.id,
     status: inv.status,
     kind: inv.kind ?? "service",
+    branchId: inv.branchId,
+    branchName: db.branches.find((b) => b.id === inv.branchId)?.name,
     total: inv.total,
     receiptNo: inv.receiptNo,
     taxInvoiceNo: inv.taxInvoiceNo,
@@ -197,6 +211,8 @@ export { detail as invoiceDetail };
 function detail(inv: Invoice) {
   const db = getDb();
   const clinic = db.clinics.find((c) => c.id === inv.clinicId);
+  const head = clinic && branchHeader(clinic, inv.branchId);
+  const used = new Set(inv.payments.map((p) => p.card?.terminalId).filter(Boolean));
   return {
     ...inv,
     ...summary(inv),
@@ -210,13 +226,16 @@ function detail(inv: Invoice) {
     voidedByName: userName(inv.voidedBy),
     clinic: clinic && {
       name: clinic.name,
-      address: clinic.address,
+      address: head!.address,
       taxId: clinic.taxId,
-      phone: clinic.phone,
-      branchNo: clinic.branchNo,
+      phone: head!.phone,
+      branchNo: head!.branchNo,
+      branchName: head!.branchName,
       vatRegistered: !!clinic.vatRegistered,
-      // ใบเสร็จเก่าอ้างชื่อเครื่องที่ปิดใช้งานแล้วได้ · หน้ารับชำระกรองเฉพาะที่ใช้งาน
-      edcTerminals: (clinic.edcTerminals ?? []).map(({ id, name, bank, active }) => ({ id, name, bank, ...(active === false ? { active } : {}) })),
+      // เครื่องของสาขานี้ + เครื่องที่ใบนี้อ้างถึง (ใบเก่าอ้างเครื่องที่ปิดใช้งานแล้วได้) · หน้ารับชำระกรองเฉพาะที่ใช้งาน
+      edcTerminals: (clinic.edcTerminals ?? [])
+        .filter((t) => used.has(t.id) || terminalsAt(clinic, inv.branchId).includes(t))
+        .map(({ id, name, bank, active }) => ({ id, name, bank, ...(active === false ? { active } : {}) })),
     },
     patientAddress: db.patients.find((x) => x.id === inv.patientId)?.address,
   };
@@ -272,7 +291,8 @@ const CARD_TYPES: CardType[] = ["credit", "debit"];
 export const cardFee = (amount: number, mdr: number) => Math.round((amount * mdr) / 10000);
 
 function parsePayments(raw: unknown, total: number, inv: Invoice): { ok: Payment[] } | { error: string } {
-  const terminals = (getDb().clinics.find((c) => c.id === inv.clinicId)?.edcTerminals ?? []).filter((t) => t.active !== false);
+  const clinic = getDb().clinics.find((c) => c.id === inv.clinicId);
+  const terminals = (clinic ? terminalsAt(clinic, inv.branchId) : []).filter((t) => t.active !== false);
   if (!Array.isArray(raw) || raw.length > 4) return { error: "ช่องทางชำระไม่ถูกต้อง" };
   const out: Payment[] = [];
   for (const r of raw as Record<string, unknown>[]) {
@@ -320,10 +340,10 @@ function parsePayments(raw: unknown, total: number, inv: Invoice): { ok: Payment
   return { ok: out };
 }
 
-/** ใบเสร็จที่ยังไม่ถูกปิดยอด */
-const unclosed = (clinicId: string) => getDb().invoices.filter((i) => i.clinicId === clinicId && i.receiptNo && !i.closeId);
+/** ใบเสร็จที่ยังไม่ถูกปิดยอด (ปิดยอดแยกสาขา) */
+const unclosed = (clinicId: string, branchId: string) => getDb().invoices.filter((i) => i.clinicId === clinicId && i.branchId === branchId && i.receiptNo && !i.closeId);
 
-function closeTotals(list: Invoice[], clinicId: string) {
+function closeTotals(list: Invoice[], clinicId: string, branchId: string) {
   const paid = list.filter((i) => i.status === "paid");
   const byMethod: Record<PaymentMethod, number> = { cash: 0, transfer: 0, card: 0, deposit: 0 };
   for (const i of paid) for (const p of i.payments) byMethod[p.method] += p.amount;
@@ -333,13 +353,14 @@ function closeTotals(list: Invoice[], clinicId: string) {
     // เงินที่รับเข้าจริง (ไม่นับส่วนที่ตัดจากมัดจำ ซึ่งนับไปแล้วตอนรับมัดจำ)
     total: byMethod.cash + byMethod.transfer + byMethod.card,
     byMethod,
-    cards: cardGroups(paid, clinicId),
+    cards: cardGroups(paid, clinicId, branchId),
   };
 }
 
 /** ยอดบัตรแยกตามเครื่อง EDC (ใบที่ยกเลิกไม่นับ — ต้องยกเลิกรายการบนเครื่อง EDC ด้วย) */
-function cardGroups(paid: Invoice[], clinicId: string) {
-  const terminals = getDb().clinics.find((c) => c.id === clinicId)?.edcTerminals ?? [];
+function cardGroups(paid: Invoice[], clinicId: string, branchId: string) {
+  const clinic = getDb().clinics.find((c) => c.id === clinicId);
+  const terminals = clinic ? terminalsAt(clinic, branchId) : [];
   const groups = new Map<string, Omit<CardSettlement, "settled">>();
   for (const i of paid)
     for (const p of i.payments) {
@@ -370,12 +391,18 @@ const FRONT = ["owner", "receptionist"] as const;
 export function registerBillingRoutes(app: Express) {
   /** รายการหัตถการและราคา (ทุกบทบาท — หมอใช้ดูราคาตอนคุยแผนการรักษา) · ไม่รวมรายการที่ปิดใช้งาน */
   app.get("/api/procedures", (req: AuthedRequest, res) => {
-    res.json(getDb().procedures.filter((p) => p.clinicId === req.user!.clinicId && p.active !== false));
+    const branchId = branchOf(req);
+    res.json(
+      getDb()
+        .procedures.filter((p) => p.clinicId === req.user!.clinicId && p.active !== false)
+        .map(({ branchPrices, ...p }) => ({ ...p, price: priceAt({ price: p.price, branchPrices }, branchId) })),
+    );
   });
 
   /** หน้ารับชำระ: บิลรอชำระ + ใบเสร็จวันนี้ */
   app.get("/api/billing/worklist", requireRole(...FRONT), (req: AuthedRequest, res) => {
-    const mine = getDb().invoices.filter((i) => i.clinicId === req.user!.clinicId);
+    const branchId = branchOf(req);
+    const mine = getDb().invoices.filter((i) => i.clinicId === req.user!.clinicId && i.branchId === branchId);
     const today = localDate(new Date());
     res.json({
       pending: mine.filter((i) => i.status === "draft").sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map(summary),
@@ -397,6 +424,9 @@ export function registerBillingRoutes(app: Express) {
   });
 
   const find = (req: AuthedRequest) => getDb().invoices.find((i) => i.id === req.params.id && i.clinicId === req.user!.clinicId);
+  /** แก้/รับชำระ/ยกเลิก ได้เฉพาะบิลของสาขาที่ผู้ใช้ทำงานได้ (ดูได้ทุกสาขา) */
+  const otherBranch = (req: AuthedRequest, inv: Invoice) => !canUseBranch(req.user!, inv.branchId);
+  const OTHER = "บิลนี้เป็นของสาขาอื่น — ไม่มีสิทธิ์ทำรายการที่สาขานั้น";
 
   app.get("/api/invoices/:id", requireRole(...FRONT), (req: AuthedRequest, res) => {
     const inv = find(req);
@@ -408,6 +438,7 @@ export function registerBillingRoutes(app: Express) {
   app.put("/api/invoices/:id", requireRole(...FRONT), async (req: AuthedRequest, res) => {
     const inv = find(req);
     if (!inv) return bad(res, 404, "ไม่พบบิล");
+    if (otherBranch(req, inv)) return bad(res, 403, OTHER);
     if (inv.status !== "draft") return bad(res, 409, "บิลนี้ชำระแล้ว แก้ไขไม่ได้");
     const r = parseItems(req.body?.items ?? inv.items, inv.clinicId, inv.items);
     if ("error" in r) return bad(res, 400, r.error);
@@ -427,6 +458,7 @@ export function registerBillingRoutes(app: Express) {
   app.post("/api/invoices/:id/pay", requireRole(...FRONT), async (req: AuthedRequest, res) => {
     const inv = find(req);
     if (!inv) return bad(res, 404, "ไม่พบบิล");
+    if (otherBranch(req, inv)) return bad(res, 403, OTHER);
     if (inv.status !== "draft") return bad(res, 409, "บิลนี้ชำระแล้ว");
     let items = inv.items;
     if (req.body?.items !== undefined) {
@@ -455,7 +487,7 @@ export function registerBillingRoutes(app: Express) {
     });
     const vat = clinic.vatRegistered ? vatOf(items) : undefined;
     const taxInvoice = !!vat && vat.taxable > 0;
-    if (taxInvoice && (!clinic.taxId || !clinic.address))
+    if (taxInvoice && (!clinic.taxId || !branchHeader(clinic, inv.branchId).address))
       return bad(res, 409, "คลินิกจด VAT แต่ยังไม่มีเลขประจำตัวผู้เสียภาษี/ที่อยู่ — ตั้งค่าที่หน้าตั้งค่าคลินิก");
     if (taxInvoice && !buyer) {
       // ใบกำกับภาษีเต็มรูปต้องมีชื่อ-ที่อยู่ผู้ซื้อ → ใช้ข้อมูลผู้ป่วย
@@ -464,12 +496,12 @@ export function registerBillingRoutes(app: Express) {
     }
     Object.assign(inv, {
       buyer,
-      ...(taxInvoice ? { taxInvoiceNo: nextTaxInvoiceNo(inv.clinicId, now), vat, seller: partyOfClinic(clinic) } : {}),
+      ...(taxInvoice ? { taxInvoiceNo: nextTaxInvoiceNo(inv.clinicId, inv.branchId, now), vat, seller: partyOfClinic(clinic, inv.branchId) } : {}),
       items,
       total,
       payments: p.ok,
       status: "paid",
-      receiptNo: nextReceiptNo(inv.clinicId, now),
+      receiptNo: nextReceiptNo(inv.clinicId, inv.branchId, now),
       paidAt: now.toISOString(),
       paidBy: req.user!.id,
       updatedAt: now.toISOString(),
@@ -490,6 +522,7 @@ export function registerBillingRoutes(app: Express) {
   app.post("/api/invoices/:id/void", requireRole("owner"), async (req: AuthedRequest, res) => {
     const inv = find(req);
     if (!inv) return bad(res, 404, "ไม่พบบิล");
+    if (otherBranch(req, inv)) return bad(res, 403, OTHER);
     if (inv.status !== "paid") return bad(res, 409, "ยกเลิกได้เฉพาะใบเสร็จที่ชำระแล้ว");
     if (inv.closeId) return bad(res, 409, "ปิดยอดรอบนี้ไปแล้ว ยกเลิกใบเสร็จไม่ได้");
     const reason = String(req.body?.reason ?? "").trim().slice(0, 300);
@@ -532,14 +565,15 @@ export function registerBillingRoutes(app: Express) {
   /** สรุปยอดที่ยังไม่ปิด + ประวัติการปิดยอด */
   app.get("/api/billing/close", requireRole(...FRONT), (req: AuthedRequest, res) => {
     const clinicId = req.user!.clinicId;
-    const list = unclosed(clinicId);
+    const branchId = branchOf(req);
+    const list = unclosed(clinicId, branchId);
     const closes = getDb()
-      .closes.filter((c) => c.clinicId === clinicId)
+      .closes.filter((c) => c.clinicId === clinicId && c.branchId === branchId)
       .sort((a, b) => b.closedAt.localeCompare(a.closedAt))
       .slice(0, 20)
       .map((c) => ({ ...c, closedByName: userName(c.closedBy) }));
     res.json({
-      ...closeTotals(list, clinicId),
+      ...closeTotals(list, clinicId, branchId),
       since: closes[0]?.closedAt,
       receipts: list.sort((a, b) => a.paidAt!.localeCompare(b.paidAt!)).map((i) => ({ ...summary(i), payments: i.payments })),
       history: closes,
@@ -551,9 +585,10 @@ export function registerBillingRoutes(app: Express) {
     const float = Number(req.body?.float ?? 0);
     const cashCounted = Number(req.body?.cashCounted);
     if (!isMoney(float) || !isMoney(cashCounted)) return bad(res, 400, "กรอกจำนวนเงินให้ถูกต้อง");
-    const list = unclosed(clinicId);
+    const branchId = branchOf(req);
+    const list = unclosed(clinicId, branchId);
     if (!list.length) return bad(res, 409, "ไม่มีใบเสร็จที่ต้องปิดยอด");
-    const { cards, ...t } = closeTotals(list, clinicId);
+    const { cards, ...t } = closeTotals(list, clinicId, branchId);
     // ยอดจากสลิป settlement ของแต่ละเครื่อง (key = terminalId, "" = ไม่ระบุเครื่อง)
     const settledRaw = (req.body?.cardSettled ?? {}) as Record<string, unknown>;
     const cardSettlements: CardSettlement[] = [];
@@ -567,6 +602,7 @@ export function registerBillingRoutes(app: Express) {
     const c: DayClose = {
       id: crypto.randomUUID(),
       clinicId,
+      branchId,
       closedAt: new Date().toISOString(),
       closedBy: req.user!.id,
       ...t,

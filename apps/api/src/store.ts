@@ -15,6 +15,7 @@
  * (คำขอที่รอบันทึกรอบเดียวกันของคลินิกนั้นได้ error ด้วย — "ไม่สำเร็จ = ไม่เกิดขึ้น")
  */
 import { AsyncLocalStorage } from "node:async_hooks";
+import { newMainBranch } from "./branches.js";
 import crypto from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -43,7 +44,7 @@ export class StoreConflictError extends StoreError {
   }
 }
 
-const empty = (): Db => ({ clinics: [], users: [], credentials: [], passwordResets: [], signups: [], patients: [], charts: {}, imageLinks: {}, notes: [], chairs: [], appointments: [], procedures: [], invoices: [], closes: [], consentTemplates: [], consents: [], shifts: [], dfRules: [], payeeAccounts: [], dfPayouts: [], plans: [], treatmentPlans: [], labs: [], labCases: [], stockItems: [], stockMoves: [], bridges: [], bridgeFiles: [], lineChannels: [] });
+const empty = (): Db => ({ clinics: [], users: [], credentials: [], passwordResets: [], signups: [], patients: [], charts: {}, imageLinks: {}, notes: [], chairs: [], appointments: [], procedures: [], invoices: [], closes: [], consentTemplates: [], consents: [], shifts: [], dfRules: [], payeeAccounts: [], dfPayouts: [], plans: [], treatmentPlans: [], labs: [], labCases: [], stockItems: [], stockMoves: [], bridges: [], bridgeFiles: [], lineChannels: [], branches: [] });
 
 // ---------- การจับคู่ collection ใน Db ↔ ตาราง ----------
 
@@ -94,6 +95,7 @@ const ofPatientsIn = (col: PgColumn) => (id: string) => sql`${col} in (select ${
 /** ข้อมูลของคลินิก · ลำดับนี้ = ลำดับการ insert (ตารางที่ถูกอ้างถึงมาก่อน) · ลบทำย้อนกลับ */
 const CLINIC_SPECS: Spec[] = [
   list("clinics", s.clinics),
+  list("branches", s.branches),
   list("users", s.users),
   list("credentials", s.credentials, (o) => String(o.userId)),
   list("passwordResets", s.passwordResets),
@@ -357,6 +359,7 @@ export async function withNewClinic<T>(clinic: Clinic, fn: () => T | Promise<T>)
   if (parts.has(clinic.id)) throw new Error(`[store] คลินิก ${clinic.id} มีอยู่แล้ว`);
   const db = empty();
   db.clinics.push(clinic);
+  db.branches.push(newMainBranch(clinic.id)); // ทุกคลินิกมีสาขาหลักเสมอ
   const p = newPart(clinic.id, db, new Map(CLINIC_SPECS.map((sp) => [sp.name, new Map()])), 0, true);
   parts.set(clinic.id, p);
   p.active++;

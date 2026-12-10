@@ -21,6 +21,7 @@ const ctx = (req: AuthedRequest) => ({ userId: req.user!.id, clinicId: req.user!
 const bad = (res: Response, status: number, error: string) => void res.status(status).json({ error });
 
 export interface RevenueLine {
+  branchId: string;
   date: string;
   invoiceId: string;
   receiptNo?: string;
@@ -51,6 +52,7 @@ export function revenueLines(clinicId: string, from: string, to: string): Revenu
       const p = db.procedures.find((x) => x.id === i.procedureId);
       out.push({
         date,
+        branchId: inv.branchId,
         invoiceId: inv.id,
         receiptNo: inv.receiptNo,
         itemId: i.id,

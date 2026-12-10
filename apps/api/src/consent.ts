@@ -3,6 +3,7 @@
  * เอกสารที่เซ็นแล้วแก้ไม่ได้ และเก็บ hash ไว้ตรวจว่าไม่ถูกแก้ภายหลัง
  */
 import crypto from "node:crypto";
+import { branchOf } from "./branches.js";
 import type { Express, Response } from "express";
 import { requireRole, type AuthedRequest } from "./auth.js";
 import { validTooth } from "./billing.js";
@@ -188,7 +189,7 @@ export function registerConsentRoutes(app: Express) {
     const c = find(req);
     if (!c) return bad(res, 404, "ไม่พบเอกสาร");
     if (c.status !== "pending") return bad(res, 409, "เอกสารนี้ไม่ได้รอเซ็น");
-    notify(c.clinicId, { type: "kiosk:open", consentId: c.id });
+    notify(c.clinicId, { type: "kiosk:open", branchId: branchOf(req), consentId: c.id });
     res.json({ ok: true });
   });
 

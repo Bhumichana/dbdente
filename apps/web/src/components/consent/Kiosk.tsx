@@ -12,6 +12,7 @@ import { cn } from "@/lib/cn";
 import { setKioskLock } from "@/lib/kiosk";
 import { homeFor } from "@/lib/nav";
 import { useSocketEvent } from "@/lib/realtime";
+import { useBranches } from "@/lib/branch";
 import { useSession } from "@/lib/session";
 import { SIGNER_RELATION, type Consent, type TreatmentPlan } from "@/lib/types";
 import { PlanSignForm } from "./PlanSignForm";
@@ -28,6 +29,7 @@ type Relation = keyof typeof SIGNER_RELATION;
 export function Kiosk() {
   const router = useRouter();
   const token = useSession((s) => s.token);
+  useBranches(); // รับเอกสารเฉพาะของสาขาที่แท็บเล็ตนี้อยู่
   const search = useSearchParams();
   const [consentId, setConsentId] = useState<string | null>(search.get("c"));
   const [planId, setPlanId] = useState<string | null>(search.get("p"));

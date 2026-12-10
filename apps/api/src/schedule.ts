@@ -9,6 +9,7 @@ import { requireRole, type AuthedRequest } from "./auth.js";
 import type { DentistShift } from "./domain.js";
 import { notify } from "./realtime.js";
 import { audit, getDb, save } from "./store.js";
+import { branchOf } from "./branches.js";
 
 const bad = (res: Response, status: number, error: string, extra: object = {}) => void res.status(status).json({ error, ...extra });
 const ctx = (req: AuthedRequest) => ({ userId: req.user!.id, clinicId: req.user!.clinicId, ip: req.ip });
@@ -27,6 +28,7 @@ export const SHIFT_MIN = 7 * 60;
 export const SHIFT_MAX = 22 * 60;
 
 const userName = (id?: string) => (id ? getDb().users.find((u) => u.id === id)?.name : undefined);
+const branchName = (id: string) => getDb().branches.find((b) => b.id === id)?.name ?? "สาขาอื่น";
 const shiftView = (s: DentistShift) => ({ ...s, dentistName: userName(s.dentistId), chairName: getDb().chairs.find((c) => c.id === s.chairId)?.name });
 
 export const shiftsOn = (clinicId: string, date: string) => getDb().shifts.filter((s) => s.clinicId === clinicId && s.date === date);
@@ -35,35 +37,40 @@ export const shiftsOn = (clinicId: string, date: string) => getDb().shifts.filte
  * นัดอยู่นอกเวรไหม: คิดเฉพาะวันที่คลินิกจัดเวรแล้ว (มีเวรของใครก็ได้ในวันนั้น)
  * คลินิกที่ไม่ใช้ตารางเวรเลย → ไม่เตือน
  */
-export function offShift(clinicId: string, dentistId: string, start: string, durationMin: number) {
+export function offShift(clinicId: string, dentistId: string, start: string, durationMin: number, branchId: string) {
   const date = start.slice(0, 10);
-  const day = shiftsOn(clinicId, date);
-  if (!day.length) return null;
+  const all = shiftsOn(clinicId, date);
   const s = toMin(start.slice(11, 16));
   const e = s + durationMin;
+  const name = userName(dentistId) ?? "ทันตแพทย์";
+  // วันนั้นหมออยู่เวรที่สาขาอื่นในช่วงเวลานัด → เตือนเสมอ
+  const elsewhere = all.find((x) => x.dentistId === dentistId && x.branchId !== branchId && toMin(x.start) < e && toMin(x.end) > s);
+  if (elsewhere) return `${name} อยู่เวรที่${branchName(elsewhere.branchId)} ${elsewhere.start}–${elsewhere.end} — นัดนี้อยู่นอกเวรของสาขานี้`;
+  const day = all.filter((x) => x.branchId === branchId);
+  if (!day.length) return null;
   const mine = day.filter((x) => x.dentistId === dentistId).sort((a, b) => a.start.localeCompare(b.start));
   if (mine.some((x) => toMin(x.start) <= s && toMin(x.end) >= e)) return null;
-  const name = userName(dentistId) ?? "ทันตแพทย์";
   return mine.length ? `${name} เข้าเวรวันนี้ ${mine.map((x) => `${x.start}–${x.end}`).join(", ")} — นัดนี้อยู่นอกเวร` : `${name} ไม่มีเวรวันนี้`;
 }
 
 /** เวรชนกัน: หมอคนเดียวกันเวลาทับ หรือเก้าอี้เดียวกันเวลาทับ */
-function clash(s: Pick<DentistShift, "id" | "clinicId" | "dentistId" | "date" | "start" | "end" | "chairId">, extra: DentistShift[] = []) {
+function clash(s: Pick<DentistShift, "id" | "clinicId" | "branchId" | "dentistId" | "date" | "start" | "end" | "chairId">, extra: DentistShift[] = []) {
   const a = toMin(s.start);
   const b = toMin(s.end);
   for (const o of [...shiftsOn(s.clinicId, s.date), ...extra.filter((x) => x.date === s.date)]) {
     if (o.id === s.id || toMin(o.start) >= b || toMin(o.end) <= a) continue;
-    const when = `${o.date} ${o.start}–${o.end}`;
+    const when = `${o.date} ${o.start}–${o.end}${o.branchId !== s.branchId ? ` (${branchName(o.branchId)})` : ""}`;
     if (o.dentistId === s.dentistId) return `${userName(s.dentistId)} มีเวรแล้ว ${when}`;
     if (s.chairId && o.chairId === s.chairId) return `${getDb().chairs.find((c) => c.id === s.chairId)?.name} มีเวรของ ${userName(o.dentistId)} แล้ว ${when}`;
   }
   return null;
 }
 
-function parseShift(req: AuthedRequest, base?: DentistShift): { ok: Pick<DentistShift, "dentistId" | "date" | "start" | "end" | "chairId" | "note"> } | { error: string } {
+function parseShift(req: AuthedRequest, base?: DentistShift): { ok: Pick<DentistShift, "branchId" | "dentistId" | "date" | "start" | "end" | "chairId" | "note"> } | { error: string } {
   const b = (req.body ?? {}) as Record<string, unknown>;
   const db = getDb();
   const clinicId = req.user!.clinicId;
+  const branchId = base?.branchId ?? branchOf(req);
   const dentistId = String(b.dentistId ?? base?.dentistId ?? "");
   if (!db.users.some((u) => u.id === dentistId && u.clinicId === clinicId && (u.role === "dentist" || u.role === "owner") && (u.active !== false || dentistId === base?.dentistId)))
     return { error: "เลือกทันตแพทย์" };
@@ -76,9 +83,10 @@ function parseShift(req: AuthedRequest, base?: DentistShift): { ok: Pick<Dentist
   if (toMin(end) <= toMin(start)) return { error: "เวลาเลิกต้องหลังเวลาเริ่ม" };
   if (toMin(start) < SHIFT_MIN || toMin(end) > SHIFT_MAX) return { error: "เวรต้องอยู่ระหว่าง 07:00–22:00" };
   const chairId = b.chairId === undefined ? base?.chairId : String(b.chairId || "") || undefined;
-  if (chairId && !db.chairs.some((c) => c.id === chairId && c.clinicId === clinicId && (c.active !== false || chairId === base?.chairId))) return { error: "ไม่พบเก้าอี้" };
+  if (chairId && !db.chairs.some((c) => c.id === chairId && c.clinicId === clinicId && c.branchId === branchId && (c.active !== false || chairId === base?.chairId)))
+    return { error: "ไม่พบเก้าอี้ในสาขานี้" };
   const note = b.note === undefined ? base?.note : String(b.note).trim().slice(0, 200) || undefined;
-  return { ok: { dentistId, date, start, end, chairId, note } };
+  return { ok: { branchId, dentistId, date, start, end, chairId, note } };
 }
 
 const MANAGE = ["owner", "receptionist"] as const;
@@ -92,7 +100,7 @@ export function registerScheduleRoutes(app: Express) {
     const to = addDays(from, days);
     res.json(
       getDb()
-        .shifts.filter((s) => s.clinicId === req.user!.clinicId && s.date >= from && s.date < to)
+        .shifts.filter((s) => s.clinicId === req.user!.clinicId && s.branchId === branchOf(req) && s.date >= from && s.date < to)
         .sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start))
         .map(shiftView),
     );
@@ -146,6 +154,7 @@ export function registerScheduleRoutes(app: Express) {
     const affected = db.appointments.filter(
       (a) =>
         a.clinicId === s.clinicId &&
+        a.branchId === s.branchId &&
         a.dentistId === s.dentistId &&
         a.status === "booked" &&
         a.start.slice(0, 10) === s.date &&
@@ -167,7 +176,8 @@ export function registerScheduleRoutes(app: Express) {
     const clinicId = req.user!.clinicId;
     const db = getDb();
     const offset = Math.round((Date.parse(dst) - Date.parse(src)) / 864e5);
-    const source = db.shifts.filter((s) => s.clinicId === clinicId && s.date >= src && s.date < addDays(src, 7));
+    const branchId = branchOf(req);
+    const source = db.shifts.filter((s) => s.clinicId === clinicId && s.branchId === branchId && s.date >= src && s.date < addDays(src, 7));
     if (!source.length) return bad(res, 409, "สัปดาห์ต้นทางไม่มีเวร");
     const now = new Date().toISOString();
     const created: DentistShift[] = [];

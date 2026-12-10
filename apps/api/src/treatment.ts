@@ -6,6 +6,7 @@
  *    (สถานะการเงินของรายการดูจากบิลที่มี planItemId ตรงกัน — ไม่เก็บซ้ำในแผน)
  */
 import crypto from "node:crypto";
+import { branchOf, priceAt } from "./branches.js";
 import type { Express, Response } from "express";
 import { requireRole, type AuthedRequest } from "./auth.js";
 import { invoiceTotal, matchProcedure, newInvoice, validTooth } from "./billing.js";
@@ -125,7 +126,7 @@ function view(plan: TreatmentPlan, withSignature = false) {
 }
 
 /** รายการจากผังฟัน: ซี่ที่มีสถานะ "วางแผน" (ทั้งซี่หรือบางด้าน) และมีชื่อหัตถการ → จับคู่ราคา */
-export function chartSuggestions(db: Db, patient: Patient): TreatmentPlanItem[] {
+export function chartSuggestions(db: Db, patient: Patient, branchId?: string): TreatmentPlanItem[] {
   const procs = db.procedures.filter((p) => p.clinicId === patient.clinicId && p.active !== false);
   // ซี่ที่อยู่ในแผนที่ยังใช้อยู่แล้ว (ยังไม่ทำ) → ไม่เสนอซ้ำ
   const inPlans = new Set(
@@ -148,7 +149,7 @@ export function chartSuggestions(db: Db, patient: Patient): TreatmentPlanItem[] 
         teeth: [r.tooth],
         visit: 1,
         qty: 1,
-        unitPrice: proc?.price ?? 0,
+        unitPrice: proc ? priceAt(proc, branchId) : 0,
         discount: 0,
         status: "planned" as const,
       };
@@ -199,26 +200,27 @@ function parseHead(b: Record<string, unknown>, clinicId: string, current?: Treat
 }
 
 /** นัดของวันนี้ที่ผู้ป่วยมาแล้ว (ใช้ผูกบิล) — ห้องตรวจก่อน แล้วค่อยสถานะอื่น */
-function todaysVisit(db: Db, patientId: string): Appointment | undefined {
+function todaysVisit(db: Db, patientId: string, branchId: string): Appointment | undefined {
   const order = ["in_room", "arrived", "awaiting_payment", "done", "booked"];
   return db.appointments
-    .filter((a) => a.patientId === patientId && a.start.slice(0, 10) === today() && order.includes(a.status))
+    .filter((a) => a.patientId === patientId && a.branchId === branchId && a.start.slice(0, 10) === today() && order.includes(a.status))
     .sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status))[0];
 }
 
 /** บิลร่างของ visit วันนี้ (เปิดใหม่ถ้ายังไม่มี — ไม่ดึงรายการจากผังฟัน เพราะจะซ้ำกับรายการจากแผน) */
-function todaysDraft(db: Db, patient: Patient, userId: string): Invoice {
-  const a = todaysVisit(db, patient.id);
+/** บิลของสาขาที่กำลังทำงาน */
+function todaysDraft(db: Db, patient: Patient, userId: string, branchId: string): Invoice {
+  const a = todaysVisit(db, patient.id, branchId);
   const kindOk = (i: Invoice) => i.status === "draft" && (i.kind ?? "service") === "service";
   let inv = a
     ? db.invoices.find((i) => i.appointmentId === a.id && kindOk(i))
-    : db.invoices.find((i) => i.patientId === patient.id && !i.appointmentId && kindOk(i) && localDate(i.createdAt) === today());
+    : db.invoices.find((i) => i.patientId === patient.id && i.branchId === branchId && !i.appointmentId && kindOk(i) && localDate(i.createdAt) === today());
   if (inv) return inv;
   if (a) {
     inv = newInvoice(db, a, userId, []);
   } else {
     const now = new Date().toISOString();
-    inv = { id: crypto.randomUUID(), clinicId: patient.clinicId, patientId: patient.id, status: "draft", items: [], payments: [], total: 0, createdBy: userId, createdAt: now, updatedAt: now };
+    inv = { id: crypto.randomUUID(), clinicId: patient.clinicId, branchId, patientId: patient.id, status: "draft", items: [], payments: [], total: 0, createdBy: userId, createdAt: now, updatedAt: now };
   }
   db.invoices.push(inv);
   return inv;
@@ -266,7 +268,7 @@ export function registerTreatmentRoutes(app: Express) {
   app.get("/api/patients/:patientId/treatment-plans/suggestions", requireRole(...DOCTOR), (req: AuthedRequest, res) => {
     const p = patientOf(req);
     if (!p) return bad(res, 404, "ไม่พบผู้ป่วย");
-    res.json(chartSuggestions(getDb(), p));
+    res.json(chartSuggestions(getDb(), p, branchOf(req)));
   });
 
   app.post("/api/patients/:patientId/treatment-plans", requireRole(...DOCTOR), async (req: AuthedRequest, res) => {
@@ -276,7 +278,7 @@ export function registerTreatmentRoutes(app: Express) {
     const b = (req.body ?? {}) as Record<string, unknown>;
     const head = parseHead({ ...b, dentistId: b.dentistId ?? req.user!.id }, p.clinicId); // ไม่ระบุ = ผู้สร้าง (หมอ/เจ้าของ)
     if ("error" in head) return bad(res, 400, head.error!);
-    const r = b.fromChart === true && b.items === undefined ? { ok: chartSuggestions(db, p) } : parseItems(b.items ?? [], p.clinicId);
+    const r = b.fromChart === true && b.items === undefined ? { ok: chartSuggestions(db, p, branchOf(req)) } : parseItems(b.items ?? [], p.clinicId);
     if ("error" in r) return bad(res, 400, r.error);
     const now = new Date().toISOString();
     const plan: TreatmentPlan = {
@@ -333,7 +335,7 @@ export function registerTreatmentRoutes(app: Express) {
     if (plan.status !== "draft") return bad(res, 409, "แผนนี้ไม่ได้รอเซ็น");
     if (!plan.items.length) return bad(res, 400, "แผนยังไม่มีรายการ");
     if (plan.validUntil < today()) return bad(res, 409, "ใบเสนอราคาหมดอายุแล้ว — แก้วันยืนราคาก่อน");
-    notify(plan.clinicId, { type: "kiosk:open", planId: plan.id });
+    notify(plan.clinicId, { type: "kiosk:open", branchId: branchOf(req), planId: plan.id });
     res.json({ ok: true });
   });
 
@@ -451,7 +453,7 @@ export function registerTreatmentRoutes(app: Express) {
       const already = billing(plan);
       const toBill = items.filter((i) => !already.has(i.id));
       if (toBill.length) {
-        const inv = todaysDraft(db, patient, req.user!.id);
+        const inv = todaysDraft(db, patient, req.user!.id, branchOf(req));
         for (const i of toBill) {
           // บรรทัดที่บิลดึงจากผังฟัน/นัดเอง (หัตถการเดียวกัน ซี่ซ้อนกัน) → แทนด้วยบรรทัดจากแผน ไม่ให้คิดเงินซ้ำ
           inv.items = inv.items.filter(

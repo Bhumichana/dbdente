@@ -24,6 +24,7 @@ import { draftItems, invoiceTotal } from "../src/billing.js";
 import { addDays as plusDays, chartSuggestions, itemTotal, QUOTE_DAYS } from "../src/treatment.js";
 import { sha256 } from "../src/consent.js";
 import { seedOperations } from "./seed-ops.js";
+import { mainBranchId, newMainBranch } from "../src/branches.js";
 import { createImageSource } from "../src/imaging/index.js";
 import { closeStore, initStore, replaceDb } from "../src/store.js";
 import { hashPassword } from "../src/security.js";
@@ -122,14 +123,21 @@ const rec = (tooth: number, r: Omit<ToothRecord, "tooth" | "updatedAt" | "update
   ...r,
 });
 
+// สาขาเดโม: สาขาหลัก (ข้อมูลทั้งหมด) + สาขาที่ 2 (เก้าอี้ 2 ตัว · หมอกิตติลงตรวจทั้งสองสาขา)
+const MAIN = mainBranchId(clinic.id);
+const B2 = `${clinic.id}-b2`;
 const db: Db = {
   clinics: [clinic],
+  branches: [
+    { ...newMainBranch(clinic.id), createdAt: now },
+    { id: B2, clinicId: clinic.id, name: "สาขาบางนา", code: "B2", address: "99/9 ถนนบางนา-ตราด แขวงบางนา เขตบางนา กรุงเทพฯ 10260 (เดโม)", phone: "02-000-0099", branchNo: "00001", createdAt: now },
+  ],
   users: [
     { id: "u1", clinicId: clinic.id, name: "ทพ. ธนา เจ้าของคลินิก", role: "owner", username: "thana", email: "owner@demo01.dbdente.local" },
     { id: "u2", clinicId: clinic.id, name: "ทพญ. ปริยา รักษ์ฟัน", role: "dentist", username: "priya" },
     { id: "u3", clinicId: clinic.id, name: "มาลี (เคาน์เตอร์)", role: "receptionist", username: "malee" },
     { id: "u4", clinicId: clinic.id, name: "สุดา (ผู้ช่วยทันตแพทย์)", role: "assistant", username: "suda" },
-    { id: "u5", clinicId: clinic.id, name: "ทพ. กิตติ ศักดิ์ดี (จัดฟัน)", role: "dentist", username: "kitti" },
+    { id: "u5", clinicId: clinic.id, name: "ทพ. กิตติ ศักดิ์ดี (จัดฟัน)", role: "dentist", username: "kitti", branchIds: [MAIN, B2] },
   ],
   // รหัสผ่านเดโมเหมือนกันทุกคน (DEMO_PASSWORD) — เจ้าของจะถูกให้ตั้ง MFA ตอนเข้าระบบด้วยรหัสผ่านครั้งแรก
   credentials: await Promise.all(
@@ -189,7 +197,10 @@ const db: Db = {
 
 // ---------- เก้าอี้ + นัดหมายของวันนี้/พรุ่งนี้ (สถานะเหมือนช่วงสายของวัน) ----------
 const chairStatus: Chair["status"][] = ["in_use", "preparing", "in_use", "available", "maintenance"];
-db.chairs = chairStatus.map((status, i) => ({ id: `ch${i + 1}`, clinicId: clinic.id, name: `Unit ${i + 1}`, status, updatedAt: now }));
+db.chairs = [
+  ...chairStatus.map((status, i) => ({ id: `ch${i + 1}`, clinicId: clinic.id, branchId: MAIN, name: `Unit ${i + 1}`, status, updatedAt: now })),
+  ...[1, 2].map((n) => ({ id: `b2ch${n}`, clinicId: clinic.id, branchId: B2, name: `Unit ${n}`, status: "available" as const, updatedAt: now })),
+];
 
 const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Bangkok" });
 const tomorrow = new Date(Date.now() + 864e5).toLocaleDateString("sv-SE", { timeZone: "Asia/Bangkok" });
@@ -219,6 +230,7 @@ const appt = (
 ): Appointment => ({
   id: uid(`appt:${date}:${hm}:${patientId}`).slice(-16),
   clinicId: clinic.id,
+  branchId: MAIN,
   patientId,
   dentistId,
   chairId,
@@ -262,6 +274,7 @@ for (const [pid, method] of [["p4", "cash"], ["p5", "transfer"]] as const) {
   db.invoices.push({
     id: uid(`inv:${a.id}`).slice(-16),
     clinicId: clinic.id,
+    branchId: MAIN,
     patientId: pid,
     appointmentId: a.id,
     status: "paid",
@@ -281,6 +294,7 @@ for (const [pid, method] of [["p4", "cash"], ["p5", "transfer"]] as const) {
   db.invoices.push({
     id: uid(`inv:${a.id}`).slice(-16),
     clinicId: clinic.id,
+    branchId: MAIN,
     patientId: a.patientId,
     appointmentId: a.id,
     status: "draft",

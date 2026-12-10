@@ -14,15 +14,15 @@ import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { navLinksFor } from "@/lib/nav";
 import { useSession } from "@/lib/session";
-import { ROLE_LABEL, type Role, type SettingsUser } from "@/lib/types";
+import { ROLE_LABEL, type Branch, type Role, type SettingsUser } from "@/lib/types";
 import { ActiveBadge, ActiveToggle, EditDialog, isActive, Toolbar, upsert } from "./parts";
 import type { SetData } from "./SettingsPage";
 
 /** สรุปสิทธิ์จากเมนูจริงของบทบาทนั้น (lib/nav.ts) — ไม่ต้องเขียนซ้ำ */
 const roleHint = (r: Role) => `เห็นเมนู: ${navLinksFor(r).map((i) => i.label).join(" · ")}`;
 
-type UserForm = { name: string; role: Role; active: boolean; username: string; email: string; mfaRequired: boolean };
-const EMPTY: UserForm = { name: "", role: "assistant", active: true, username: "", email: "", mfaRequired: false };
+type UserForm = { name: string; role: Role; active: boolean; username: string; email: string; mfaRequired: boolean; branchIds: string[] };
+const EMPTY: UserForm = { name: "", role: "assistant", active: true, username: "", email: "", mfaRequired: false, branchIds: [] };
 type UserAction = "reset-password" | "reset-mfa" | "unlock";
 
 const ACTION_TEXT: Record<UserAction, { title: string; body: (name: string) => string; button: string; done: string }> = {
@@ -47,7 +47,12 @@ const ACTION_TEXT: Record<UserAction, { title: string; body: (name: string) => s
 };
 
 /** ผู้ใช้และบทบาท: ชื่อเข้าระบบ · รหัสชั่วคราว · บังคับ/ล้าง MFA · ปลดล็อก */
-export function UsersTab({ users, setData }: { users: SettingsUser[]; setData: SetData }) {
+export function UsersTab({ users, branches, setData }: { users: SettingsUser[]; branches: Branch[]; setData: SetData }) {
+  const multi = branches.length > 1;
+  const mainId = branches.find((b) => b.main)?.id ?? "";
+  /** สาขาของผู้ใช้ (ว่าง = สาขาหลัก) */
+  const branchesOf = (u: { role: Role; branchIds?: string[] }) =>
+    u.role === "owner" ? "ทุกสาขา" : (u.branchIds?.length ? u.branchIds : [mainId]).map((id) => branches.find((b) => b.id === id)?.name ?? "?").join(", ");
   const me = useSession((s) => s.user);
   const [clinicCode, setClinicCode] = useState("");
   const [showInactive, setShowInactive] = useState(false);
@@ -65,8 +70,16 @@ export function UsersTab({ users, setData }: { users: SettingsUser[]; setData: S
   const open = (u: SettingsUser | "new") => {
     setForm(
       u === "new"
-        ? EMPTY
-        : { name: u.name, role: u.role, active: isActive(u), username: u.username ?? "", email: u.email ?? "", mfaRequired: Boolean(u.mfaRequired) },
+        ? { ...EMPTY, branchIds: mainId ? [mainId] : [] }
+        : {
+            name: u.name,
+            role: u.role,
+            active: isActive(u),
+            username: u.username ?? "",
+            email: u.email ?? "",
+            mfaRequired: Boolean(u.mfaRequired),
+            branchIds: u.branchIds?.length ? u.branchIds : mainId ? [mainId] : [],
+          },
     );
     setEdit(u);
   };
@@ -97,6 +110,7 @@ export function UsersTab({ users, setData }: { users: SettingsUser[]; setData: S
             <TH>ชื่อ</TH>
             <TH>ชื่อผู้ใช้</TH>
             <TH>บทบาท</TH>
+            {multi && <TH>สาขา</TH>}
             <TH>การเข้าระบบ</TH>
             <TH />
           </tr>
@@ -113,6 +127,7 @@ export function UsersTab({ users, setData }: { users: SettingsUser[]; setData: S
                 </TD>
                 <TD className="font-mono text-sm">{u.username ?? <span className="font-sans text-ink-400">ยังไม่ได้ตั้ง</span>}</TD>
                 <TD>{ROLE_LABEL[u.role]}</TD>
+                {multi && <TD className="text-sm">{branchesOf(u)}</TD>}
                 <TD>
                   <span className="flex flex-wrap gap-1">
                     {u.locked && <Badge tone="danger">ล็อกอยู่</Badge>}
@@ -194,6 +209,40 @@ export function UsersTab({ users, setData }: { users: SettingsUser[]; setData: S
             >
               {(p) => <Input {...p} type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />}
             </Field>
+            {multi && form.role !== "owner" && (
+              <fieldset className="grid gap-2">
+                <legend className="mb-1.5 text-sm font-medium text-ink-800">สาขาที่ทำงาน</legend>
+                <div className="flex flex-wrap gap-2">
+                  {branches
+                    .filter((b) => b.active !== false || form.branchIds.includes(b.id))
+                    .map((b) => {
+                      const on = form.branchIds.includes(b.id);
+                      return (
+                        <label
+                          key={b.id}
+                          className={cn(
+                            "flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm",
+                            on ? "border-navy-400 bg-navy-50 font-medium text-navy-900" : "border-ink-200 text-ink-700",
+                          )}
+                        >
+                          <input
+                            type="checkbox"
+                            className="size-4 accent-navy-700"
+                            checked={on}
+                            onChange={(e) =>
+                              setForm({ ...form, branchIds: e.target.checked ? [...form.branchIds, b.id] : form.branchIds.length > 1 ? form.branchIds.filter((x) => x !== b.id) : form.branchIds }) // ต้องมีอย่างน้อย 1 สาขา
+                            }
+                          />
+                          {b.name}
+                        </label>
+                      );
+                    })}
+                </div>
+                <p className="text-xs text-ink-500">
+                  {fe("branchIds") ?? "เห็นคิว บิล และสต็อกเฉพาะสาขาที่เลือก · ทันตแพทย์ที่ลงตรวจหลายสาขาเลือกได้หลายสาขา · เจ้าของเห็นทุกสาขาเสมอ"}
+                </p>
+              </fieldset>
+            )}
             {form.role !== "owner" && (
               <label className="flex items-start gap-3 rounded-lg border border-ink-200 px-3 py-2.5">
                 <input

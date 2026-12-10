@@ -3,6 +3,7 @@
  * ค่าแล็บผูกกับรายการในบิลได้ → ถูกหักก่อนคิด DF
  */
 import crypto from "node:crypto";
+import { branchOf } from "./branches.js";
 import type { Express, Response } from "express";
 import { requireRole, type AuthedRequest } from "./auth.js";
 import { validTooth } from "./billing.js";
@@ -108,7 +109,8 @@ export function registerLabRoutes(app: Express) {
     res.json(
       getDb()
         .labCases.filter((c) => c.clinicId === u.clinicId && (u.role !== "dentist" || c.dentistId === u.id))
-        .filter((c) => !req.query.patientId || c.patientId === req.query.patientId)
+        // หน้างานแล็บ = งานของสาขาที่ทำงานอยู่ · แฟ้มผู้ป่วย = ทุกสาขา
+        .filter((c) => (req.query.patientId ? c.patientId === req.query.patientId : c.branchId === branchOf(req)))
         .map(view)
         .sort((a, b) => Number(b.overdue) - Number(a.overdue) || a.dueDate.localeCompare(b.dueDate)),
     );
@@ -130,7 +132,7 @@ export function registerLabRoutes(app: Express) {
     const r = parse(req);
     if ("error" in r) return bad(res, 400, r.error);
     const now = new Date().toISOString();
-    const c = { id: crypto.randomUUID(), clinicId: req.user!.clinicId, status: "sent", createdBy: req.user!.id, createdAt: now, updatedAt: now, ...r.ok } as LabCase;
+    const c = { id: crypto.randomUUID(), clinicId: req.user!.clinicId, branchId: branchOf(req), status: "sent", createdBy: req.user!.id, createdAt: now, updatedAt: now, ...r.ok } as LabCase;
     getDb().labCases.push(c);
     await save();
     audit({ ...ctx(req), action: "LAB_CASE", patientId: c.patientId, target: `${c.id}:create` });

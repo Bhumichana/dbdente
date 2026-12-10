@@ -35,6 +35,27 @@ export interface Clinic {
 
 export type ClinicStatus = "trial" | "active" | "suspended";
 
+/**
+ * สาขาของคลินิก — ผู้ป่วย/ผังฟัน/แผน/เอกสารใช้ร่วมกันทุกสาขา
+ * แยกตามสาขา: เก้าอี้ นัด/คิว เวร บิล/ใบเสร็จ/ปิดยอด สต็อก เครื่อง EDC งานแล็บ Local Bridge
+ * สาขาหลัก (main) มีเสมอ 1 สาขา · ที่อยู่/เบอร์/เลขสาขาที่ว่าง = ใช้ของคลินิก
+ */
+export interface Branch {
+  id: string;
+  clinicId: string;
+  name: string;
+  /** รหัสสั้นในเลขที่เอกสาร เช่น "B2" → RCB2-6912-0001 (สาขาหลัก = ว่าง → RC6912-0001) */
+  code: string;
+  main?: boolean;
+  /** ข้อมูลบนหัวใบเสร็จของสาขา (ว่าง = ใช้ของคลินิก) */
+  address?: string;
+  phone?: string;
+  /** เลขสาขาตามทะเบียน VAT 5 หลัก (ว่าง = สำนักงานใหญ่) */
+  branchNo?: string;
+  active?: boolean;
+  createdAt: string;
+}
+
 /** คำขอสมัครใช้งานที่รอยืนยันอีเมล (เก็บ hash ของ token และรหัสผ่าน) */
 export interface Signup {
   id: string;
@@ -67,6 +88,8 @@ export interface User {
   email?: string;
   /** เจ้าของสั่งบังคับ MFA (เจ้าของคลินิกถูกบังคับเสมอ) */
   mfaRequired?: boolean;
+  /** สาขาที่ทำงานได้ (เจ้าของ = ทุกสาขาเสมอ · ว่าง = สาขาหลัก) */
+  branchIds?: string[];
 }
 
 /**
@@ -212,6 +235,7 @@ export interface AuditEntry {
     | "SETTINGS"
     | "SIGNUP"
     | "SUBSCRIPTION"
+    | "BRANCH"
     | "LINE_CONFIG"
     | "LINE_LINK"
     | "LINE_UNLINK"
@@ -243,6 +267,7 @@ export type ChairStatus = "available" | "preparing" | "in_use" | "maintenance";
 export interface Chair {
   id: string;
   clinicId: string;
+  branchId: string;
   name: string;
   status: ChairStatus;
   updatedAt: string;
@@ -259,6 +284,7 @@ export type AppointmentStatus = "booked" | "arrived" | "in_room" | "awaiting_pay
 export interface Appointment {
   id: string;
   clinicId: string;
+  branchId: string;
   patientId: string;
   dentistId: string;
   chairId?: string;
@@ -301,6 +327,7 @@ export interface LineChannel {
 export interface DentistShift {
   id: string;
   clinicId: string;
+  branchId: string;
   dentistId: string;
   /** YYYY-MM-DD */
   date: string;
@@ -331,6 +358,8 @@ export interface ProcedureItem {
   materialCost?: number;
   /** วัสดุที่ตัดสต็อกเมื่อรับชำระ (ต่อ 1 หน่วยของรายการ) */
   materials?: { itemId: string; qty: number }[];
+  /** ราคาเฉพาะสาขา (สตางค์) — ไม่มี = ใช้ price */
+  branchPrices?: Record<string, number>;
   /** ต้องเสีย VAT 7% (ราคารวม VAT แล้ว) · ไม่มีค่า = ยกเว้น VAT (ค่ารักษาพยาบาล) — มีผลเมื่อคลินิกจด VAT */
   vat?: boolean;
   /** false = ปิดใช้งาน (ไม่ลบ เพราะเอกสารเก่ายังอ้างถึง) */
@@ -379,6 +408,8 @@ export interface InvoiceItem {
 export type PaymentMethod = "cash" | "transfer" | "card" | "deposit";
 export interface EdcTerminal {
   id: string;
+  /** สาขาที่ตั้งเครื่อง (ไม่มีค่า = สาขาหลัก) */
+  branchId?: string;
   /** ชื่อที่เคาน์เตอร์เห็น เช่น "KBank เคาน์เตอร์ 1" */
   name: string;
   bank: string;
@@ -430,6 +461,7 @@ export interface CardSettlement {
 export interface Invoice {
   id: string;
   clinicId: string;
+  branchId: string;
   patientId: string;
   /** service = ค่ารักษา · deposit = รับมัดจำ (ไม่นับเป็นรายได้) · installment = ค่างวดผ่อน */
   kind?: "service" | "deposit" | "installment";
@@ -466,6 +498,7 @@ export interface Invoice {
 export interface DayClose {
   id: string;
   clinicId: string;
+  branchId: string;
   closedAt: string;
   closedBy: string;
   receiptCount: number;
@@ -717,6 +750,7 @@ export type LabStatus = "sent" | "received" | "fitted" | "remake" | "cancelled";
 export interface LabCase {
   id: string;
   clinicId: string;
+  branchId: string;
   patientId: string;
   dentistId: string;
   labId: string;
@@ -740,6 +774,7 @@ export interface LabCase {
 
 export interface StockLot {
   id: string;
+  branchId: string;
   lot: string;
   expiry?: string; // YYYY-MM-DD
   qty: number;
@@ -759,6 +794,7 @@ export interface StockItem {
 export interface StockMove {
   id: string;
   clinicId: string;
+  branchId: string;
   itemId: string;
   type: "in" | "out" | "adjust";
   /** + เพิ่ม / − ลด */
@@ -794,6 +830,7 @@ export interface BridgeInputStatus {
 export interface Bridge {
   id: string;
   clinicId: string;
+  branchId: string;
   name: string;
   device: string;
   /** SHA-256 ของ token ประจำเครื่อง (ว่าง = ยังไม่ได้จับคู่เครื่อง) */
@@ -845,6 +882,7 @@ export interface BridgeFile {
 }
 
 export interface Db {
+  branches: Branch[];
   clinics: Clinic[];
   users: User[];
   credentials: Credential[];

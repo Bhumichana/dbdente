@@ -9,6 +9,7 @@ import { Alert, EmptyState, Skeleton } from "@/components/ui/feedback";
 import { PageHero } from "@/components/ui/page-hero";
 import { Input } from "@/components/ui/input";
 import { Table, TBody, TD, TH, THead } from "@/components/ui/table";
+import { BranchFilter, branchQuery, type BranchScope } from "@/components/reports/BranchFilter";
 import { api, ApiError } from "@/lib/api";
 import { thaiDate, todayTH } from "@/lib/format";
 import { baht } from "@/lib/money";
@@ -23,15 +24,16 @@ const money = (satang: number) => (satang / 100).toFixed(2);
 /** รายงานบัตรรายเดือน: ยอดรูด − ค่าธรรมเนียม = ยอดที่ธนาคารโอนเข้า (ใช้เทียบ statement) */
 export function CardReport() {
   const [month, setMonth] = useState(todayTH().slice(0, 7));
+  const [branch, setBranch] = useState<BranchScope>("all");
   const [loaded, setLoaded] = useState<Report | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const data = loaded?.month === month ? loaded : null;
+  const data = loaded?.month === month && (loaded.branchId ?? "all") === branch ? loaded : null;
   useEffect(() => {
-    api<Report>(`/api/reports/cards?month=${month}`).then(
+    api<Report>(`/api/reports/cards?month=${month}${branchQuery(branch)}`).then(
       (r) => (setLoaded(r), setError(null)),
       (e: ApiError) => setError(e.message),
     );
-  }, [month]);
+  }, [month, branch]);
 
   function exportCsv() {
     if (!data) return;
@@ -67,6 +69,7 @@ export function CardReport() {
               ปิดยอด
             </Link>
             <Input type="month" aria-label="เดือน" value={month} max={todayTH().slice(0, 7)} onChange={(e) => e.target.value && setMonth(e.target.value)} className="h-10 w-44 rounded-xl" />
+            <BranchFilter value={branch} onChange={setBranch} />
             <Button variant="secondary" className="rounded-xl" disabled={!data?.rows.length} onClick={exportCsv}>
               <Download />
               CSV

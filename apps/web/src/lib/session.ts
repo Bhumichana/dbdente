@@ -8,7 +8,10 @@ import type { User } from "./types";
 interface SessionState {
   token: string | null;
   user: User | null;
+  /** สาขาที่กำลังทำงาน (ส่งเป็น X-Branch-Id ทุกคำขอ) · null = ให้ server เลือกสาขาแรกที่มีสิทธิ์ */
+  branchId: string | null;
   setSession: (token: string, user: User) => void;
+  setBranch: (branchId: string) => void;
   logout: () => void;
 }
 
@@ -17,8 +20,11 @@ export const useSession = create<SessionState>()(
     (set) => ({
       token: null,
       user: null,
-      setSession: (token, user) => set({ token, user }),
-      logout: () => set({ token: null, user: null }),
+      branchId: null,
+      // เข้าระบบใหม่ (อาจเป็นคนละคน/คลินิก) → เริ่มที่สาขาแรกของผู้ใช้
+      setSession: (token, user) => set({ token, user, branchId: null }),
+      setBranch: (branchId) => set({ branchId }),
+      logout: () => set({ token: null, user: null, branchId: null }),
     }),
     { name: "dbdente-session" },
   ),

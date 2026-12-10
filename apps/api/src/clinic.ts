@@ -11,6 +11,7 @@ import type { Appointment, AppointmentStatus, Chair, ChairStatus, Patient, Role 
 import { notify } from "./realtime.js";
 import { audit, getDb, save } from "./store.js";
 import { offShift } from "./schedule.js";
+import { branchOf } from "./branches.js";
 
 const TZ = "Asia/Bangkok";
 /** YYYY-MM-DDTHH:mm ตามเวลาไทย */
@@ -99,6 +100,7 @@ function view(a: Appointment, showMoney = false) {
     },
     dentistName: db.users.find((u) => u.id === a.dentistId)?.name,
     chairName: db.chairs.find((c) => c.id === a.chairId)?.name,
+    branchName: db.branches.find((b) => b.id === a.branchId)?.name,
   };
 }
 
@@ -124,6 +126,8 @@ function parseAppointment(req: AuthedRequest, base?: Appointment) {
   const body = (req.body ?? {}) as Record<string, unknown>;
   const db = getDb();
   const clinicId = req.user!.clinicId;
+  // นัดอยู่สาขาเดิมตลอด (นัดใหม่ = สาขาที่กำลังทำงาน)
+  const branchId = base?.branchId ?? branchOf(req);
   const patientId = String(body.patientId ?? base?.patientId ?? "");
   if (!db.patients.some((p) => p.id === patientId && p.clinicId === clinicId)) return { error: "เลือกผู้ป่วย" };
   const dentistId = String(body.dentistId ?? base?.dentistId ?? "");
@@ -131,7 +135,8 @@ function parseAppointment(req: AuthedRequest, base?: Appointment) {
   if (!db.users.some((u) => u.id === dentistId && u.clinicId === clinicId && (u.role === "dentist" || u.role === "owner") && (u.active !== false || dentistId === base?.dentistId)))
     return { error: "เลือกทันตแพทย์" };
   const chairId = body.chairId === undefined ? base?.chairId : String(body.chairId || "") || undefined;
-  if (chairId && !db.chairs.some((c) => c.id === chairId && c.clinicId === clinicId && (c.active !== false || chairId === base?.chairId))) return { error: "ไม่พบเก้าอี้" };
+  if (chairId && !db.chairs.some((c) => c.id === chairId && c.clinicId === clinicId && c.branchId === branchId && (c.active !== false || chairId === base?.chairId)))
+    return { error: "ไม่พบเก้าอี้ในสาขานี้" };
   const start = String(body.start ?? base?.start ?? "");
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(start) || minutesOf(start) % 5) return { error: "เวลานัดไม่ถูกต้อง" };
   const durationMin = Number(body.durationMin ?? base?.durationMin ?? 30);
@@ -139,11 +144,12 @@ function parseAppointment(req: AuthedRequest, base?: Appointment) {
   const procedure = String(body.procedure ?? base?.procedure ?? "").trim().slice(0, 200);
   if (!procedure) return { error: "ระบุหัตถการ" };
   const note = body.note === undefined ? base?.note : String(body.note).trim().slice(0, 500) || undefined;
-  return { ok: { patientId, dentistId, chairId, start, durationMin, procedure, note } };
+  return { ok: { branchId, patientId, dentistId, chairId, start, durationMin, procedure, note } };
 }
 
-function nextQueueNo(clinicId: string, date: string) {
-  const n = getDb().appointments.filter((a) => a.clinicId === clinicId && a.start.startsWith(date) && a.queueNo).length;
+/** เลขคิวรันต่อวัน แยกตามสาขา */
+function nextQueueNo(branchId: string, date: string) {
+  const n = getDb().appointments.filter((a) => a.branchId === branchId && a.start.startsWith(date) && a.queueNo).length;
   return `A${String(n + 1).padStart(3, "0")}`;
 }
 
@@ -175,7 +181,8 @@ export function registerClinicRoutes(app: Express) {
   });
 
   app.get("/api/chairs", (req: AuthedRequest, res) => {
-    res.json(getDb().chairs.filter((c) => c.clinicId === req.user!.clinicId && c.active !== false));
+    const branchId = branchOf(req);
+    res.json(getDb().chairs.filter((c) => c.clinicId === req.user!.clinicId && c.branchId === branchId && c.active !== false));
   });
 
   app.put("/api/chairs/:id", requireRole("owner", "receptionist", "assistant"), async (req: AuthedRequest, res) => {
@@ -232,7 +239,7 @@ export function registerClinicRoutes(app: Express) {
     const today = todayLocal();
     res.json(
       db.appointments
-        .filter((a) => a.clinicId === req.user!.clinicId && a.start.startsWith(today) && a.queueNo && ["arrived", "in_room"].includes(a.status))
+        .filter((a) => a.clinicId === req.user!.clinicId && a.branchId === branchOf(req) && a.start.startsWith(today) && a.queueNo && ["arrived", "in_room"].includes(a.status))
         .sort((a, b) => (a.calledAt ?? a.arrivedAt ?? "").localeCompare(b.calledAt ?? b.arrivedAt ?? ""))
         .map((a) => ({
           queueNo: a.queueNo,
@@ -263,7 +270,7 @@ export function registerClinicRoutes(app: Express) {
     const end = to.toISOString().slice(0, 10);
     res.json(
       getDb()
-        .appointments.filter((a) => a.clinicId === req.user!.clinicId && a.start >= date && a.start < end)
+        .appointments.filter((a) => a.clinicId === req.user!.clinicId && a.branchId === branchOf(req) && a.start >= date && a.start < end)
         .sort((a, b) => a.start.localeCompare(b.start))
         .map(v),
     );
@@ -285,7 +292,7 @@ export function registerClinicRoutes(app: Express) {
     const c = conflict(a);
     if (c) return bad(res, 409, c);
     // นอกเวรหมอ → ถามยืนยันก่อน (ส่ง allowOffShift: true มาเพื่อบันทึกต่อ)
-    const off = offShift(a.clinicId, a.dentistId, a.start, a.durationMin);
+    const off = offShift(a.clinicId, a.dentistId, a.start, a.durationMin, a.branchId);
     if (off && req.body?.allowOffShift !== true) return bad(res, 409, off, { code: "off_shift" });
     getDb().appointments.push(a);
     lineAfterAppointment(a, "created", req.user!.id);
@@ -306,7 +313,7 @@ export function registerClinicRoutes(app: Express) {
     const c = conflict(next);
     if (c) return bad(res, 409, c);
     const moved = next.start !== a.start || next.dentistId !== a.dentistId || next.durationMin !== a.durationMin;
-    const off = moved && offShift(a.clinicId, next.dentistId, next.start, next.durationMin);
+    const off = moved && offShift(a.clinicId, next.dentistId, next.start, next.durationMin, a.branchId);
     if (off && req.body?.allowOffShift !== true) return bad(res, 409, off, { code: "off_shift" });
     const timeChanged = next.start !== a.start;
     Object.assign(a, r.ok, { updatedAt: new Date().toISOString() });
@@ -330,11 +337,11 @@ export function registerClinicRoutes(app: Express) {
 
     if (to === "arrived") {
       a.arrivedAt = now;
-      a.queueNo ??= nextQueueNo(a.clinicId, a.start.slice(0, 10));
+      a.queueNo ??= nextQueueNo(a.branchId, a.start.slice(0, 10));
     }
     if (to === "in_room") {
       const chairId = String(req.body?.chairId ?? a.chairId ?? "");
-      const chair = db.chairs.find((c) => c.id === chairId && c.clinicId === a.clinicId);
+      const chair = db.chairs.find((c) => c.id === chairId && c.clinicId === a.clinicId && c.branchId === a.branchId);
       if (!chair) return bad(res, 400, "เลือกเก้าอี้");
       if (chair.status === "maintenance") return bad(res, 409, `${chair.name} ปิดซ่อมอยู่`);
       const busy = db.appointments.find((x) => x.chairId === chair.id && x.status === "in_room");
@@ -382,7 +389,7 @@ export function registerClinicRoutes(app: Express) {
       status: "arrived",
       walkIn: true,
       arrivedAt: now,
-      queueNo: nextQueueNo(req.user!.clinicId, start.slice(0, 10)),
+      queueNo: nextQueueNo(r.ok!.branchId, start.slice(0, 10)),
       createdBy: req.user!.id,
       createdAt: now,
       updatedAt: now,
@@ -399,6 +406,7 @@ function callOut(a: Appointment) {
   const db = getDb();
   notify(a.clinicId, {
     type: "queue:call",
+    branchId: a.branchId,
     queueNo: a.queueNo ?? "",
     chairName: db.chairs.find((c) => c.id === a.chairId)?.name ?? "",
     maskedName: maskName(db.patients.find((p) => p.id === a.patientId)?.fullName ?? ""),

@@ -20,7 +20,15 @@ function getSocket(token: string) {
   return socket;
 }
 
+/** event ที่ระบุสาขา → รับเฉพาะของสาขาที่เครื่องนี้ทำงานอยู่ */
+const otherBranch = (p: unknown) => {
+  const b = (p as { branchId?: string } | null)?.branchId;
+  const mine = useSession.getState().branchId;
+  return !!b && !!mine && b !== mine;
+};
+
 export interface QueueCall {
+  branchId?: string;
   queueNo: string;
   chairName: string;
   maskedName: string;
@@ -39,7 +47,7 @@ export function useRealtime(onChange: () => void, onCall?: (c: QueueCall) => voi
     if (!token) return;
     const s = getSocket(token);
     const changed = () => handlers.current.onChange();
-    const called = (c: QueueCall) => handlers.current.onCall?.(c);
+    const called = (c: QueueCall) => !otherBranch(c) && handlers.current.onCall?.(c);
     const up = () => {
       setConnected(true);
       handlers.current.onChange(); // ต่อกลับมาแล้วดึงข้อมูลใหม่ เผื่อพลาด event ระหว่างหลุด
@@ -78,7 +86,7 @@ export function useSocketEvent<T = unknown>(event: string, handler: (payload: T)
   useEffect(() => {
     if (!token) return;
     const s = getSocket(token);
-    const on = (p: T) => ref.current.handler(p);
+    const on = (p: T) => !otherBranch(p) && ref.current.handler(p);
     const up = () => {
       setConnected(true);
       ref.current.onReconnect?.();

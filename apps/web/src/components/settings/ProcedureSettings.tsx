@@ -46,9 +46,11 @@ type ProcForm = {
   materials: { itemId: string; qty: string }[];
   vat: boolean;
   active: boolean;
+  /** ราคาเฉพาะสาขา (0 = ใช้ราคากลาง) */
+  branchPrices: Record<string, number>;
 };
 
-const blankProc = (category = ""): ProcForm => ({ code: "", name: "", category, price: 0, materialCost: 0, keywords: "", materials: [], vat: false, active: true });
+const blankProc = (category = ""): ProcForm => ({ code: "", name: "", category, price: 0, materialCost: 0, keywords: "", materials: [], vat: false, active: true, branchPrices: {} });
 
 export function ProcedureSettings({ data, setData }: { data: SettingsData; setData: SetData }) {
   const [q, setQ] = useState("");
@@ -58,6 +60,9 @@ export function ProcedureSettings({ data, setData }: { data: SettingsData; setDa
   const categories = [...new Set(data.procedures.map((p) => p.category))].sort((a, b) => a.localeCompare(b, "th"));
   const materialName = Object.fromEntries(data.materials.map((m) => [m.id, m]));
   const activeMaterials = data.materials.filter(isActive);
+  // สาขาที่ตั้งราคาแยกได้ (สาขาหลักใช้ราคากลางเสมอ)
+  const otherBranches = data.branches.filter((b) => !b.main && b.active !== false);
+  const branchName = (id: string) => data.branches.find((b) => b.id === id)?.name ?? "สาขา";
 
   const shown = data.procedures
     .filter((p) => (showInactive || isActive(p)) && matches(q, p.name, p.code, p.category, ...p.keywords))
@@ -78,6 +83,7 @@ export function ProcedureSettings({ data, setData }: { data: SettingsData; setDa
             materials: (p.materials ?? []).map((m) => ({ itemId: m.itemId, qty: String(m.qty) })),
             vat: !!p.vat,
             active: isActive(p),
+            branchPrices: { ...(p.branchPrices ?? {}) },
           },
     );
     setEdit(p);
@@ -134,7 +140,14 @@ export function ProcedureSettings({ data, setData }: { data: SettingsData; setDa
                         )}
                         {p.keywords.length > 0 && <span className="block text-xs text-ink-500">คำจับคู่: {p.keywords.join(", ")}</span>}
                       </TD>
-                      <TD num>{baht(p.price)}</TD>
+                      <TD num>
+                        {baht(p.price)}
+                        {Object.entries(p.branchPrices ?? {}).map(([id, v]) => (
+                          <span key={id} className="block text-xs text-ink-500">
+                            {branchName(id)} {baht(v)}
+                          </span>
+                        ))}
+                      </TD>
                       <TD num className="text-ink-500">
                         {p.materialCost ? baht(p.materialCost) : "—"}
                       </TD>
@@ -171,6 +184,7 @@ export function ProcedureSettings({ data, setData }: { data: SettingsData; setDa
           ...form,
           keywords: form.keywords.split(/[,\n]/).map((k) => k.trim()).filter(Boolean),
           materials: form.materials.filter((m) => m.itemId).map((m) => ({ itemId: m.itemId, qty: Number(m.qty) })),
+          branchPrices: Object.fromEntries(Object.entries(form.branchPrices).filter(([, v]) => v > 0)),
         })}
         savedMessage="บันทึกหัตถการแล้ว"
         onSaved={(row) => setData((d) => d && { ...d, procedures: upsert(d.procedures, row) })}
@@ -196,6 +210,28 @@ export function ProcedureSettings({ data, setData }: { data: SettingsData; setDa
                 {(p) => <MoneyInput {...p} value={form.materialCost} onValue={(materialCost) => setForm({ ...form, materialCost })} blankZero placeholder="0" />}
               </Field>
             </div>
+            {otherBranches.length > 0 && (
+              <fieldset className="grid gap-2 rounded-lg border border-ink-200 p-3">
+                <legend className="px-1 text-sm font-medium text-ink-700">ราคาเฉพาะสาขา</legend>
+                <p className="-mt-1 text-xs text-ink-500">เว้นว่าง = ใช้ราคากลาง ({baht(form.price)}) · สาขาหลักใช้ราคากลางเสมอ</p>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  {otherBranches.map((b) => (
+                    <Field key={b.id} label={b.name} error={null}>
+                      {(p) => (
+                        <MoneyInput
+                          {...p}
+                          value={form.branchPrices[b.id] ?? 0}
+                          onValue={(v) => setForm({ ...form, branchPrices: { ...form.branchPrices, [b.id]: v } })}
+                          blankZero
+                          placeholder={baht(form.price)}
+                        />
+                      )}
+                    </Field>
+                  ))}
+                </div>
+                {fe("branchPrices") && <p className="text-sm text-danger">{fe("branchPrices")}</p>}
+              </fieldset>
+            )}
             <label className="flex items-start gap-2 text-sm">
               <input type="checkbox" className="mt-0.5 size-4 accent-navy-700" checked={form.vat} onChange={(e) => setForm({ ...form, vat: e.target.checked })} />
               <span>

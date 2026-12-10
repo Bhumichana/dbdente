@@ -14,6 +14,7 @@ import { manualFor } from "@/lib/manual";
 import { homeFor, isActive, navFor, navItemFor, type NavItem } from "@/lib/nav";
 import { useHydrated, useSession } from "@/lib/session";
 import { ROLE_LABEL, type User } from "@/lib/types";
+import { BranchSwitcher } from "./BranchSwitcher";
 import { PatientSearch } from "./PatientSearch";
 import { SubscriptionBanner } from "./SubscriptionBanner";
 
@@ -103,6 +104,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <span className="hidden flex-1 truncate text-left sm:inline">ค้นหาผู้ป่วย (ชื่อ, HN, เบอร์โทร)</span>
               <kbd className="hidden rounded-md border border-navy-100 bg-navy-50 px-1.5 py-0.5 font-sans text-[11px] text-navy-800 lg:inline">Ctrl + K</kbd>
             </button>
+            {me && <BranchSwitcher />}
             {me && pathname !== "/help" && <HelpLink pathname={pathname} />}
             {me && (
               <Link

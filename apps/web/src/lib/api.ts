@@ -20,10 +20,15 @@ export class ApiError extends Error {
   }
 }
 
+/** header ที่ทุกคำขอต้องมี: token + สาขาที่กำลังทำงาน */
+export function authHeaders(): Record<string, string> {
+  const { token, branchId } = useSession.getState();
+  return { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(branchId ? { "X-Branch-Id": branchId } : {}) };
+}
+
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = useSession.getState().token;
   const headers = new Headers(init.headers);
-  if (token) headers.set("Authorization", `Bearer ${token}`);
+  for (const [k, v] of Object.entries(authHeaders())) headers.set(k, v);
   if (init.body && !(init.body instanceof FormData)) headers.set("Content-Type", "application/json");
   const res = await fetch(`${apiBase()}${path}`, { ...init, headers });
   // token หมดอายุ → ล้าง session แล้ว RequireSession จะพากลับหน้าแรกเอง
@@ -37,8 +42,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 /** ดึงไฟล์ภาพแบบมี Authorization แล้วคืนเป็น object URL (ใช้กับ <img>) */
 export async function fetchBlobUrl(path: string) {
-  const token = useSession.getState().token;
-  const res = await fetch(`${apiBase()}${path}`, { headers: { Authorization: `Bearer ${token}` } });
+  const res = await fetch(`${apiBase()}${path}`, { headers: authHeaders() });
   if (!res.ok) throw new ApiError(res.status, res.statusText);
   return URL.createObjectURL(await res.blob());
 }
@@ -48,8 +52,7 @@ export const imageFileUrl = (patientId: string, sop: string) =>
 
 /** ดาวน์โหลดไฟล์จาก API (แนบ Authorization) แล้วบันทึกลงเครื่อง */
 export async function downloadFile(path: string, filename: string) {
-  const token = useSession.getState().token;
-  const res = await fetch(`${apiBase()}${path}`, { headers: { Authorization: `Bearer ${token}` } });
+  const res = await fetch(`${apiBase()}${path}`, { headers: authHeaders() });
   if (!res.ok) throw new ApiError(res.status, (await res.json().catch(() => ({}))).error ?? res.statusText);
   const url = URL.createObjectURL(await res.blob());
   const a = Object.assign(document.createElement("a"), { href: url, download: filename });

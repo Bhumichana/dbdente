@@ -1,11 +1,12 @@
 "use client";
 
-import { CalendarCheck, CalendarDays, ChartColumn, FlaskConical, Layers, Package, Receipt, Stethoscope, TrendingDown, TrendingUp, UserPlus, UserRoundCheck, Wallet } from "lucide-react";
+import { CalendarCheck, CalendarDays, ChartColumn, FlaskConical, Layers, Package, Receipt, Stethoscope, Store, TrendingDown, TrendingUp, UserPlus, UserRoundCheck, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { buttonClass } from "@/components/ui/button";
 import { Card, CardHeader, SURFACE } from "@/components/ui/card";
 import { Alert, EmptyState, Skeleton } from "@/components/ui/feedback";
+import { BranchFilter, branchQuery, type BranchScope } from "./BranchFilter";
 import { PageHero } from "@/components/ui/page-hero";
 import { StatCard } from "@/components/ui/stat-card";
 import { api, ApiError } from "@/lib/api";
@@ -38,13 +39,14 @@ const short = (satang: number) => {
 export function Dashboard() {
   const role = useRole();
   const [range, setRange] = useState<Range>("30");
+  const [branch, setBranch] = useState<BranchScope>("all");
   const [data, setData] = useState<ReportSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { from, to } = rangeOf(range);
   useEffect(() => {
     if (role === "receptionist") return;
-    api<ReportSummary>(`/api/reports/summary?from=${from}&to=${to}`).then(setData, (e: ApiError) => setError(e.message));
-  }, [from, to, role]);
+    api<ReportSummary>(`/api/reports/summary?from=${from}&to=${to}${branchQuery(branch)}`).then(setData, (e: ApiError) => setError(e.message));
+  }, [from, to, role, branch]);
 
   if (role === "receptionist")
     return (
@@ -107,6 +109,7 @@ export function Dashboard() {
             </button>
           ))}
         </div>
+        <BranchFilter value={branch} onChange={setBranch} className="ml-auto" />
       </div>
 
       {!data || !k ? (
@@ -159,6 +162,12 @@ export function Dashboard() {
             <DailyBars days={data.byDay} />
           </Card>
 
+          {(data.byBranch?.length ?? 0) > 1 && (
+            <Card>
+              <CardHeader title={title(<Store />, "รายได้ตามสาขา")} />
+              <RankBars rows={data.byBranch!} total={k.revenue} />
+            </Card>
+          )}
           <div className={cn("grid gap-5", data.byDentist.length > 0 && "lg:grid-cols-2")}>
             {data.byDentist.length > 0 && (
               <Card>

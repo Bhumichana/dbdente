@@ -1,11 +1,14 @@
 import type { NextFunction, Request, Response } from "express";
 import jwt from "jsonwebtoken";
+import { resolveBranch } from "./branches.js";
 import { config } from "./config.js";
 import type { Credential, Role, User } from "./domain.js";
 import { clinicScope, getDb, withClinic } from "./store.js";
 
 export interface AuthedRequest extends Request {
   user?: User;
+  /** สาขาที่กำลังทำงาน (header X-Branch-Id ตรวจกับสิทธิ์แล้ว) */
+  branchId?: string;
 }
 
 /** ข้อมูลลับของผู้ใช้ (สร้างใหม่ถ้ายังไม่มี — ยังไม่บันทึกจนกว่าจะ save) */
@@ -72,6 +75,7 @@ export function requireAuth(req: AuthedRequest, res: Response, next: NextFunctio
     const user = userOf(claims);
     if (!user) return void res.status(401).json({ error: "unauthorized" });
     req.user = user;
+    req.branchId = resolveBranch(user, req.get("x-branch-id") ?? undefined);
     next();
   });
 }

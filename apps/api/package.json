@@ -21,6 +21,7 @@
     "test:df-accounts": "tsx scripts/test-df-accounts.ts",
     "test:schedule": "tsx scripts/test-schedule.ts",
     "test:line": "tsx scripts/test-line.ts",
+    "test:branches": "tsx scripts/test-branches.ts",
     "backup": "tsx scripts/backup.ts",
     "pacs-backup": "tsx scripts/pacs-backup.ts",
     "test:retention": "tsx scripts/test-backup-retention.ts",

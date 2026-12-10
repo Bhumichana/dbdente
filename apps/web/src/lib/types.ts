@@ -243,6 +243,8 @@ export interface EdcTerminal {
   tid?: string;
   mdrCredit: number;
   mdrDebit: number;
+  /** สาขาที่ตั้งเครื่อง (ไม่ระบุ = สาขาหลัก) */
+  branchId?: string;
   active?: boolean;
 }
 /** "Visa เครดิต ••4242 · อนุมัติ A1B2C3 · KBank 1" */
@@ -259,6 +261,8 @@ export interface CardSettlement {
   fee: number;
 }
 export interface CardReport {
+  /** "all" = ทุกสาขา */
+  branchId?: string;
   month: string;
   rows: {
     invoiceId: string;
@@ -345,6 +349,8 @@ export interface SalesTaxRow {
   total: number;
 }
 export interface SalesTaxReport {
+  /** "all" = ทุกสาขา */
+  branchId?: string;
   month: string;
   vatRegistered: boolean;
   seller: InvoiceParty;
@@ -800,6 +806,9 @@ export interface ReportSummary {
   from: string;
   to: string;
   scope: "clinic" | "self";
+  branchId?: string;
+  /** เจ้าของ + ทุกสาขา: รายได้แยกสาขา */
+  byBranch?: { id: string; label: string; revenue: number }[];
   kpis: {
     revenue: number;
     prevRevenue: number;
@@ -840,6 +849,8 @@ export interface SettingsProcedure {
   materialCost?: number;
   materials?: { itemId: string; qty: number }[];
   vat?: boolean;
+  /** ราคาเฉพาะสาขา (สตางค์) — สาขาที่ไม่มีในนี้ใช้ราคากลาง */
+  branchPrices?: Record<string, number>;
   active?: boolean;
 }
 export interface SettingsMaterial {
@@ -861,6 +872,7 @@ export interface SettingsLab {
 }
 export interface SettingsChair {
   id: string;
+  branchId: string;
   name: string;
   status: ChairStatus;
   upcoming: number;
@@ -870,6 +882,8 @@ export interface SettingsUser {
   id: string;
   name: string;
   role: Role;
+  /** สาขาที่ทำงานได้ (ว่าง = สาขาหลัก · เจ้าของเห็นทุกสาขา) */
+  branchIds?: string[];
   active?: boolean;
   username?: string;
   email?: string;
@@ -891,4 +905,21 @@ export interface SettingsData {
   labs: SettingsLab[];
   chairs: SettingsChair[];
   users: SettingsUser[];
+  branches: Branch[];
+}
+export interface Branch {
+  id: string;
+  name: string;
+  /** รหัสในเลขเอกสาร (สาขาหลัก = ว่าง) */
+  code: string;
+  main?: boolean;
+  address?: string;
+  phone?: string;
+  /** เลขสาขา 5 หลักตามทะเบียน ภ.พ.20 */
+  branchNo?: string;
+  active?: boolean;
+  createdAt: string;
+  /** จาก /api/settings/branches */
+  chairs?: number;
+  staff?: number;
 }

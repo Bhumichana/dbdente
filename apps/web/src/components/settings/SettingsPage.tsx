@@ -1,13 +1,13 @@
 "use client";
 
-import { Armchair, Building2, FileSignature, FlaskConical, KeyRound, MessageCircle, Package, Pencil, Stethoscope, Users } from "lucide-react";
+import { Armchair, Building2, Store, FileSignature, FlaskConical, KeyRound, MessageCircle, Package, Pencil, Stethoscope, Users } from "lucide-react";
 import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Alert, Skeleton } from "@/components/ui/feedback";
 import { PageHero } from "@/components/ui/page-hero";
-import { Field, Input, Textarea } from "@/components/ui/input";
+import { Field, Input, Select, Textarea } from "@/components/ui/input";
 import { TBody, TD, TH, THead, Table } from "@/components/ui/table";
 import { EdcSettings } from "./EdcSettings";
 import { LineSettings } from "./LineSettings";
@@ -16,9 +16,10 @@ import { toast } from "@/components/ui/toast";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { useSession } from "@/lib/session";
-import type { SettingsChair, SettingsClinic, SettingsData, SettingsLab } from "@/lib/types";
+import type { Branch, SettingsChair, SettingsClinic, SettingsData, SettingsLab } from "@/lib/types";
 import { ActiveBadge, ActiveToggle, EditDialog, isActive, Toolbar, upsert } from "./parts";
 import { BackupCard } from "./BackupCard";
+import { BranchesTab } from "./BranchesTab";
 import { ConsentTemplatesTab } from "./ConsentTemplates";
 import { MaterialSettings, ProcedureSettings } from "./ProcedureSettings";
 import { UsersTab } from "./UsersTab";
@@ -27,6 +28,7 @@ export type SetData = Dispatch<SetStateAction<SettingsData | null>>;
 
 const TABS = [
   { value: "clinic", label: "ข้อมูลคลินิก", icon: Building2 },
+  { value: "branches", label: "สาขา", icon: Store },
   { value: "procedures", label: "หัตถการและราคา", icon: Stethoscope },
   { value: "materials", label: "วัสดุ", icon: Package },
   { value: "consents", label: "เอกสารยินยอม", icon: FileSignature },
@@ -74,7 +76,10 @@ export function SettingsPage() {
       </TabsList>
       <div className="mx-auto w-full max-w-6xl p-4 sm:p-6">
         <TabsContent value="clinic">
-          <ClinicTab clinic={data.clinic} setData={setData} />
+          <ClinicTab clinic={data.clinic} branches={data.branches} setData={setData} />
+        </TabsContent>
+        <TabsContent value="branches">
+          <BranchesTab branches={data.branches} setData={setData} />
         </TabsContent>
         <TabsContent value="procedures">
           <ProcedureSettings data={data} setData={setData} />
@@ -89,10 +94,10 @@ export function SettingsPage() {
           <LabsTab labs={data.labs} setData={setData} />
         </TabsContent>
         <TabsContent value="chairs">
-          <ChairsTab chairs={data.chairs} setData={setData} />
+          <ChairsTab chairs={data.chairs} branches={data.branches} setData={setData} />
         </TabsContent>
         <TabsContent value="users">
-          <UsersTab users={data.users} setData={setData} />
+          <UsersTab users={data.users} branches={data.branches} setData={setData} />
         </TabsContent>
         <TabsContent value="line">
           <LineSettings />
@@ -103,7 +108,7 @@ export function SettingsPage() {
 }
 
 // ---------- ข้อมูลคลินิก + PIN Kiosk ----------
-function ClinicTab({ clinic, setData }: { clinic: SettingsClinic; setData: SetData }) {
+function ClinicTab({ clinic, branches, setData }: { clinic: SettingsClinic; branches: Branch[]; setData: SetData }) {
   const formOf = (c: SettingsClinic) => ({ name: c.name, address: c.address ?? "", taxId: c.taxId ?? "", phone: c.phone ?? "", vatRegistered: !!c.vatRegistered, branchNo: c.branchNo ?? "" });
   const [form, setForm] = useState(() => formOf(clinic));
   const [busy, setBusy] = useState(false);
@@ -150,7 +155,7 @@ function ClinicTab({ clinic, setData }: { clinic: SettingsClinic; setData: SetDa
           <Field label="ชื่อคลินิก" error={fe("name")}>
             {(p) => <Input {...p} value={form.name} onChange={set("name")} />}
           </Field>
-          <Field label="ที่อยู่" error={fe("address")}>
+          <Field label="ที่อยู่" hint={branches.length > 1 ? "หัวใบเสร็จของสาขาหลัก — สาขาอื่นตั้งที่แท็บ “สาขา”" : undefined} error={fe("address")}>
             {(p) => <Textarea {...p} value={form.address} onChange={set("address")} rows={2} />}
           </Field>
           <div className="grid items-start gap-4 sm:grid-cols-2">
@@ -240,7 +245,7 @@ function ClinicTab({ clinic, setData }: { clinic: SettingsClinic; setData: SetDa
         </form>
       </Card>
       <BackupCard />
-      <EdcSettings terminals={clinic.edcTerminals ?? []} setData={setData} />
+      <EdcSettings terminals={clinic.edcTerminals ?? []} branches={branches} setData={setData} />
     </div>
   );
 }
@@ -324,15 +329,22 @@ function LabsTab({ labs, setData }: { labs: SettingsLab[]; setData: SetData }) {
 // ---------- เก้าอี้ทำฟัน ----------
 const CHAIR_STATUS = { available: "ว่าง", preparing: "เตรียมห้อง", in_use: "มีผู้ป่วย", maintenance: "ปิดซ่อม" } as const;
 
-function ChairsTab({ chairs, setData }: { chairs: SettingsChair[]; setData: SetData }) {
+function ChairsTab({ chairs, branches, setData }: { chairs: SettingsChair[]; branches: Branch[]; setData: SetData }) {
   const [showInactive, setShowInactive] = useState(false);
   const [edit, setEdit] = useState<SettingsChair | "new" | null>(null);
-  const [form, setForm] = useState({ name: "", active: true });
+  const live = branches.filter(isActive);
+  const multi = branches.length > 1;
+  const [form, setForm] = useState({ name: "", active: true, branchId: "" });
+  const branchName = (id: string) => branches.find((b) => b.id === id)?.name ?? "—";
   const open = (c: SettingsChair | "new") => {
-    setForm(c === "new" ? { name: `ห้อง ${chairs.length + 1}`, active: true } : { name: c.name, active: isActive(c) });
+    const branchId = c === "new" ? (live.find((b) => b.main) ?? live[0])?.id ?? "" : c.branchId;
+    const count = chairs.filter((x) => x.branchId === branchId).length;
+    setForm(c === "new" ? { name: `ห้อง ${count + 1}`, active: true, branchId } : { name: c.name, active: isActive(c), branchId });
     setEdit(c);
   };
-  const shown = chairs.filter((c) => showInactive || isActive(c));
+  // จัดกลุ่มตามสาขา (ลำดับเดียวกับแท็บสาขา)
+  const order = (id: string) => branches.findIndex((b) => b.id === id);
+  const shown = chairs.filter((c) => showInactive || isActive(c)).sort((a, b) => order(a.branchId) - order(b.branchId));
 
   return (
     <div className="grid gap-4">
@@ -343,6 +355,7 @@ function ChairsTab({ chairs, setData }: { chairs: SettingsChair[]; setData: SetD
         <THead>
           <tr>
             <TH>ชื่อ</TH>
+            {multi && <TH>สาขา</TH>}
             <TH>สถานะตอนนี้</TH>
             <TH className="text-right">นัดล่วงหน้า</TH>
             <TH />
@@ -355,6 +368,7 @@ function ChairsTab({ chairs, setData }: { chairs: SettingsChair[]; setData: SetD
                 {c.name}
                 <ActiveBadge active={isActive(c)} />
               </TD>
+              {multi && <TD>{branchName(c.branchId)}</TD>}
               <TD>{isActive(c) ? CHAIR_STATUS[c.status] : "—"}</TD>
               <TD num>{c.upcoming}</TD>
               <TD className="text-right">
@@ -379,6 +393,19 @@ function ChairsTab({ chairs, setData }: { chairs: SettingsChair[]; setData: SetD
       >
         {(fe) => (
           <>
+            {multi && (
+              <Field label="สาขา" hint={edit === "new" ? undefined : "ย้ายเก้าอี้ข้ามสาขาไม่ได้ — ปิดตัวเดิมแล้วเพิ่มที่สาขาใหม่"} error={fe("branchId")}>
+                {(p) => (
+                  <Select {...p} value={form.branchId} disabled={edit !== "new"} onChange={(e) => setForm({ ...form, branchId: e.target.value })}>
+                    {(edit === "new" ? live : branches).map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+            )}
             <Field label="ชื่อเก้าอี้ / ห้อง" hint="สั้นๆ เช่น ห้อง 1, Unit A" error={fe("name")}>
               {(p) => <Input {...p} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} autoFocus maxLength={40} />}
             </Field>

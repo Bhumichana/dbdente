@@ -5,6 +5,7 @@
  * รายการที่ปิดใช้งานจะไม่แสดงในตัวเลือกของหน้าอื่น แต่ชื่อในเอกสารเดิมยังอ่านได้
  */
 import crypto from "node:crypto";
+import { branchOf, branchesOfClinic } from "./branches.js";
 import type { Express, Response } from "express";
 import { credentialOf, mfaRequiredFor, requireRole, type AuthedRequest } from "./auth.js";
 import type { Chair, EdcTerminal, Lab, ProcedureItem, Role, StockItem, User } from "./domain.js";
@@ -55,12 +56,25 @@ function parseProcedure(b: Record<string, unknown>, clinicId: string, selfId?: s
     if (materials.some((x) => x.itemId === itemId)) return { error: "เลือกวัสดุซ้ำ", field: "materials" };
     materials.push({ itemId, qty: round2(qty) });
   }
+  // ราคาเฉพาะสาขา (ว่าง = ใช้ราคากลาง) · สาขาหลักใช้ราคากลางเสมอ
+  const branchPrices: Record<string, number> = {};
+  const rawBp = (b.branchPrices ?? {}) as Record<string, unknown>;
+  if (typeof rawBp !== "object" || Array.isArray(rawBp)) return { error: "ราคาสาขาไม่ถูกต้อง", field: "branchPrices" };
+  for (const [bid, v] of Object.entries(rawBp)) {
+    if (v === null || v === undefined || v === "") continue;
+    const br = branchesOfClinic(clinicId).find((x) => x.id === bid);
+    if (!br) return { error: "ไม่พบสาขา", field: "branchPrices" };
+    if (br.main) continue;
+    if (!isMoney(v)) return { error: `ราคาของ${br.name}ไม่ถูกต้อง`, field: "branchPrices" };
+    if (v !== b.price) branchPrices[bid] = v;
+  }
   return {
     ok: {
       code,
       name,
       category,
       price: b.price,
+      branchPrices: Object.keys(branchPrices).length ? branchPrices : undefined,
       keywords,
       materialCost: materialCost || undefined,
       materials: materials.length ? materials : undefined,
@@ -128,6 +142,7 @@ export function registerSettingsRoutes(app: Express) {
       materials: db.stockItems
         .filter((s) => s.clinicId === cid)
         .map(({ lots, ...s }) => ({ ...s, onHand: round2(lots.reduce((n, l) => n + l.qty, 0)) })),
+      branches: branchesOfClinic(cid),
       labs: db.labs
         .filter((l) => l.clinicId === cid)
         .map((l) => ({ ...l, openCases: db.labCases.filter((c) => c.labId === l.id && ["sent", "received", "remake"].includes(c.status)).length })),
@@ -192,7 +207,10 @@ export function registerSettingsRoutes(app: Express) {
       if (mdrCredit === null || mdrDebit === null) return bad(res, 400, `เครื่องที่ ${i + 1}: ค่าธรรมเนียมต้องอยู่ระหว่าง 0–10%`, `edc.${i}.mdr`);
       const id = typeof r.id === "string" && prev.some((t) => t.id === r.id) ? r.id : crypto.randomUUID();
       if (out.some((t) => t.id === id)) return bad(res, 400, "รายการเครื่อง EDC ซ้ำ");
-      out.push({ id, name, bank, tid: opt(r.tid, 20), mdrCredit, mdrDebit, ...(r.active === false ? { active: false } : {}) });
+      const main = branchesOfClinic(clinic.id).find((x) => x.main)!;
+      const branchId = String(r.branchId ?? "") || main.id;
+      if (!branchesOfClinic(clinic.id).some((x) => x.id === branchId)) return bad(res, 400, `เครื่องที่ ${i + 1}: เลือกสาขา`, `edc.${i}.branchId`);
+      out.push({ id, name, bank, tid: opt(r.tid, 20), mdrCredit, mdrDebit, branchId, ...(r.active === false ? { active: false } : {}) });
     }
     // เครื่องที่ถูกเอาออกแต่มีประวัติรูดบัตร → เก็บไว้แบบปิดใช้งาน (ใบเสร็จเก่ายังอ้างชื่อเครื่องได้)
     const used = new Set(db.invoices.filter((x) => x.clinicId === clinic.id).flatMap((x) => x.payments.map((p) => p.card?.terminalId)));
@@ -234,7 +252,7 @@ export function registerSettingsRoutes(app: Express) {
     if ("error" in r) return bad(res, 400, r.error, r.field);
     const priceChange = r.ok.price !== p.price ? `:price ${p.price}→${r.ok.price}` : "";
     // เขียนทับทุกฟิลด์ (ฟิลด์ที่เป็น undefined = ล้างค่า) — บิลเก่าเก็บชื่อ/ราคาไว้ในตัวเองแล้ว ไม่กระทบ
-    Object.assign(p, { keywords: [], materialCost: undefined, materials: undefined, vat: undefined, active: undefined }, r.ok);
+    Object.assign(p, { keywords: [], materialCost: undefined, materials: undefined, vat: undefined, active: undefined, branchPrices: undefined }, r.ok);
     await save();
     audit({ ...ctx(req), action: "SETTINGS", target: `procedure:${p.code}${priceChange}` });
     res.json(p);
@@ -298,8 +316,10 @@ export function registerSettingsRoutes(app: Express) {
     const name = str(req.body?.name, 40);
     if (!name) return bad(res, 400, "กรอกชื่อเก้าอี้", "name");
     const cid = req.user!.clinicId;
-    if (getDb().chairs.some((c) => c.clinicId === cid && c.name === name)) return bad(res, 409, `มี “${name}” แล้ว`, "name");
-    const chair: Chair = { id: newId("chair-"), clinicId: cid, name, status: "available", updatedAt: new Date().toISOString() };
+    const branchId = String(req.body?.branchId ?? "") || branchOf(req);
+    if (!branchesOfClinic(cid).some((b) => b.id === branchId)) return bad(res, 400, "เลือกสาขา", "branchId");
+    if (getDb().chairs.some((c) => c.clinicId === cid && c.branchId === branchId && c.name === name)) return bad(res, 409, `สาขานี้มี “${name}” แล้ว`, "name");
+    const chair: Chair = { id: newId("chair-"), clinicId: cid, branchId, name, status: "available", updatedAt: new Date().toISOString() };
     getDb().chairs.push(chair);
     await save();
     audit({ ...ctx(req), action: "SETTINGS", target: `chair:${chair.id}:create` });
@@ -314,14 +334,14 @@ export function registerSettingsRoutes(app: Express) {
     if (!chair) return bad(res, 404, "ไม่พบเก้าอี้");
     const name = str(req.body?.name, 40);
     if (!name) return bad(res, 400, "กรอกชื่อเก้าอี้", "name");
-    if (db.chairs.some((c) => c.clinicId === cid && c.id !== chair.id && c.name === name)) return bad(res, 409, `มี “${name}” แล้ว`, "name");
+    if (db.chairs.some((c) => c.clinicId === cid && c.branchId === chair.branchId && c.id !== chair.id && c.name === name)) return bad(res, 409, `สาขานี้มี “${name}” แล้ว`, "name");
     const active = req.body?.active !== false;
     const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Bangkok" });
     const upcoming = db.appointments.filter((a) => a.chairId === chair.id && a.start >= today && ["booked", "arrived", "in_room"].includes(a.status));
     if (!active && isActive(chair)) {
       if (upcoming.some((a) => a.status === "in_room")) return bad(res, 409, `${chair.name} มีผู้ป่วยอยู่ในห้อง`);
       if (upcoming.length) return bad(res, 409, `${chair.name} ยังมีนัดล่วงหน้า ${upcoming.length} นัด — ย้ายนัดไปเก้าอี้อื่นก่อน`);
-      if (db.chairs.filter((c) => c.clinicId === cid && isActive(c)).length <= 1) return bad(res, 409, "ต้องมีเก้าอี้ที่ใช้งานอย่างน้อย 1 ตัว");
+      if (db.chairs.filter((c) => c.clinicId === cid && c.branchId === chair.branchId && isActive(c)).length <= 1) return bad(res, 409, "แต่ละสาขาต้องมีเก้าอี้ที่ใช้งานอย่างน้อย 1 ตัว");
     }
     chair.name = name;
     chair.active = active ? undefined : false;
@@ -335,7 +355,7 @@ export function registerSettingsRoutes(app: Express) {
   // ----- ผู้ใช้และบทบาท -----
   const USERNAME = /^[a-z0-9][a-z0-9._-]{2,31}$/;
   const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  const parseUser = (b: Record<string, unknown>, cid: string, id?: string): Parsed<Pick<User, "name" | "role" | "active" | "username" | "email" | "mfaRequired">> => {
+  const parseUser = (b: Record<string, unknown>, cid: string, id?: string): Parsed<Pick<User, "name" | "role" | "active" | "username" | "email" | "mfaRequired" | "branchIds">> => {
     const name = str(b.name, 100);
     if (name.length < 2) return { error: "กรอกชื่อที่แสดง", field: "name" };
     if (!ROLES.includes(b.role as Role)) return { error: "เลือกบทบาท", field: "role" };
@@ -345,8 +365,13 @@ export function registerSettingsRoutes(app: Express) {
     const email = str(b.email, 120).toLowerCase() || undefined;
     if (email && !EMAIL.test(email)) return { error: "อีเมลไม่ถูกต้อง", field: "email" };
     if (b.role === "owner" && !email) return { error: "เจ้าของคลินิกต้องมีอีเมล (ใช้กู้รหัสผ่านเมื่อลืม)", field: "email" };
+    // สาขาที่ทำงานได้ (เจ้าของเห็นทุกสาขาเสมอ) · ไม่ส่งมา/ว่าง = สาขาหลัก
+    const all = branchesOfClinic(cid);
+    const picked = Array.isArray(b.branchIds) ? [...new Set(b.branchIds.map(String))] : [];
+    if (picked.some((x) => !all.some((br) => br.id === x))) return { error: "ไม่พบสาขาที่เลือก", field: "branchIds" };
+    const branchIds = b.role === "owner" || !picked.length ? undefined : picked;
     return {
-      ok: { name, role: b.role as Role, username, email, mfaRequired: b.mfaRequired === true ? true : undefined, active: b.active === false ? false : undefined },
+      ok: { name, role: b.role as Role, username, email, mfaRequired: b.mfaRequired === true ? true : undefined, active: b.active === false ? false : undefined, branchIds },
     };
   };
 
@@ -392,7 +417,8 @@ export function registerSettingsRoutes(app: Express) {
       u.username !== r.ok.username && `username ${u.username ?? "-"}→${r.ok.username}`,
       Boolean(u.mfaRequired) !== Boolean(r.ok.mfaRequired) && (r.ok.mfaRequired ? "require-mfa" : "optional-mfa"),
     ].filter(Boolean);
-    Object.assign(u, { active: undefined, email: undefined, mfaRequired: undefined }, r.ok);
+    if ((u.branchIds ?? []).join() !== (r.ok.branchIds ?? []).join()) changes.push(`branches ${(r.ok.branchIds ?? ["main"]).join("+")}`);
+    Object.assign(u, { active: undefined, email: undefined, mfaRequired: undefined, branchIds: undefined }, r.ok);
     await save();
     audit({ ...ctx(req), action: "SETTINGS", target: `user:${u.id}${changes.length ? `:${changes.join(",")}` : ""}` });
     res.json(userView(u));

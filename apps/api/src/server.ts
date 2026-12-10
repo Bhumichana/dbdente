@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { allowedBranches, registerBranchRoutes } from "./branches.js";
 import cors from "cors";
 import express, { type NextFunction, type Response } from "express";
 import multer from "multer";
@@ -121,7 +122,8 @@ registerSelfRoutes(app);
 app.get("/api/me", (req: AuthedRequest, res) => {
   const c = getDb().clinics.find((x) => x.id === req.user!.clinicId)!;
   const { kioskPinHash: _pin, ...clinic } = c;
-  res.json({ user: req.user, clinic, subscription: subscriptionOf(c), imageSource: images.name });
+  const branches = allowedBranches(req.user!).map(({ id, name, code, main }) => ({ id, name, code, main }));
+  res.json({ user: req.user, clinic, subscription: subscriptionOf(c), imageSource: images.name, branches, branchId: req.branchId });
 });
 
 // ---------- patients ----------
@@ -399,6 +401,7 @@ registerDfRoutes(app);
 registerLabRoutes(app);
 registerStockRoutes(app);
 registerSettingsRoutes(app);
+registerBranchRoutes(app);
 registerBackupRoutes(app);
 registerBridgeRoutes(app);
 registerReportRoutes(app);

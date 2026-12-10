@@ -9,6 +9,7 @@ import { Alert, EmptyState, Skeleton } from "@/components/ui/feedback";
 import { PageHero } from "@/components/ui/page-hero";
 import { Input } from "@/components/ui/input";
 import { Table, TBody, TD, TH, THead } from "@/components/ui/table";
+import { BranchFilter, branchQuery, type BranchScope } from "@/components/reports/BranchFilter";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { thaiDate, todayTH } from "@/lib/format";
@@ -24,16 +25,17 @@ const money = (satang: number) => (satang / 100).toFixed(2);
 /** รายงานภาษีขายรายเดือน (คลินิกจด VAT) — ดู / พิมพ์ / ส่งออก CSV ให้นักบัญชี */
 export function SalesTaxReport() {
   const [month, setMonth] = useState(todayTH().slice(0, 7));
+  const [branch, setBranch] = useState<BranchScope>("all");
   const [loaded, setLoaded] = useState<Report | null>(null);
   const [error, setError] = useState<string | null>(null);
   // ข้อมูลของเดือนที่เลือกอยู่เท่านั้น (เปลี่ยนเดือน → แสดงกำลังโหลดจนกว่าข้อมูลใหม่มา)
-  const data = loaded?.month === month ? loaded : null;
+  const data = loaded?.month === month && (loaded.branchId ?? "all") === branch ? loaded : null;
   useEffect(() => {
-    api<Report>(`/api/reports/sales-tax?month=${month}`).then(
+    api<Report>(`/api/reports/sales-tax?month=${month}${branchQuery(branch)}`).then(
       (r) => (setLoaded(r), setError(null)),
       (e: ApiError) => setError(e.message),
     );
-  }, [month]);
+  }, [month, branch]);
 
   function exportCsv() {
     if (!data) return;
@@ -71,6 +73,7 @@ export function SalesTaxReport() {
               ปิดยอด
             </Link>
             <Input type="month" aria-label="เดือน" value={month} max={todayTH().slice(0, 7)} onChange={(e) => e.target.value && setMonth(e.target.value)} className="h-10 w-44 rounded-xl" />
+            <BranchFilter value={branch} onChange={setBranch} />
             <Button variant="secondary" className="rounded-xl" disabled={!data?.rows.length} onClick={exportCsv}>
               <Download />
               CSV
