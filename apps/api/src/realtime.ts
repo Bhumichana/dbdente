@@ -31,6 +31,8 @@ export type RealtimeEvent =
   | { type: "schedule:changed" }
   /** เอกสารยินยอมของผู้ป่วยเปลี่ยน (สร้าง/เซ็น/ยกเลิก) */
   | { type: "consent:changed"; patientId: string }
+  /** ผู้ป่วยผูก/ยกเลิก LINE (ปิดหน้าต่าง QR อัตโนมัติ) */
+  | { type: "line:changed"; patientId: string }
   /** ส่งเอกสารไปเปิดบนแท็บเล็ต Kiosk (ส่งแค่ id — แท็บเล็ตดึงเนื้อหาผ่าน API) */
   | { type: "kiosk:open"; consentId: string }
   | { type: "kiosk:open"; planId: string }

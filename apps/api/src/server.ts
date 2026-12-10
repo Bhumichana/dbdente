@@ -3,7 +3,8 @@ import cors from "cors";
 import express, { type NextFunction, type Response } from "express";
 import multer from "multer";
 import { requireAuth, requireRole, type AuthedRequest } from "./auth.js";
-import { registerBillingRoutes } from "./billing.js";
+import { invoiceDetail, registerBillingRoutes } from "./billing.js";
+import { registerLinePublicRoutes, registerLineRoutes, startLineScheduler } from "./line.js";
 import { registerBridgeDeviceRoutes, registerBridgeRoutes } from "./bridge.js";
 import { registerClinicRoutes } from "./clinic.js";
 import { registerConsentRoutes } from "./consent.js";
@@ -48,7 +49,15 @@ const app = express();
 if (process.env.TRUST_PROXY) app.set("trust proxy", /^\d+$/.test(process.env.TRUST_PROXY) ? Number(process.env.TRUST_PROXY) : process.env.TRUST_PROXY);
 const corsOrigin = config.webOrigin.includes("*") ? true : config.webOrigin;
 app.use(cors({ origin: corsOrigin, exposedHeaders: ["Content-Length"] }));
-app.use(express.json({ limit: "1mb" })); // ลายเซ็น E-Consent เป็นภาพ PNG
+app.use(
+  express.json({
+    limit: "1mb", // ลายเซ็น E-Consent เป็นภาพ PNG
+    // webhook LINE ต้องตรวจลายเซ็นจาก body ดิบ
+    verify: (req, _res, buf) => {
+      if ((req as { url?: string }).url?.startsWith("/api/line/webhook/")) (req as unknown as { rawBody: Buffer }).rawBody = buf;
+    },
+  }),
+);
 
 const CLINICAL = ["owner", "dentist", "assistant"] as const;
 const FILM_TYPES: FilmType[] = ["PA", "BW", "PANO", "CEPH", "OTHER"];
@@ -101,6 +110,8 @@ registerAdminRoutes(app);
 
 // Local Bridge ใช้ token ประจำเครื่อง (ไม่ใช่ JWT ผู้ใช้) จึงลงทะเบียนก่อน requireAuth
 registerBridgeDeviceRoutes(app);
+// webhook LINE + ใบเสร็จผ่านลิงก์ (ตรวจด้วยลายเซ็น ไม่ใช่ JWT)
+registerLinePublicRoutes(app, invoiceDetail);
 
 app.use("/api", requireAuth);
 // หมดช่วงทดลอง / หมดอายุ / ถูกระงับ → ดูได้อย่างเดียว (402 READ_ONLY)
@@ -379,6 +390,7 @@ app.post(
 // ---------- หน้าร้าน: ทะเบียน / นัดหมาย / คิว / เก้าอี้ ----------
 registerClinicRoutes(app);
 registerBillingRoutes(app);
+registerLineRoutes(app);
 registerConsentRoutes(app);
 registerPlanRoutes(app);
 registerTreatmentRoutes(app);
@@ -425,6 +437,7 @@ await initStore({ serve: true });
 initBridgeIngest(images);
 startBackupScheduler();
 startPacsBackupScheduler();
+startLineScheduler();
 if (["dev-secret", "change-me-in-production"].includes(config.jwtSecret) && !config.demoMode) console.warn("[auth] ⚠ ยังใช้ JWT_SECRET ค่าเริ่มต้น — ตั้งค่าใหม่ใน .env ก่อนใช้งานจริง");
 const server = app.listen(config.port, () => {
   console.log(`DBDenté API http://localhost:${config.port}  (image source: ${images.name}${config.demoMode ? ", DEMO_MODE" : ""})`);

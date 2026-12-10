@@ -43,7 +43,7 @@ export class StoreConflictError extends StoreError {
   }
 }
 
-const empty = (): Db => ({ clinics: [], users: [], credentials: [], passwordResets: [], signups: [], patients: [], charts: {}, imageLinks: {}, notes: [], chairs: [], appointments: [], procedures: [], invoices: [], closes: [], consentTemplates: [], consents: [], shifts: [], dfRules: [], payeeAccounts: [], dfPayouts: [], plans: [], treatmentPlans: [], labs: [], labCases: [], stockItems: [], stockMoves: [], bridges: [], bridgeFiles: [] });
+const empty = (): Db => ({ clinics: [], users: [], credentials: [], passwordResets: [], signups: [], patients: [], charts: {}, imageLinks: {}, notes: [], chairs: [], appointments: [], procedures: [], invoices: [], closes: [], consentTemplates: [], consents: [], shifts: [], dfRules: [], payeeAccounts: [], dfPayouts: [], plans: [], treatmentPlans: [], labs: [], labCases: [], stockItems: [], stockMoves: [], bridges: [], bridgeFiles: [], lineChannels: [] });
 
 // ---------- การจับคู่ collection ใน Db ↔ ตาราง ----------
 
@@ -133,6 +133,7 @@ const CLINIC_SPECS: Spec[] = [
   list("consentTemplates", s.consentTemplates),
   list("consents", s.consents),
   list("shifts", s.shifts),
+  list("lineChannels", s.lineChannels, (o) => String(o.clinicId)),
   list("dfRules", s.dfRules, (o) => `${o.clinicId}:${o.dentistId}`),
   list("payeeAccounts", s.payeeAccounts, (o) => `${o.clinicId}:${o.dentistId}`),
   list("dfPayouts", s.dfPayouts),
@@ -413,6 +414,13 @@ export async function clinicIdOfUser(userId: string): Promise<string | undefined
 }
 
 /** id คลินิกทั้งหมด (งานระบบ/สคริปต์) */
+/** คลินิกที่ตั้ง LINE OA ไว้ (งานระบบ: ตัวตั้งเวลาเตือนนัด / webhook) — ไม่โหลดคลินิกขึ้นหน่วยความจำ */
+export async function lineChannelRows(): Promise<{ clinicId: string; reminderTime: string; notify: { reminder: boolean } }[]> {
+  return ormOrThrow()
+    .select({ clinicId: s.lineChannels.clinicId, reminderTime: s.lineChannels.reminderTime, notify: s.lineChannels.notify })
+    .from(s.lineChannels);
+}
+
 export async function allClinicIds(): Promise<string[]> {
   return (await ormOrThrow().select({ id: s.clinics.id }).from(s.clinics).orderBy(s.clinics.seq)).map((r) => r.id);
 }

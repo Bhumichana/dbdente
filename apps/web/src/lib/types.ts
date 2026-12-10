@@ -27,6 +27,9 @@ export interface Patient {
   citizenId?: string;
   address?: string;
   emergencyContact?: { name: string; phone: string; relation?: string };
+  /** ผูก LINE OA ของคลินิกแล้ว (รับแจ้งเตือนนัด/ใบเสร็จ) */
+  lineUserId?: string;
+  lineLinkedAt?: string;
 }
 
 export type ChairStatus = "available" | "preparing" | "in_use" | "maintenance";

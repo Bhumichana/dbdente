@@ -124,6 +124,9 @@ export interface Patient {
   createdAt?: string;
   /** PatientID ที่มีอยู่แล้วใน PACS (ใช้แทนรูปแบบ {clinic}-{HN} เช่น ตอนผูกกับข้อมูลเดิม) */
   pacsPatientId?: string;
+  /** LINE userId ที่ผูกผ่าน QR (ต่อ OA ของคลินิก) — การผูกนับเป็นความยินยอมรับข้อความ */
+  lineUserId?: string;
+  lineLinkedAt?: string;
 }
 
 export type Surface = "M" | "O" | "D" | "B" | "L";
@@ -208,7 +211,11 @@ export interface AuditEntry {
     | "BRIDGE_RETRY"
     | "SETTINGS"
     | "SIGNUP"
-    | "SUBSCRIPTION";
+    | "SUBSCRIPTION"
+    | "LINE_CONFIG"
+    | "LINE_LINK"
+    | "LINE_UNLINK"
+    | "LINE_SEND";
   patientId?: string;
   target?: string;
   ip?: string;
@@ -269,6 +276,25 @@ export interface Appointment {
   createdBy: string;
   createdAt: string;
   updatedAt: string;
+  /** ส่ง LINE เตือนนัดแล้ว (หรือส่งยืนยัน/เลื่อนนัดภายใน 1 วันก่อนนัด ซึ่งนับเป็นการเตือนแล้ว) */
+  lineRemindedAt?: string;
+}
+
+/** LINE OA ของคลินิก (Messaging API) — แยกตารางเพื่อไม่ให้ token ติดไปกับข้อมูลคลินิก */
+export interface LineChannel {
+  clinicId: string;
+  channelSecret: string;
+  /** Channel access token (เข้ารหัสด้วย encryptSecret) */
+  accessToken: string;
+  botUserId?: string;
+  basicId?: string;
+  displayName?: string;
+  pictureUrl?: string;
+  /** เวลาส่งเตือนนัดของวันพรุ่งนี้ HH:mm (เวลาไทย) */
+  reminderTime: string;
+  notify: { reminder: boolean; confirm: boolean; change: boolean; receipt: boolean };
+  updatedAt: string;
+  updatedBy: string;
 }
 
 /** เวรของทันตแพทย์ 1 ช่วงในวันหนึ่ง (วันเดียวมีได้หลายช่วง เช่น เช้า/เย็น) — เวลาท้องถิ่น */
@@ -847,6 +873,7 @@ export interface Db {
   stockMoves: StockMove[];
   bridges: Bridge[];
   bridgeFiles: BridgeFile[];
+  lineChannels: LineChannel[];
 }
 
 export const dicomPatientId = (clinic: Clinic, p: Patient) => p.pacsPatientId || `${clinic.code}-${p.hn}`;

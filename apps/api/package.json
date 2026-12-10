@@ -20,6 +20,7 @@
     "test:edc": "tsx scripts/test-edc.ts",
     "test:df-accounts": "tsx scripts/test-df-accounts.ts",
     "test:schedule": "tsx scripts/test-schedule.ts",
+    "test:line": "tsx scripts/test-line.ts",
     "backup": "tsx scripts/backup.ts",
     "pacs-backup": "tsx scripts/pacs-backup.ts",
     "test:retention": "tsx scripts/test-backup-retention.ts",

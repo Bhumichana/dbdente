@@ -3,6 +3,7 @@
  * เวลาทั้งหมดเป็นเวลาท้องถิ่นไทย (Asia/Bangkok) รูปแบบ YYYY-MM-DDTHH:mm
  */
 import crypto from "node:crypto";
+import { lineAfterAppointment } from "./line.js";
 import type { Express, Response } from "express";
 import { requireRole, type AuthedRequest } from "./auth.js";
 import { ensureDraft, invoiceForAppointment } from "./billing.js";
@@ -287,6 +288,7 @@ export function registerClinicRoutes(app: Express) {
     const off = offShift(a.clinicId, a.dentistId, a.start, a.durationMin);
     if (off && req.body?.allowOffShift !== true) return bad(res, 409, off, { code: "off_shift" });
     getDb().appointments.push(a);
+    lineAfterAppointment(a, "created", req.user!.id);
     await save();
     audit({ ...ctx(req), action: "CREATE_APPOINTMENT", patientId: a.patientId, target: a.id });
     notify(a.clinicId, { type: "queue:changed" });
@@ -306,7 +308,10 @@ export function registerClinicRoutes(app: Express) {
     const moved = next.start !== a.start || next.dentistId !== a.dentistId || next.durationMin !== a.durationMin;
     const off = moved && offShift(a.clinicId, next.dentistId, next.start, next.durationMin);
     if (off && req.body?.allowOffShift !== true) return bad(res, 409, off, { code: "off_shift" });
+    const timeChanged = next.start !== a.start;
     Object.assign(a, r.ok, { updatedAt: new Date().toISOString() });
+    // แจ้งผู้ป่วยเฉพาะเมื่อวัน/เวลาเปลี่ยน (เปลี่ยนหมอ/เก้าอี้/หมายเหตุ ไม่ส่ง)
+    if (timeChanged && a.status === "booked") lineAfterAppointment(a, "moved", req.user!.id);
     await save();
     audit({ ...ctx(req), action: "UPDATE_APPOINTMENT", patientId: a.patientId, target: a.id });
     notify(a.clinicId, { type: "queue:changed" });
@@ -343,8 +348,10 @@ export function registerClinicRoutes(app: Express) {
       setChair(db.chairs.find((c) => c.id === a.chairId), "preparing"); // ผู้ช่วยทำความสะอาด/เตรียมห้องต่อ
       ensureDraft(a, req.user!.id); // เปิดบิลร่างจากหัตถการที่ทำเสร็จ ให้เคาน์เตอร์รับชำระต่อ
     }
+    const from = a.status;
     a.status = to;
     a.updatedAt = now;
+    if (to === "cancelled" && from === "booked") lineAfterAppointment(a, "cancelled", req.user!.id);
     await save();
     audit({ ...ctx(req), action: "QUEUE_STATUS", patientId: a.patientId, target: `${a.id}:${to}` });
     notify(a.clinicId, { type: "queue:changed" });

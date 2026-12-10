@@ -3,6 +3,7 @@
  * จำนวนเงินทั้งหมดเป็น "สตางค์" (จำนวนเต็ม) ทั้งใน DB และ API
  */
 import crypto from "node:crypto";
+import { lineAfterPayment } from "./line.js";
 import type { Express, Response } from "express";
 import { requireRole, type AuthedRequest } from "./auth.js";
 import type { Appointment, CardBrand, CardSettlement, CardType, Clinic, Db, DayClose, Invoice, InvoiceItem, InvoiceParty, InvoiceVat, Payment, PaymentMethod, ProcedureItem } from "./domain.js";
@@ -192,6 +193,7 @@ function summary(inv: Invoice) {
   };
 }
 
+export { detail as invoiceDetail };
 function detail(inv: Invoice) {
   const db = getDb();
   const clinic = db.clinics.find((c) => c.id === inv.clinicId);
@@ -477,6 +479,7 @@ export function registerBillingRoutes(app: Express) {
     if (inv.kind !== "deposit") deductForInvoice(inv, req.user!.id);
     if (inv.planId) completePlanIfDone(inv.planId);
     await save();
+    lineAfterPayment(inv, req.user!.id);
     audit({ ...ctx(req), action: "PAYMENT", patientId: inv.patientId, target: `${inv.receiptNo}:${total}${inv.taxInvoiceNo ? `:${inv.taxInvoiceNo}:vat ${inv.vat!.amount}` : ""}` });
     notify(inv.clinicId, { type: "billing:changed" });
     notify(inv.clinicId, { type: "queue:changed" });

@@ -1,6 +1,6 @@
 "use client";
 
-import { Armchair, Building2, FileSignature, FlaskConical, KeyRound, Package, Pencil, Stethoscope, Users } from "lucide-react";
+import { Armchair, Building2, FileSignature, FlaskConical, KeyRound, MessageCircle, Package, Pencil, Stethoscope, Users } from "lucide-react";
 import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { PageHero } from "@/components/ui/page-hero";
 import { Field, Input, Textarea } from "@/components/ui/input";
 import { TBody, TD, TH, THead, Table } from "@/components/ui/table";
 import { EdcSettings } from "./EdcSettings";
+import { LineSettings } from "./LineSettings";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
 import { api, ApiError } from "@/lib/api";
@@ -32,6 +33,7 @@ const TABS = [
   { value: "labs", label: "แล็บ", icon: FlaskConical },
   { value: "chairs", label: "เก้าอี้ทำฟัน", icon: Armchair },
   { value: "users", label: "ผู้ใช้และบทบาท", icon: Users },
+  { value: "line", label: "LINE OA", icon: MessageCircle },
 ] as const;
 
 /** ตั้งค่าคลินิก (เจ้าของเท่านั้น) — ค่าพื้นฐานที่หน้าอื่นดึงไปใช้ */
@@ -91,6 +93,9 @@ export function SettingsPage() {
         </TabsContent>
         <TabsContent value="users">
           <UsersTab users={data.users} setData={setData} />
+        </TabsContent>
+        <TabsContent value="line">
+          <LineSettings />
         </TabsContent>
       </div>
     </Tabs>

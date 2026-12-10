@@ -152,6 +152,8 @@ export const patients = pgTable("patients", {
   emergencyContact: jsonb("emergency_contact").$type<D.Patient["emergencyContact"]>(),
   createdAt: isoTs("created_at"),
   pacsPatientId: text("pacs_patient_id"),
+  lineUserId: text("line_user_id"),
+  lineLinkedAt: isoTs("line_linked_at"),
 }, (t) => [uniqueIndex().on(t.clinicId, t.hn)]);
 
 /** ผังฟัน: 1 แถวต่อ 1 ซี่ที่มีข้อมูล (ใน domain คือ charts[patientId][tooth]) */
@@ -223,7 +225,24 @@ export const appointments = pgTable("appointments", {
   createdBy: text("created_by").notNull(),
   createdAt: isoTs("created_at").notNull(),
   updatedAt: isoTs("updated_at").notNull(),
+  lineRemindedAt: isoTs("line_reminded_at"),
 }, (t) => [index().on(t.clinicId, t.start), index().on(t.patientId)]);
+
+/** LINE OA ของคลินิก — 1 แถวต่อคลินิก */
+export const lineChannels = pgTable("line_channels", {
+  seq: seq(),
+  clinicId: clinicId().primaryKey(),
+  channelSecret: text("channel_secret").notNull(),
+  accessToken: text("access_token").notNull(),
+  botUserId: text("bot_user_id"),
+  basicId: text("basic_id"),
+  displayName: text("display_name"),
+  pictureUrl: text("picture_url"),
+  reminderTime: text("reminder_time").notNull(),
+  notify: jsonb("notify").$type<D.LineChannel["notify"]>().notNull(),
+  updatedAt: isoTs("updated_at").notNull(),
+  updatedBy: text("updated_by").notNull(),
+});
 
 export const procedures = pgTable("procedures", {
   seq: seq(),
@@ -570,7 +589,7 @@ type Cols<T extends { $inferSelect: object }> = keyof T["$inferSelect"];
 type Covers<Dom, Tbl extends { $inferSelect: object }> = Exclude<keyof Dom, Cols<Tbl>> extends never ? true : Exclude<keyof Dom, Cols<Tbl>>;
 const covered: {
   [K in keyof typeof checks]: (typeof checks)[K]; // ถ้าขาดคอลัมน์ จะ error ว่า true ใส่ในชื่อฟิลด์ที่ขาดไม่ได้
-} = { clinics: true, users: true, credentials: true, passwordResets: true, signups: true, patients: true, toothRecords: true, imageLinks: true, notes: true, chairs: true, appointments: true, procedures: true, invoices: true, closes: true, consentTemplates: true, consents: true, shifts: true, dfRules: true, payeeAccounts: true, dfPayouts: true, plans: true, treatmentPlans: true, labs: true, labCases: true, stockItems: true, stockMoves: true, bridges: true, bridgeFiles: true, auditLog: true };
+} = { clinics: true, users: true, credentials: true, passwordResets: true, signups: true, patients: true, toothRecords: true, imageLinks: true, notes: true, chairs: true, appointments: true, procedures: true, invoices: true, closes: true, consentTemplates: true, consents: true, shifts: true, dfRules: true, payeeAccounts: true, dfPayouts: true, plans: true, treatmentPlans: true, labs: true, labCases: true, stockItems: true, stockMoves: true, bridges: true, bridgeFiles: true, lineChannels: true, auditLog: true };
 declare const checks: {
   clinics: Covers<D.Clinic, typeof clinics>;
   users: Covers<D.User, typeof users>;
@@ -588,6 +607,7 @@ declare const checks: {
   closes: Covers<D.DayClose, typeof closes>;
   consentTemplates: Covers<D.ConsentTemplate, typeof consentTemplates>;
   consents: Covers<D.Consent, typeof consents>;
+  lineChannels: Covers<D.LineChannel, typeof lineChannels>;
   shifts: Covers<D.DentistShift, typeof shifts>;
   dfRules: Covers<D.DfRule, typeof dfRules>;
   payeeAccounts: Covers<D.PayeeAccount, typeof payeeAccounts>;

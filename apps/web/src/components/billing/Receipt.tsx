@@ -26,11 +26,7 @@ export function Receipt() {
   if (!inv) return <Skeleton className="m-6 h-[600px] max-w-2xl" />;
   if (!inv.receiptNo) return <Alert className="m-6">บิลนี้ยังไม่ได้รับชำระ</Alert>;
 
-  const change = inv.payments.reduce((s, p) => s + Math.max(0, (p.received ?? p.amount) - p.amount), 0);
-  const discount = inv.items.reduce((s, i) => s + i.discount, 0);
   const tax = !!inv.taxInvoiceNo && !!inv.vat;
-  // ใบกำกับภาษีใช้ข้อมูลผู้ขาย ณ วันที่ออก · ใบเสร็จธรรมดาใช้ข้อมูลคลินิกปัจจุบัน
-  const seller = (tax && inv.seller) || inv.clinic;
   const print = (asCopy: boolean) => {
     setCopy(asCopy);
     setTimeout(() => window.print(), 50);
@@ -55,6 +51,21 @@ export function Receipt() {
         </Button>
       </PrintToolbar>
 
+      <ReceiptDocument inv={inv} copy={copy} />
+    </div>
+  );
+}
+
+/** ตัวเอกสารใบเสร็จ (ใช้ทั้งหน้าพิมพ์ในระบบ และหน้าเปิดจากลิงก์ LINE) */
+export function ReceiptDocument({ inv, copy = false }: { inv: Invoice; copy?: boolean }) {
+  const change = inv.payments.reduce((s, p) => s + Math.max(0, (p.received ?? p.amount) - p.amount), 0);
+  const discount = inv.items.reduce((s, i) => s + i.discount, 0);
+  const tax = !!inv.taxInvoiceNo && !!inv.vat;
+  // ใบกำกับภาษีใช้ข้อมูลผู้ขาย ณ วันที่ออก · ใบเสร็จธรรมดาใช้ข้อมูลคลินิกปัจจุบัน
+  const seller = (tax && inv.seller) || inv.clinic;
+
+  return (
+    <>
       <article className="relative overflow-hidden rounded-xl border border-ink-200 bg-white p-6 text-sm text-ink-900 sm:p-8 print:rounded-none print:border-0">
         {inv.status === "void" && (
           <div aria-hidden className="pointer-events-none absolute inset-0 flex items-center justify-center">
@@ -223,6 +234,6 @@ export function Receipt() {
           {inv.clinic?.vatRegistered ? "ใบเสร็จนี้ไม่มีรายการที่ต้องเสีย VAT จึงไม่ใช่ใบกำกับภาษี" : "คลินิกไม่ได้จดทะเบียน VAT — ใบเสร็จนี้ไม่ใช่ใบกำกับภาษี"}
         </p>
       )}
-    </div>
+    </>
   );
 }

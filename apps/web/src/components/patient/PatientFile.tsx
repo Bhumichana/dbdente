@@ -17,6 +17,7 @@ import type { Appointment, Patient, Role, SoapNote, ToothRecord, XrayImage } fro
 import { PatientBilling } from "@/components/billing/PatientBilling";
 import { PatientConsents } from "@/components/consent/PatientConsents";
 import { TreatmentPlans } from "@/components/plan/TreatmentPlans";
+import { LineLink } from "./LineLink";
 import { OverviewTab, SoapTab, TodayNotePanel } from "./panels";
 import { TreatmentWorkspace } from "./TreatmentWorkspace";
 
@@ -154,6 +155,7 @@ export function PatientFile() {
                   {patient.phone}
                 </span>
               )}
+              <LineLink patient={patient} role={role} onChange={(p) => setPatient((cur) => cur && { ...cur, ...p })} />
             </p>
           </div>
           {hasAlert ? (

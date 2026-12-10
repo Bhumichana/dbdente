@@ -20,6 +20,8 @@ export const config = {
   /** กุญแจเข้ารหัส MFA secret (ไม่ตั้ง = ใช้ JWT_SECRET) — เปลี่ยนแล้ว MFA เดิมใช้ไม่ได้ */
   authSecretKey: process.env.AUTH_SECRET_KEY || jwtSecret,
   /** URL หน้าเว็บ ใช้สร้างลิงก์รีเซ็ตรหัสผ่านในอีเมล */
+  /** ปลายทาง LINE Messaging API (ทดสอบชี้ไป mock ได้) */
+  lineApiBase: (process.env.LINE_API_BASE || "https://api.line.me").replace(/\/+$/, ""),
   appUrl: (process.env.APP_URL || webOrigin.find((o) => o !== "*") || "http://localhost:3000").replace(/\/+$/, ""),
   /** SMTP เช่น smtps://user:pass@smtp.example.com:465 (ไม่ตั้ง = พิมพ์อีเมลออก console แทนการส่ง) */
   smtpUrl: process.env.SMTP_URL || "",
