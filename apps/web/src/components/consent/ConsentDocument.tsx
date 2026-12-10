@@ -1,12 +1,12 @@
 "use client";
 
-import { ArrowLeft, BadgeCheck, Check, Printer, ShieldAlert, Square } from "lucide-react";
-import Link from "next/link";
+import { BadgeCheck, Check, FileSignature, Printer, ShieldAlert, Square } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonClass } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Alert, Skeleton } from "@/components/ui/feedback";
+import { PrintToolbar } from "@/components/ui/print-toolbar";
 import { api, ApiError } from "@/lib/api";
 import { thaiDate } from "@/lib/format";
 import { CONSENT_STATUS, SIGNER_RELATION, type Consent } from "@/lib/types";
@@ -25,13 +25,16 @@ export function ConsentView() {
 
   return (
     <div className="mx-auto grid max-w-3xl gap-4 p-4 sm:p-6 print:max-w-none print:p-0">
-      <div className="flex flex-wrap items-center gap-2 print:hidden">
-        <Link href={`/patients/${id}?tab=consent`} className={buttonClass("ghost", "sm")}>
-          <ArrowLeft />
-          แฟ้มผู้ป่วย
-        </Link>
-        <span className="flex-1" />
-        {c.status === "signed" &&
+      <PrintToolbar
+        backHref={`/patients/${id}?tab=consent`}
+        backLabel="แฟ้มผู้ป่วย"
+        icon={FileSignature}
+        title={c.title}
+        sub={[c.patient?.fullName, c.procedure].filter(Boolean).join(" · ")}
+        badges={
+          <>
+            <Badge tone={CONSENT_STATUS[c.status].tone}>{CONSENT_STATUS[c.status].label}</Badge>
+            {c.status === "signed" &&
           (c.verified ? (
             <Badge tone="success">
               <BadgeCheck className="size-3.5" />
@@ -43,11 +46,14 @@ export function ConsentView() {
               เนื้อหาไม่ตรงกับ hash
             </Badge>
           ))}
+          </>
+        }
+      >
         <Button onClick={() => window.print()}>
           <Printer />
           พิมพ์ / บันทึก PDF
         </Button>
-      </div>
+      </PrintToolbar>
       <ConsentDocument consent={c} />
     </div>
   );

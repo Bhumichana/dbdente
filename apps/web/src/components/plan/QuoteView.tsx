@@ -1,16 +1,16 @@
 "use client";
 
-import { ArrowLeft, BadgeCheck, Printer, ShieldAlert } from "lucide-react";
-import Link from "next/link";
+import { BadgeCheck, FileText, Printer, ShieldAlert } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonClass } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Alert, Skeleton } from "@/components/ui/feedback";
+import { PrintToolbar } from "@/components/ui/print-toolbar";
 import { api, ApiError } from "@/lib/api";
 import { thaiDate } from "@/lib/format";
 import { baht, bahtText } from "@/lib/money";
-import { SIGNER_RELATION, type TreatmentPlan, type TreatmentPlanItem } from "@/lib/types";
+import { SIGNER_RELATION, TREATMENT_STATUS, type TreatmentPlan, type TreatmentPlanItem } from "@/lib/types";
 
 const lineTotal = (i: TreatmentPlanItem) => i.qty * i.unitPrice - i.discount;
 
@@ -32,13 +32,16 @@ export function QuoteView() {
 
   return (
     <div className="mx-auto grid max-w-3xl gap-4 p-4 sm:p-6 print:max-w-none print:p-0">
-      <div className="flex flex-wrap items-center gap-2 print:hidden">
-        <Link href={`/patients/${id}?tab=plan`} className={buttonClass("ghost", "sm")}>
-          <ArrowLeft />
-          แฟ้มผู้ป่วย
-        </Link>
-        <span className="flex-1" />
-        {plan.hash &&
+      <PrintToolbar
+        backHref={`/patients/${id}?tab=plan`}
+        backLabel="แฟ้มผู้ป่วย"
+        icon={FileText}
+        title="ใบเสนอราคา / แผนการรักษา"
+        sub={[plan.quoteNo, plan.patient?.fullName].filter(Boolean).join(" · ")}
+        badges={
+          <>
+            <Badge tone={TREATMENT_STATUS[plan.status].tone}>{TREATMENT_STATUS[plan.status].label}</Badge>
+            {plan.hash &&
           (plan.verified ? (
             <Badge tone="success">
               <BadgeCheck className="size-3.5" />
@@ -50,11 +53,14 @@ export function QuoteView() {
               เนื้อหาไม่ตรงกับ hash
             </Badge>
           ))}
+          </>
+        }
+      >
         <Button onClick={() => window.print()}>
           <Printer />
           พิมพ์ / บันทึก PDF
         </Button>
-      </div>
+      </PrintToolbar>
 
       <article className="relative overflow-hidden rounded-xl border border-ink-200 bg-white p-6 text-sm text-ink-900 sm:p-8 print:rounded-none print:border-0">
         {plan.status === "cancelled" && (

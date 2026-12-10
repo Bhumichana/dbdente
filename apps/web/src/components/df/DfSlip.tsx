@@ -1,10 +1,12 @@
 "use client";
 
-import { ArrowLeft, Printer } from "lucide-react";
+import { FileText, HandCoins, Printer } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Button, buttonClass } from "@/components/ui/button";
+import { PrintToolbar } from "@/components/ui/print-toolbar";
 import { Alert, Skeleton } from "@/components/ui/feedback";
 import { api, ApiError } from "@/lib/api";
 import { thaiDate } from "@/lib/format";
@@ -29,14 +31,17 @@ export function DfSlip() {
 
   return (
     <div className="mx-auto grid max-w-3xl gap-4 p-4 sm:p-6 print:max-w-none print:p-0">
-      <div className="flex items-center gap-2 print:hidden">
-        <Link href="/df" className={buttonClass("ghost", "sm")}>
-          <ArrowLeft />
-          ค่ามือหมอ
-        </Link>
-        <span className="flex-1" />
+      <PrintToolbar
+        backHref="/df"
+        backLabel="ค่ามือหมอ"
+        icon={HandCoins}
+        title="ใบสรุปค่ามือหมอ (DF)"
+        sub={`${p.name} · ประจำเดือน${month}`}
+        badges={p.status === "paid" ? <Badge tone="success">จ่ายแล้ว</Badge> : <Badge tone="warning">ปิดรอบ · รอจ่าย</Badge>}
+      >
         {p.status === "paid" && p.whtCert && (
           <Link href={`/df/payouts/${p.id}/wht`} className={buttonClass("secondary")}>
+            <FileText />
             หนังสือรับรอง 50 ทวิ
           </Link>
         )}
@@ -44,7 +49,7 @@ export function DfSlip() {
           <Printer />
           พิมพ์ / บันทึก PDF
         </Button>
-      </div>
+      </PrintToolbar>
 
       <article className="rounded-xl border border-ink-200 bg-white p-6 text-sm text-ink-900 sm:p-8 print:rounded-none print:border-0 print:p-0">
         <header className="flex flex-wrap items-start justify-between gap-4 border-b border-ink-200 pb-4">

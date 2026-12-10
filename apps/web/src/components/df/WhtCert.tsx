@@ -1,11 +1,12 @@
 "use client";
 
-import { ArrowLeft, Printer } from "lucide-react";
-import Link from "next/link";
+import { FileText, Printer } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Button, buttonClass } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Alert, Skeleton } from "@/components/ui/feedback";
+import { PrintToolbar } from "@/components/ui/print-toolbar";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { thaiDate } from "@/lib/format";
@@ -74,12 +75,14 @@ export function WhtCert() {
 
   return (
     <div className="mx-auto grid max-w-3xl gap-4 p-4 sm:p-6 print:max-w-none print:p-0">
-      <div className="flex flex-wrap items-center gap-2 print:hidden">
-        <Link href={`/df/payouts/${p.id}`} className={buttonClass("ghost", "sm")}>
-          <ArrowLeft />
-          ใบสรุปค่ามือหมอ
-        </Link>
-        <span className="flex-1" />
+      <PrintToolbar
+        backHref={`/df/payouts/${p.id}`}
+        backLabel="ใบสรุปค่ามือหมอ"
+        icon={FileText}
+        title="หนังสือรับรองการหักภาษี ณ ที่จ่าย (50 ทวิ)"
+        sub={`เลขที่ ${c.no} · ${p.name}`}
+        badges={<Badge tone="navy">แสดงฉบับที่ {copy}</Badge>}
+      >
         <Button variant="secondary" onClick={() => print(2)}>
           พิมพ์ฉบับที่ 2
         </Button>
@@ -87,7 +90,7 @@ export function WhtCert() {
           <Printer />
           พิมพ์ฉบับที่ 1
         </Button>
-      </div>
+      </PrintToolbar>
       {(!c.payee.taxId || !c.payer.taxId) && (
         <Alert tone="warning" className="print:hidden">
           {!c.payer.taxId ? "คลินิกยังไม่มีเลขประจำตัวผู้เสียภาษี (ตั้งค่า → ข้อมูลคลินิก) " : ""}

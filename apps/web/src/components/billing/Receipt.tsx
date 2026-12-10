@@ -1,10 +1,11 @@
 "use client";
 
-import { ArrowLeft, Printer } from "lucide-react";
-import Link from "next/link";
+import { Printer, ReceiptText } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Button, buttonClass } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { PrintToolbar } from "@/components/ui/print-toolbar";
 import { Alert, Skeleton } from "@/components/ui/feedback";
 import { api, ApiError } from "@/lib/api";
 import { thaiDate } from "@/lib/format";
@@ -37,12 +38,14 @@ export function Receipt() {
 
   return (
     <div className="mx-auto grid max-w-2xl gap-4 p-4 sm:p-6 print:max-w-none print:p-0">
-      <div className="flex items-center gap-2 print:hidden">
-        <Link href={`/billing?id=${inv.id}`} className={buttonClass("ghost", "sm")}>
-          <ArrowLeft />
-          กลับหน้ารับชำระ
-        </Link>
-        <span className="flex-1" />
+      <PrintToolbar
+        backHref={`/billing?id=${inv.id}`}
+        backLabel="หน้ารับชำระ"
+        icon={ReceiptText}
+        title={tax ? "ใบเสร็จรับเงิน / ใบกำกับภาษี" : "ใบเสร็จรับเงิน"}
+        sub={[tax ? inv.taxInvoiceNo : inv.receiptNo, inv.patient?.fullName].filter(Boolean).join(" · ")}
+        badges={inv.status === "void" && <Badge tone="danger">ยกเลิกแล้ว</Badge>}
+      >
         <Button variant="secondary" onClick={() => print(true)}>
           พิมพ์สำเนา
         </Button>
@@ -50,7 +53,7 @@ export function Receipt() {
           <Printer />
           พิมพ์ต้นฉบับ / PDF
         </Button>
-      </div>
+      </PrintToolbar>
 
       <article className="relative overflow-hidden rounded-xl border border-ink-200 bg-white p-6 text-sm text-ink-900 sm:p-8 print:rounded-none print:border-0">
         {inv.status === "void" && (
