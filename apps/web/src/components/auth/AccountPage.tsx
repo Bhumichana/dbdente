@@ -1,15 +1,19 @@
 "use client";
 
-import { KeyRound, LogOut, ShieldCheck, UserRound } from "lucide-react";
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Clock, KeyRound, LifeBuoy, LogOut, ShieldAlert, ShieldCheck } from "lucide-react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Alert, Skeleton } from "@/components/ui/feedback";
+import { PageHero } from "@/components/ui/page-hero";
+import { PatientAvatar } from "@/components/ui/patient-avatar";
+import { StatCard } from "@/components/ui/stat-card";
 import { Field } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import { api, ApiError } from "@/lib/api";
+import { thaiDate } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { ROLE_LABEL, type User } from "@/lib/types";
 import { NewPasswordFields } from "./LoginPage";
@@ -43,39 +47,87 @@ export function AccountPage() {
     load();
   }, [load]);
 
-  if (error) return <Alert className="m-6">{error}</Alert>;
-  if (!acc) return <Skeleton className="m-6 h-64" />;
+  const hero = <PageHero title="บัญชีของฉัน" compact />;
+  if (error)
+    return (
+      <>
+        {hero}
+        <Alert className="m-6">{error}</Alert>
+      </>
+    );
+  if (!acc)
+    return (
+      <>
+        {hero}
+        <Skeleton className="m-6 h-64" />
+      </>
+    );
 
+  const mfaMissing = !acc.mfaEnabled && acc.mfaRequired;
   return (
-    <div className="mx-auto grid w-full max-w-3xl gap-4 p-4 sm:p-6">
-      <Card>
-        <CardHeader title={<Title icon={<UserRound />}>บัญชีของฉัน</Title>} />
-        <dl className="grid gap-x-6 gap-y-2 px-4 py-4 text-sm sm:grid-cols-[10rem_1fr]">
-          <dt className="text-ink-500">ชื่อ</dt>
-          <dd className="font-medium">{acc.user.name}</dd>
-          <dt className="text-ink-500">บทบาท</dt>
-          <dd>{ROLE_LABEL[acc.user.role]}</dd>
-          <dt className="text-ink-500">เข้าระบบด้วย</dt>
-          <dd className="font-mono">
-            {acc.clinicCode} / {acc.user.username ?? "—"}
-          </dd>
-          <dt className="text-ink-500">เข้าระบบล่าสุด</dt>
-          <dd>{when(acc.lastLoginAt)}</dd>
-        </dl>
-      </Card>
-      <PasswordCard acc={acc} onChanged={load} />
-      <MfaCard acc={acc} onChanged={load} />
-      <LogoutAllCard />
+    <div className="flex min-h-full flex-col">
+      <PageHero title="บัญชีของฉัน" compact>
+        <span className="text-ink-700">รหัสผ่าน · ยืนยันตัวตน 2 ขั้น · การเข้าระบบ</span>
+      </PageHero>
+
+      <div className="mx-auto grid w-full max-w-5xl gap-4 p-4 sm:p-6">
+        {/* โปรไฟล์ */}
+        <Card className="flex flex-wrap items-center gap-x-5 gap-y-3 bg-gradient-to-r from-white to-navy-50/70 p-5">
+          <PatientAvatar name={acc.user.name} className="size-16 text-2xl ring-4 ring-white" />
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate text-xl font-bold text-navy-950">{acc.user.name}</h2>
+            <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-ink-600">
+              <Badge tone="navy">{ROLE_LABEL[acc.user.role]}</Badge>
+              <span>
+                เข้าระบบด้วย{" "}
+                <span className="rounded-full bg-white px-2.5 py-px font-medium text-navy-700 tabular-nums ring-1 ring-navy-100">
+                  {acc.clinicCode} / {acc.user.username ?? "—"}
+                </span>
+              </span>
+            </p>
+          </div>
+          <p className="flex items-center gap-1.5 text-sm text-ink-500">
+            <Clock className="size-4 text-navy-600" />
+            เข้าระบบล่าสุด {when(acc.lastLoginAt)}
+          </p>
+        </Card>
+
+        {/* สรุปความปลอดภัย */}
+        <div className="grid gap-3 sm:grid-cols-3">
+          <StatCard
+            compact
+            icon={acc.mfaEnabled ? ShieldCheck : ShieldAlert}
+            tone={acc.mfaEnabled ? "green" : mfaMissing ? "red" : "gray"}
+            label="ยืนยันตัวตน 2 ขั้น"
+            value={acc.mfaEnabled ? "เปิดอยู่" : "ปิดอยู่"}
+            note={acc.mfaEnabled ? "ปลอดภัยแม้รหัสผ่านหลุด" : mfaMissing ? "บัญชีนี้ต้องเปิด MFA" : "แนะนำให้เปิด"}
+          />
+          <StatCard
+            compact
+            icon={LifeBuoy}
+            tone={!acc.mfaEnabled ? "gray" : acc.recoveryCodesLeft <= 3 ? "amber" : "blue"}
+            label="รหัสสำรองเหลือ"
+            value={acc.mfaEnabled ? acc.recoveryCodesLeft : "—"}
+            unit={acc.mfaEnabled ? "รหัส" : undefined}
+            note={!acc.mfaEnabled ? "ใช้เมื่อเปิด MFA" : acc.recoveryCodesLeft <= 3 ? "ควรสร้างชุดใหม่" : "ใช้เมื่อโทรศัพท์หาย"}
+          />
+          <StatCard
+            compact
+            icon={KeyRound}
+            tone={acc.hasPassword ? "violet" : "amber"}
+            label="เปลี่ยนรหัสผ่านล่าสุด"
+            value={acc.passwordChangedAt ? thaiDate(acc.passwordChangedAt, { day: "numeric", month: "short", year: "2-digit", timeZone: "Asia/Bangkok" }) : "—"}
+            note={acc.hasPassword ? undefined : "ยังไม่ได้ตั้งรหัสผ่าน"}
+          />
+        </div>
+
+        <div className="grid items-start gap-4 lg:grid-cols-2">
+          <PasswordCard acc={acc} onChanged={load} />
+          <MfaCard acc={acc} onChanged={load} />
+        </div>
+        <LogoutAllCard />
+      </div>
     </div>
-  );
-}
-
-function Title({ icon, children }: { icon: ReactNode; children: ReactNode }) {
-  return (
-    <span className="flex items-center gap-2 [&_svg]:size-5 [&_svg]:text-teal-600">
-      {icon}
-      {children}
-    </span>
   );
 }
 
@@ -109,8 +161,8 @@ function PasswordCard({ acc, onChanged }: { acc: Account; onChanged: () => void 
 
   return (
     <Card>
-      <CardHeader title={<Title icon={<KeyRound />}>รหัสผ่าน</Title>} description={`เปลี่ยนล่าสุด ${when(acc.passwordChangedAt)}`} />
-      <form className="grid gap-4 px-4 py-4 sm:max-w-sm" onSubmit={submit} noValidate>
+      <CardHeader icon={KeyRound} title="เปลี่ยนรหัสผ่าน" description={`เปลี่ยนล่าสุด ${when(acc.passwordChangedAt)}`} />
+      <form className="grid gap-4 px-5 py-5" onSubmit={submit} noValidate>
         {acc.hasPassword && (
           <Field label="รหัสผ่านปัจจุบัน" error={err?.field === "currentPassword" ? err.message : null}>
             {(p) => <PasswordInput {...p} value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" />}
@@ -151,11 +203,12 @@ function MfaCard({ acc, onChanged }: { acc: Account; onChanged: () => void }) {
   return (
     <Card>
       <CardHeader
-        title={<Title icon={<ShieldCheck />}>ยืนยันตัวตน 2 ขั้น (MFA)</Title>}
+        icon={ShieldCheck}
+        title="ยืนยันตัวตน 2 ขั้น (MFA)"
         description="เข้าระบบต้องใช้รหัสจากแอป Authenticator ในโทรศัพท์ด้วย — รหัสผ่านหลุดก็ยังปลอดภัย"
         actions={acc.mfaEnabled ? <Badge tone="success">เปิดอยู่</Badge> : <Badge tone={acc.mfaRequired ? "danger" : "neutral"}>ปิดอยู่</Badge>}
       />
-      <div className="grid gap-3 px-4 py-4">
+      <div className="grid gap-3 px-5 py-5">
         {acc.mfaRequired && <p className="text-sm text-ink-600">{acc.user.role === "owner" ? "เจ้าของคลินิกต้องใช้ MFA เสมอ" : "เจ้าของคลินิกกำหนดให้บัญชีนี้ต้องใช้ MFA"}</p>}
         {acc.mfaEnabled ? (
           <>
@@ -174,7 +227,7 @@ function MfaCard({ acc, onChanged }: { acc: Account; onChanged: () => void }) {
             </div>
           </>
         ) : setup ? (
-          <div className="sm:max-w-sm">
+          <div>
             <MfaSetupForm
               data={setup}
               busy={busy}
@@ -300,7 +353,8 @@ function LogoutAllCard() {
   return (
     <Card>
       <CardHeader
-        title={<Title icon={<LogOut />}>ออกจากระบบเครื่องอื่นทั้งหมด</Title>}
+        icon={LogOut}
+        title="ออกจากระบบเครื่องอื่นทั้งหมด"
         description="ใช้เมื่อลืมออกจากระบบที่เครื่องอื่น หรือสงสัยว่ามีคนอื่นใช้บัญชีของคุณ (เครื่องนี้ยังใช้งานต่อได้)"
         actions={
           <Button
