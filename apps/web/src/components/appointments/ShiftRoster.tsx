@@ -1,12 +1,14 @@
 "use client";
 
 import { SURFACE } from "@/components/ui/card";
-import { CalendarDays, ChevronLeft, ChevronRight, Copy, Plus } from "lucide-react";
+import { CalendarCheck, CalendarDays, CalendarRange, CalendarX2, ChevronLeft, ChevronRight, Clock, Copy, Info, Plus, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Alert } from "@/components/ui/feedback";
+import { PageHero } from "@/components/ui/page-hero";
+import { StatCard } from "@/components/ui/stat-card";
 import { Field, Input, Select } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
@@ -47,6 +49,7 @@ export function ShiftRoster() {
     ...dentists,
     ...[...new Map((shifts ?? []).filter((s) => !dentists.some((d) => d.id === s.dentistId)).map((s) => [s.dentistId, { id: s.dentistId, name: s.dentistName ?? "—" }])).values()],
   ];
+  const range = `${thaiDate(from, { day: "numeric", month: "short" })} – ${thaiDate(addDays(from, 6), { day: "numeric", month: "short", year: "numeric" })}`;
   const cell = (dentistId: string, d: string) => (shifts ?? []).filter((s) => s.dentistId === dentistId && s.date === d);
 
   async function copyLastWeek() {
@@ -63,121 +66,187 @@ export function ShiftRoster() {
     }
   }
 
+  const list = shifts ?? [];
+  const onDuty = new Set(list.map((s) => s.dentistId)).size;
+  const todayList = list.filter((s) => s.date === today);
+  const emptyDays = shifts ? days.filter((d) => !list.some((s) => s.date === d)).length : 0;
+  const thisWeek = days.includes(today);
+
   return (
-    <div className="mx-auto grid max-w-7xl gap-4 p-4 sm:p-6">
-      <div className="flex flex-wrap items-center gap-2">
-        <h1 className="text-xl font-semibold text-ink-900">ตารางเวรทันตแพทย์</h1>
-        <span className="flex-1" />
-        <div className="flex items-center">
-          <Button variant="ghost" size="icon" aria-label="สัปดาห์ก่อน" onClick={() => setFrom(addDays(from, -7))}>
-            <ChevronLeft />
-          </Button>
-          <span className="min-w-44 text-center font-medium text-ink-800">
-            {thaiDate(from, { day: "numeric", month: "short" })} – {thaiDate(addDays(from, 6), { day: "numeric", month: "short", year: "numeric" })}
-          </span>
-          <Button variant="ghost" size="icon" aria-label="สัปดาห์ถัดไป" onClick={() => setFrom(addDays(from, 7))}>
-            <ChevronRight />
-          </Button>
+    <div className="flex min-h-full flex-col">
+      <PageHero
+        title="ตารางเวรทันตแพทย์"
+        compact
+        actions={
+          <Link href="/appointments" className={cn(buttonClass("secondary"), "rounded-xl")}>
+            <CalendarDays />
+            ปฏิทินนัด
+          </Link>
+        }
+      >
+        <span className="flex items-center gap-1.5 text-ink-700">
+          <CalendarRange className="size-4 text-navy-700" />
+          {range}
+        </span>
+        <span className="rounded-full bg-navy-50 px-3 py-0.5 text-sm font-medium text-navy-700 ring-1 ring-navy-100">
+          <span className="tabular-nums">{list.length}</span> เวร
+        </span>
+      </PageHero>
+
+      <div className="mx-auto grid w-full max-w-7xl gap-4 p-4 sm:p-6">
+        <div className={cn(SURFACE, "flex flex-wrap items-center gap-2 p-2.5")}>
+          <div className="flex items-center gap-1">
+            <Button variant="secondary" size="icon" className="rounded-xl" aria-label="สัปดาห์ก่อน" onClick={() => setFrom(addDays(from, -7))}>
+              <ChevronLeft />
+            </Button>
+            <Button variant="secondary" size="icon" className="rounded-xl" aria-label="สัปดาห์ถัดไป" onClick={() => setFrom(addDays(from, 7))}>
+              <ChevronRight />
+            </Button>
+          </div>
+          <span className="px-2 font-semibold text-navy-950">{range}</span>
+          {thisWeek ? (
+            <span className="rounded-full bg-navy-50 px-2.5 py-0.5 text-xs font-medium text-navy-700">สัปดาห์นี้</span>
+          ) : (
+            <Button variant="secondary" className="rounded-xl" onClick={() => setFrom(weekStart(today))}>
+              กลับสัปดาห์นี้
+            </Button>
+          )}
+          <span className="flex-1" />
+          {canEdit && (
+            <Button variant="secondary" className="rounded-xl" onClick={copyLastWeek} disabled={copying}>
+              <Copy />
+              คัดลอกจากสัปดาห์ก่อน
+            </Button>
+          )}
         </div>
-        {from !== weekStart(today) && (
-          <Button variant="secondary" size="sm" onClick={() => setFrom(weekStart(today))}>
-            สัปดาห์นี้
-          </Button>
-        )}
-        {canEdit && (
-          <Button variant="secondary" size="sm" onClick={copyLastWeek} disabled={copying}>
-            <Copy />
-            คัดลอกจากสัปดาห์ก่อน
-          </Button>
-        )}
-        <Link href="/appointments" className={buttonClass("ghost", "sm")}>
-          <CalendarDays />
-          ปฏิทินนัด
-        </Link>
-      </div>
 
-      <p className="text-sm text-ink-500">
-        วันที่ลงเวรไว้แล้ว การนัดผู้ป่วยนอกเวรของหมอจะถูกถามยืนยันก่อน · วันที่ยังไม่มีเวรของใครเลยจะไม่เตือน
-        {canEdit ? " · คลิกช่องว่างเพื่อลงเวร คลิกเวรเพื่อแก้ไข" : ""}
-      </p>
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <StatCard
+            compact
+            icon={UserRound}
+            tone={onDuty ? "blue" : "gray"}
+            label="ทันตแพทย์เข้าเวร"
+            value={shifts ? onDuty : null}
+            unit={`/ ${rows.length} คน`}
+          />
+          <StatCard compact icon={Clock} tone={list.length ? "violet" : "gray"} label="รวมชั่วโมงเวร" value={shifts ? (list.length ? hours(list).toLocaleString("th-TH", { maximumFractionDigits: 1 }) : 0) : null} unit="ชม." />
+          <StatCard
+            compact
+            icon={CalendarCheck}
+            tone={thisWeek && todayList.length ? "green" : "gray"}
+            label="เวรวันนี้"
+            value={shifts ? (thisWeek ? todayList.length : "—") : null}
+            unit={thisWeek ? "เวร" : undefined}
+            note={thisWeek ? (todayList.length ? [...new Set(todayList.map((s) => s.dentistName ?? ""))].filter(Boolean).join(", ") : "ไม่มีหมอลงเวร") : "ไม่ใช่สัปดาห์นี้"}
+          />
+          <StatCard
+            compact
+            icon={CalendarX2}
+            tone={emptyDays ? "amber" : "green"}
+            label="วันที่ยังไม่มีเวร"
+            value={shifts ? emptyDays : null}
+            unit="วัน"
+            note={emptyDays ? "นัดวันนั้นจะไม่ถูกเตือนเรื่องเวร" : "ลงเวรครบทุกวัน"}
+          />
+        </div>
 
-      <div className={cn(SURFACE, "overflow-x-auto")}>
-        <table className="w-full min-w-[880px] table-fixed border-collapse text-sm">
-          <thead>
-            <tr className="border-b border-ink-200 text-left">
-              <th className="w-44 px-3 py-2 font-medium text-ink-600">ทันตแพทย์</th>
-              {days.map((d) => (
-                <th key={d} className={cn("px-2 py-2 font-medium text-ink-600", d === today && "bg-teal-50 text-teal-800")}>
-                  {thaiDate(d, { weekday: "short", day: "numeric", month: "short" })}
-                </th>
-              ))}
-              <th className="w-20 px-2 py-2 text-right font-medium text-ink-600">รวม</th>
-            </tr>
-          </thead>
-          <tbody>
-            {shifts === null ? (
-              <tr>
-                <td colSpan={9} className="px-3 py-8 text-center text-ink-500">
-                  กำลังโหลด…
-                </td>
+        <p className="flex items-start gap-2 rounded-2xl bg-white/60 px-4 py-2.5 text-sm text-ink-600 ring-1 ring-navy-100">
+          <Info className="mt-0.5 size-4 shrink-0 text-navy-600" />
+          <span>
+            วันที่ลงเวรไว้แล้ว การนัดผู้ป่วยนอกเวรของหมอจะถูกถามยืนยันก่อน · วันที่ยังไม่มีเวรของใครเลยจะไม่เตือน
+            {canEdit ? " · คลิกช่องว่างเพื่อลงเวร คลิกเวรเพื่อแก้ไข" : ""}
+          </span>
+        </p>
+
+        <div className={cn(SURFACE, "overflow-x-auto")}>
+          <table className="w-full min-w-[880px] table-fixed border-collapse text-sm">
+            <thead>
+              <tr className="border-b border-navy-100 bg-navy-50/60 text-left">
+                <th className="w-48 px-4 py-2.5 font-semibold text-navy-900">ทันตแพทย์</th>
+                {days.map((d) => (
+                  <th key={d} className="px-2 py-2.5 font-medium text-ink-600">
+                    <span className={cn("inline-flex flex-col leading-tight", d === today && "rounded-lg bg-gradient-to-b from-navy-500 to-navy-700 px-2.5 py-1 text-white shadow-sm")}>
+                      <span className="text-xs opacity-80">{thaiDate(d, { weekday: "short" })}</span>
+                      <span className="font-semibold">{thaiDate(d, { day: "numeric", month: "short" })}</span>
+                    </span>
+                  </th>
+                ))}
+                <th className="w-20 px-3 py-2.5 text-right font-semibold text-navy-900">รวม</th>
               </tr>
-            ) : (
-              rows.map((d) => {
-                const week = (shifts ?? []).filter((s) => s.dentistId === d.id);
-                return (
-                  <tr key={d.id} className={cn("border-b border-ink-100 align-top last:border-0", d.id === me && "bg-navy-50/40")}>
-                    <td className="px-3 py-2">
-                      <span className="flex items-center gap-2 font-medium text-ink-900">
-                        <span className={cn("size-2.5 shrink-0 rounded-full", dentistColor(dentists, d.id).dot)} />
-                        <span className="truncate">{d.name}</span>
-                      </span>
-                      {d.id === me && <span className="text-xs text-ink-500">เวรของฉัน</span>}
-                    </td>
-                    {days.map((day) => {
-                      const list = cell(d.id, day);
-                      return (
-                        <td
-                          key={day}
-                          className={cn("group h-16 px-1.5 py-1.5", day === today && "bg-teal-50/50", canEdit && "cursor-cell hover:bg-navy-50")}
-                          onClick={(e) => canEdit && e.target === e.currentTarget && setEdit({ dentistId: d.id, date: day })}
-                        >
-                          <div className="grid gap-1">
-                            {list.map((s) => (
-                              <button
-                                key={s.id}
-                                type="button"
-                                disabled={!canEdit}
-                                onClick={() => setEdit({ shift: s, date: s.date })}
-                                title={s.note}
-                                className={cn("rounded-md border-l-[3px] px-1.5 py-1 text-left text-xs leading-tight", dentistColor(dentists, d.id).block, canEdit && "hover:shadow-sm")}
-                              >
-                                <span className="block font-mono font-medium">
-                                  {s.start}–{s.end}
-                                </span>
-                                {(s.chairName || s.note) && <span className="block truncate opacity-75">{[s.chairName, s.note].filter(Boolean).join(" · ")}</span>}
-                              </button>
-                            ))}
-                            {canEdit && (
-                              <button
-                                type="button"
-                                aria-label={`ลงเวร ${d.name} ${thaiDate(day)}`}
-                                onClick={() => setEdit({ dentistId: d.id, date: day })}
-                                className="flex h-6 items-center justify-center rounded-md text-ink-400 opacity-0 group-hover:opacity-100 hover:bg-white hover:text-navy-700 focus-visible:opacity-100"
-                              >
-                                <Plus className="size-3.5" />
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      );
-                    })}
-                    <td className="px-2 py-2 text-right font-mono text-ink-700">{week.length ? fmtHours(hours(week)) : "—"}</td>
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {shifts === null ? (
+                <tr>
+                  <td colSpan={9} className="px-3 py-8 text-center text-ink-500">
+                    กำลังโหลด…
+                  </td>
+                </tr>
+              ) : rows.length === 0 ? (
+                <tr>
+                  <td colSpan={9} className="px-3 py-8 text-center text-ink-500">
+                    ยังไม่มีทันตแพทย์ในระบบ — เพิ่มได้ที่หน้าตั้งค่า
+                  </td>
+                </tr>
+              ) : (
+                rows.map((d) => {
+                  const week = list.filter((s) => s.dentistId === d.id);
+                  return (
+                    <tr key={d.id} className={cn("border-b border-navy-50 align-top last:border-0", d.id === me && "bg-navy-50/40")}>
+                      <td className="px-4 py-2.5">
+                        <span className="flex items-center gap-2.5 font-medium text-navy-950">
+                          <span className={cn("size-3 shrink-0 rounded-full ring-2 ring-white shadow", dentistColor(dentists, d.id).dot)} />
+                          <span className="truncate">{d.name}</span>
+                        </span>
+                        {d.id === me && <span className="ml-5.5 rounded-full bg-navy-100 px-2 py-px text-[11px] font-medium text-navy-700">เวรของฉัน</span>}
+                      </td>
+                      {days.map((day) => {
+                        const cellList = cell(d.id, day);
+                        return (
+                          <td
+                            key={day}
+                            className={cn("group h-16 px-1.5 py-1.5", day === today && "bg-navy-50/70", canEdit && "cursor-cell hover:bg-navy-50")}
+                            onClick={(e) => canEdit && e.target === e.currentTarget && setEdit({ dentistId: d.id, date: day })}
+                          >
+                            <div className="grid gap-1">
+                              {cellList.map((s) => (
+                                <button
+                                  key={s.id}
+                                  type="button"
+                                  disabled={!canEdit}
+                                  onClick={() => setEdit({ shift: s, date: s.date })}
+                                  title={s.note}
+                                  className={cn("rounded-lg border-l-[3px] px-2 py-1 text-left text-xs leading-tight", dentistColor(dentists, d.id).block, canEdit && "hover:shadow-md")}
+                                >
+                                  <span className="block font-semibold tabular-nums">
+                                    {s.start}–{s.end}
+                                  </span>
+                                  {(s.chairName || s.note) && <span className="block truncate opacity-75">{[s.chairName, s.note].filter(Boolean).join(" · ")}</span>}
+                                </button>
+                              ))}
+                              {canEdit && (
+                                <button
+                                  type="button"
+                                  aria-label={`ลงเวร ${d.name} ${thaiDate(day)}`}
+                                  onClick={() => setEdit({ dentistId: d.id, date: day })}
+                                  className="flex h-6 items-center justify-center rounded-lg border border-dashed border-navy-200 text-navy-500 opacity-0 group-hover:opacity-100 hover:bg-white hover:text-navy-700 focus-visible:opacity-100"
+                                >
+                                  <Plus className="size-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        );
+                      })}
+                      <td className="px-3 py-2.5 text-right">
+                        {week.length ? <span className="font-semibold text-navy-950 tabular-nums">{fmtHours(hours(week))}</span> : <span className="text-ink-400">—</span>}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       <Dialog open={!!edit} onOpenChange={(o) => !o && setEdit(null)}>
