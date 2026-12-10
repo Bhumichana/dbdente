@@ -67,6 +67,10 @@ const ACTION: Record<string, [string, Group]> = {
   BRIDGE_PAIR: ["จับคู่เครื่อง Bridge", "change"],
   BRIDGE_MATCH: ["จับคู่ฟิล์มกับผู้ป่วย", "change"],
   BRIDGE_RETRY: ["ส่งฟิล์มเข้า PACS ซ้ำ", "change"],
+  LINE_CONFIG: ["ตั้งค่า LINE OA", "change"],
+  LINE_LINK: ["ผู้ป่วยผูก LINE", "change"],
+  LINE_UNLINK: ["ยกเลิกการผูก LINE", "change"],
+  LINE_SEND: ["ส่งข้อความ LINE", "change"],
 
   UPDATE_INVOICE: ["แก้ไขบิล", "finance"],
   VOID_RECEIPT: ["ยกเลิกใบเสร็จ", "alert"],

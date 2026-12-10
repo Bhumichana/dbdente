@@ -1,4 +1,5 @@
 import {
+  BookOpen,
   Cable,
   CalendarClock,
   CalendarDays,
@@ -83,6 +84,7 @@ export const NAV: NavGroup[] = [
     items: [
       { href: "/settings", label: "ตั้งค่าระบบ", icon: Settings, roles: ["owner"] },
       { href: "/audit", label: "บันทึกการใช้งาน (Log)", icon: ScrollText, roles: ["owner"] },
+      { href: "/help", label: "คู่มือการใช้งาน", icon: BookOpen, roles: ALL },
     ],
   },
 ];

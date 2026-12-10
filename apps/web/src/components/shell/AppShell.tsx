@@ -1,8 +1,8 @@
 "use client";
 
-import { ChevronRight, CircleUserRound, House, LogOut, Menu, Search, ShieldAlert } from "lucide-react";
+import { ChevronRight, CircleHelp, CircleUserRound, House, LogOut, Menu, Search, ShieldAlert } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -10,6 +10,7 @@ import { EmptyState } from "@/components/ui/feedback";
 import { Toaster } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
 import { useKioskLock } from "@/lib/kiosk";
+import { manualFor } from "@/lib/manual";
 import { homeFor, isActive, navFor, navItemFor, type NavItem } from "@/lib/nav";
 import { useHydrated, useSession } from "@/lib/session";
 import { ROLE_LABEL, type User } from "@/lib/types";
@@ -102,6 +103,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <span className="hidden flex-1 truncate text-left sm:inline">ค้นหาผู้ป่วย (ชื่อ, HN, เบอร์โทร)</span>
               <kbd className="hidden rounded-md border border-navy-100 bg-navy-50 px-1.5 py-0.5 font-sans text-[11px] text-navy-800 lg:inline">Ctrl + K</kbd>
             </button>
+            {me && pathname !== "/help" && <HelpLink pathname={pathname} />}
             {me && (
               <Link
                 href="/account"
@@ -145,6 +147,22 @@ export function AppShell({ children }: { children: ReactNode }) {
 /** พื้นแถบเมนู: น้ำเงินไล่เฉด + แสงสะท้อน (ตามแบบเลย์เอาต์) */
 const SIDEBAR_BG =
   "bg-navy-800 bg-[radial-gradient(120%_30%_at_0%_0%,rgba(91,165,244,0.45)_0%,transparent_60%),radial-gradient(90%_25%_at_100%_100%,rgba(43,140,240,0.35)_0%,transparent_70%),linear-gradient(180deg,var(--color-navy-700)_0%,var(--color-navy-800)_45%,var(--color-navy-900)_100%)]";
+
+/** ปุ่ม "?" บนแถบบน: เปิดคู่มือหัวข้อของหน้าปัจจุบัน (แฟ้มผู้ป่วยดูตามแท็บที่เปิด) */
+function HelpLink({ pathname }: { pathname: string }) {
+  const tab = useSearchParams().get("tab");
+  const m = manualFor(pathname, tab);
+  return (
+    <Link
+      href={m ? `/help?m=${m.id}` : "/help"}
+      title={m ? `คู่มือ: ${m.title}` : "คู่มือการใช้งาน"}
+      aria-label={m ? `คู่มือ: ${m.title}` : "คู่มือการใช้งาน"}
+      className="flex size-11 shrink-0 items-center justify-center rounded-full bg-white text-navy-700 shadow-sm ring-1 ring-navy-100 transition-colors hover:ring-navy-300"
+    >
+      <CircleHelp className="size-6" />
+    </Link>
+  );
+}
 
 function initials(name: string) {
   const word = name.split(/\s+/).find((w) => w && !w.endsWith(".")) ?? name;
